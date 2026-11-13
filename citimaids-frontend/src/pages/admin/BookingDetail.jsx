@@ -1500,30 +1500,6 @@ export default function BookingDetail() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 {booking.payment || booking.payments?.[0] ? (
                   <>
-                    <span
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 8,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        background:
-                          (booking.payment || booking.payments[0]).status === 'paid'
-                            ? '#ecfdf5'
-                            : (booking.payment || booking.payments[0]).status === 'unpaid'
-                              ? '#fffbeb'
-                              : '#eff6ff',
-                        color:
-                          (booking.payment || booking.payments[0]).status === 'paid'
-                            ? '#059669'
-                            : (booking.payment || booking.payments[0]).status === 'unpaid'
-                              ? '#d97706'
-                              : '#2563eb',
-                        border: `1px solid ${(booking.payment || booking.payments[0]).status === 'paid' ? '#a7f3d0' : (booking.payment || booking.payments[0]).status === 'unpaid' ? '#fde68a' : '#bfdbfe'}`,
-                      }}
-                    >
-                      {(booking.payment || booking.payments[0]).status?.toUpperCase() || 'UNPAID'}
-                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -1625,35 +1601,6 @@ export default function BookingDetail() {
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          marginBottom: 8,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 11,
-                            color: '#64748b',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Payment Method
-                        </span>
-                        <span
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            color: brand.navy,
-                            textTransform: 'capitalize',
-                          }}
-                        >
-                          {p.payment_method?.replace(/_/g, ' ') || 'Cash on Completion'}
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
                           paddingTop: 8,
                           borderTop: '1px solid #e2e8f0',
                         }}
@@ -1674,7 +1621,7 @@ export default function BookingDetail() {
                       </div>
                     </div>
 
-                    {p.status !== 'paid' ? (
+                    {p.status !== 'paid' && (
                       <button
                         type="button"
                         disabled={invoiceLoading}
@@ -1725,35 +1672,6 @@ export default function BookingDetail() {
                         </svg>
                         {invoiceLoading ? 'Updating Payment...' : 'Mark Invoice as Paid'}
                       </button>
-                    ) : (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 8,
-                          padding: '10px 16px',
-                          borderRadius: 12,
-                          background: '#f0fdf4',
-                          border: '1px solid #bbf7d0',
-                          color: '#166534',
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          fontFamily: fonts.heading,
-                        }}
-                      >
-                        <svg
-                          width="15"
-                          height="15"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="2.5"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                        Payment Settled in Full
-                      </div>
                     )}
                   </div>
                 );
