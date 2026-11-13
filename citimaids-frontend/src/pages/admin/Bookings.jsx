@@ -44,6 +44,37 @@ const serviceColors = {
 
 const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2'];
 
+const BOOKING_STATUS_CONFIG = {
+  pending: {
+    color: '#b45309',
+    bg: '#fef3c7',
+    border: '#fde68a',
+    dot: '#d97706',
+    label: 'Pending',
+  },
+  confirmed: {
+    color: '#1d4ed8',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+    dot: '#2563eb',
+    label: 'Confirmed',
+  },
+  completed: {
+    color: '#166534',
+    bg: '#f0fdf4',
+    border: '#dcfce7',
+    dot: '#16a34a',
+    label: 'Completed',
+  },
+  cancelled: {
+    color: '#991b1b',
+    bg: '#fef2f2',
+    border: '#fecaca',
+    dot: '#dc2626',
+    label: 'Cancelled',
+  },
+};
+
 const TIME_SLOTS = [
   'Morning (08:00 - 12:00)',
   'Afternoon (13:00 - 17:00)',
@@ -1593,17 +1624,40 @@ export default function Bookings() {
 
                     {/* Status */}
                     <div>
-                      <span style={statusBadge(booking.status)}>
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: 'currentColor',
-                          }}
-                        />
-                        {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
-                      </span>
+                      {(() => {
+                        const cfg =
+                          BOOKING_STATUS_CONFIG[booking.status] || BOOKING_STATUS_CONFIG.pending;
+                        return (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              padding: '3px 8px',
+                              borderRadius: 9999,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              border: `1px solid ${cfg.border}`,
+                              background: cfg.bg,
+                              color: cfg.color,
+                              lineHeight: 1.2,
+                              whiteSpace: 'nowrap',
+                              userSelect: 'none',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: cfg.dot,
+                                flexShrink: 0,
+                              }}
+                            />
+                            {cfg.label}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     {/* Actions */}
@@ -2666,17 +2720,40 @@ export default function Bookings() {
                       }}
                     >
                       <FormLabel>Booking Status</FormLabel>
-                      <span style={statusBadge(editForm.status)}>
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: 'currentColor',
-                          }}
-                        />
-                        {editForm.status.toUpperCase()}
-                      </span>
+                      {(() => {
+                        const cfg =
+                          BOOKING_STATUS_CONFIG[editForm.status] || BOOKING_STATUS_CONFIG.pending;
+                        return (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              padding: '3px 8px',
+                              borderRadius: 9999,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              border: `1px solid ${cfg.border}`,
+                              background: cfg.bg,
+                              color: cfg.color,
+                              lineHeight: 1.2,
+                              whiteSpace: 'nowrap',
+                              userSelect: 'none',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: cfg.dot,
+                                flexShrink: 0,
+                              }}
+                            />
+                            {cfg.label}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <select
                       value={editForm.status}
