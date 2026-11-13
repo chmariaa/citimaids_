@@ -1690,6 +1690,7 @@ export default function Bookings() {
                       {/* Dropdown Overflow (⋮) Menu Button (Portal-triggered) */}
                       <button
                         type="button"
+                        data-action-trigger={booking.id}
                         title="More options"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -3398,6 +3399,10 @@ function BookingActionMenu({ booking, rect, onClose, onEdit, onPrintManifest, on
 
   useEffect(() => {
     const handleDown = (e) => {
+      // If user clicked any action trigger button, let that button's onClick toggle it
+      if (e.target.closest('[data-action-trigger]')) {
+        return;
+      }
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         onClose();
       }
