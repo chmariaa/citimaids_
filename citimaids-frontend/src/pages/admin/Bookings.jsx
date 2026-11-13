@@ -155,6 +155,9 @@ export default function Bookings() {
   // Print Manifest Modal state
   const [printManifestBooking, setPrintManifestBooking] = useState(null);
 
+  // Refresh button hover state
+  const [refreshHovered, setRefreshHovered] = useState(false);
+
   // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
   const filterBoxRef = useRef(null);
@@ -616,30 +619,80 @@ export default function Bookings() {
           <h1 style={pageTitle}>Bookings</h1>
           <p style={pageSubtitle}>Manage all customer booking requests</p>
         </div>
-        <button
-          onClick={() => setShowNewModal(true)}
-          style={{
-            ...solidBtnBase,
-            padding: '11px 24px',
-            cursor: 'pointer',
-            transform: 'translateY(0)',
-            transition: 'all 0.15s ease-in-out',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
-          onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
-        >
-          <svg
-            width="15"
-            height="15"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {/* Refresh Button */}
+          <button
+            onClick={() => fetchBookings()}
+            onMouseEnter={() => setRefreshHovered(true)}
+            onMouseLeave={() => setRefreshHovered(false)}
+            disabled={loading}
+            style={{
+              ...outlineBtnBase,
+              background: refreshHovered ? '#eff6ff' : '#fff',
+              borderColor: refreshHovered ? '#93c5fd' : '#e2e8f0',
+              color: refreshHovered ? '#1d4ed8' : '#334155',
+              boxShadow: refreshHovered
+                ? '0 4px 12px rgba(37, 99, 235, 0.12)'
+                : '0 1px 2px rgba(0, 0, 0, 0.04)',
+              transform: refreshHovered ? 'translateY(-1px)' : 'translateY(0)',
+              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.7 : 1,
+              padding: '11px 20px',
+            }}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          New Booking
-        </button>
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                transition: 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: loading
+                  ? 'rotate(360deg)'
+                  : refreshHovered
+                    ? 'rotate(180deg)'
+                    : 'rotate(0deg)',
+                animation: loading ? 'spin 0.8s linear infinite' : 'none',
+              }}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+
+          {/* New Booking Button */}
+          <button
+            onClick={() => setShowNewModal(true)}
+            style={{
+              ...solidBtnBase,
+              padding: '11px 24px',
+              cursor: 'pointer',
+              transform: 'translateY(0)',
+              transition: 'all 0.15s ease-in-out',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
+            onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
+          >
+            <svg
+              width="15"
+              height="15"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            New Booking
+          </button>
+        </div>
       </div>
 
       {/* ── Search Toolbar ──
