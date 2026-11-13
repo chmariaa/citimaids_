@@ -50,25 +50,46 @@ const TIME_SLOTS = [
   'Custom Time',
 ];
 
-// Helper to generate time options in strict 12h or 24h format based on settings
-const getTimeOptions = (is12H) => {
-  const list = [];
-  for (let h = 6; h <= 23; h++) {
-    for (let m = 0; m < 60; m += 30) {
-      if (h === 23 && m > 30) break;
-      const mm = String(m).padStart(2, '0');
-      if (is12H) {
-        const period = h >= 12 ? 'PM' : 'AM';
-        const h12 = h % 12 === 0 ? 12 : h % 12;
-        const hh12 = String(h12).padStart(2, '0');
-        list.push(`${hh12}:${mm} ${period}`);
-      } else {
-        const hh24 = String(h).padStart(2, '0');
-        list.push(`${hh24}:${mm}`);
-      }
-    }
+// Smart phone number auto-formatter (UAE & International)
+const formatPhoneNumber = (value) => {
+  if (!value) return '';
+  const hasPlus = value.startsWith('+');
+  let digits = value.replace(/\D/g, '');
+
+  if (digits.length === 0) {
+    return hasPlus ? '+' : '';
   }
-  return list;
+
+  // If user starts with 05... or 971...
+  if (digits.startsWith('05')) {
+    digits = digits.slice(1);
+  } else if (digits.startsWith('971')) {
+    digits = digits.slice(3);
+  }
+
+  // UAE mobile format: +971 50 000 0000
+  if (digits.startsWith('5') || (!hasPlus && digits.length <= 9)) {
+    if (digits.length <= 2) return `+971 ${digits}`;
+    if (digits.length <= 5) return `+971 ${digits.slice(0, 2)} ${digits.slice(2)}`;
+    return `+971 ${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5, 9)}`;
+  }
+
+  // Generic international format
+  if (digits.length <= 3) return `+${digits}`;
+  if (digits.length <= 6) return `+${digits.slice(0, 3)} ${digits.slice(3)}`;
+  if (digits.length <= 9) return `+${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  return `+${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9, 13)}`;
+};
+
+// Assemble time string from hour, minute, and period
+const formatTimeBox = (hour, minute, period, is12H) => {
+  if (!hour && !minute) return '';
+  const h = hour ? hour.padStart(2, '0') : '12';
+  const m = minute ? minute.padStart(2, '0') : '00';
+  if (is12H) {
+    return `${h}:${m} ${period || 'AM'}`;
+  }
+  return `${h}:${m}`;
 };
 
 export default function Bookings() {
@@ -78,7 +99,6 @@ export default function Bookings() {
   // Settings for time format (12h vs 24h)
   const { settings } = useSettings();
   const is12Hour = (settings?.time_format || '12h') !== '24h';
-  const timeOptions = getTimeOptions(is12Hour);
 
   // Table state
   const [bookings, setBookings] = useState([]);
@@ -106,9 +126,12 @@ export default function Bookings() {
     email: '',
     serviceId: '',
     preferredDate: new Date().toISOString().split('T')[0],
-    timeFrom: '',
-    timeTo: '',
-    manualTime: false,
+    fromHour: '',
+    fromMinute: '',
+    fromPeriod: 'AM',
+    toHour: '',
+    toMinute: '',
+    toPeriod: 'PM',
     address: '',
     status: 'pending',
     totalAmount: '',
@@ -286,6 +309,11 @@ export default function Bookings() {
       return;
     }
 
+    if (form.email.trim() && !form.email.includes('@')) {
+      setFormError('Please enter a valid email address containing an "@" symbol.');
+      return;
+    }
+
     if (!form.serviceId) {
       setFormError('Please choose a service.');
       return;
@@ -303,9 +331,9 @@ export default function Bookings() {
 
     setFormSubmitting(true);
     try {
-      const fromVal = (form.timeFrom || '').trim();
-      const toVal = (form.timeTo || '').trim();
-      const timeDesc = fromVal && toVal ? `${fromVal} - ${toVal}` : fromVal || toVal || '';
+      const timeFrom = formatTimeBox(form.fromHour, form.fromMinute, form.fromPeriod, is12Hour);
+      const timeTo = formatTimeBox(form.toHour, form.toMinute, form.toPeriod, is12Hour);
+      const timeDesc = timeFrom && timeTo ? `${timeFrom} - ${timeTo}` : (timeFrom || timeTo || '');
 
       const fullNotes = [
         timeDesc ? `Time: ${timeDesc}` : '',
@@ -323,7 +351,7 @@ export default function Bookings() {
         status: form.status,
         total_amount: form.totalAmount ? Number(form.totalAmount) : undefined,
         payment_status: 'unpaid',
-        payment_method: form.paymentMethod || 'Cash on Completion',
+        payment_method: 'Cash on Completion',
         notes: fullNotes,
       };
 
@@ -1911,7 +1939,10 @@ export default function Bookings() {
                         placeholder="+971 50 000 0000"
                         value={form.contactNumber}
                         onChange={(e) =>
-                          setForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                          setForm((prev) => ({
+                            ...prev,
+                            contactNumber: formatPhoneNumber(e.target.value),
+                          }))
                         }
                         required
                         style={{ ...inputStyleBase, background: '#fff' }}
@@ -1924,8 +1955,45 @@ export default function Bookings() {
                         placeholder="client@mail.com"
                         value={form.email}
                         onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                        style={{ ...inputStyleBase, background: '#fff' }}
+                        style={{
+                          ...inputStyleBase,
+                          background: '#fff',
+                          borderColor:
+                            form.email.trim() && !form.email.includes('@')
+                              ? '#fca5a5'
+                              : undefined,
+                        }}
                       />
+                      {form.email.trim() && !form.email.includes('@') && (
+                        <div
+                          style={{
+                            marginTop: 5,
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(239, 68, 68, 0.08)',
+                            border: '1px solid rgba(239, 68, 68, 0.22)',
+                            color: '#dc2626',
+                            fontSize: 11,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <svg
+                            width="12"
+                            height="12"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                          >
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M12 8v4m0 4h.01" />
+                          </svg>
+                          <span>Email must include an @ symbol</span>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2014,104 +2082,37 @@ export default function Bookings() {
                     </div>
                   </div>
 
-                  {/* Custom Time Slot: Empty Set From and Empty Set To */}
+                  {/* Custom Time: Image 2 style Hour : Minute [AM/PM] */}
                   <div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <FormLabel>Set From</FormLabel>
-                          <button
-                            type="button"
-                            onClick={() => setForm((prev) => ({ ...prev, manualTime: !prev.manualTime }))}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              padding: 0,
-                              color: brand.royal,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              cursor: 'pointer',
-                              textDecoration: 'underline',
-                              fontFamily: fonts.heading,
-                            }}
-                          >
-                            {form.manualTime ? 'Pick list' : 'Type time'}
-                          </button>
-                        </div>
-                        {form.manualTime ? (
-                          <input
-                            type="text"
-                            placeholder={is12Hour ? 'e.g. 08:30 AM' : 'e.g. 08:30'}
-                            value={form.timeFrom}
-                            onChange={(e) => setForm((prev) => ({ ...prev, timeFrom: e.target.value }))}
-                            style={{ ...inputStyleBase, background: '#fff' }}
-                          />
-                        ) : (
-                          <select
-                            value={form.timeFrom}
-                            onChange={(e) => setForm((prev) => ({ ...prev, timeFrom: e.target.value }))}
-                            style={{ ...selectStyleBase, background: '#fff' }}
-                          >
-                            <option value="">--:-- (Select Start)</option>
-                            {timeOptions.map((t) => (
-                              <option key={`from-${t}`} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-
-                      <div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <FormLabel>Set To</FormLabel>
-                          {(form.timeFrom || form.timeTo) && (
-                            <button
-                              type="button"
-                              onClick={() => setForm((prev) => ({ ...prev, timeFrom: '', timeTo: '' }))}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                padding: 0,
-                                color: '#94a3b8',
-                                fontSize: 11,
-                                cursor: 'pointer',
-                                fontFamily: fonts.heading,
-                              }}
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                        {form.manualTime ? (
-                          <input
-                            type="text"
-                            placeholder={is12Hour ? 'e.g. 12:30 PM' : 'e.g. 12:30'}
-                            value={form.timeTo}
-                            onChange={(e) => setForm((prev) => ({ ...prev, timeTo: e.target.value }))}
-                            style={{ ...inputStyleBase, background: '#fff' }}
-                          />
-                        ) : (
-                          <select
-                            value={form.timeTo}
-                            onChange={(e) => setForm((prev) => ({ ...prev, timeTo: e.target.value }))}
-                            style={{ ...selectStyleBase, background: '#fff' }}
-                          >
-                            <option value="">--:-- (Select End)</option>
-                            {timeOptions.map((t) => (
-                              <option key={`to-${t}`} value={t}>
-                                {t}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                      <ClockTimeInput
+                        label="Set From"
+                        hour={form.fromHour}
+                        minute={form.fromMinute}
+                        period={form.fromPeriod}
+                        is12Hour={is12Hour}
+                        onHourChange={(val) => setForm((prev) => ({ ...prev, fromHour: val }))}
+                        onMinuteChange={(val) => setForm((prev) => ({ ...prev, fromMinute: val }))}
+                        onPeriodChange={(val) => setForm((prev) => ({ ...prev, fromPeriod: val }))}
+                        onClear={() => setForm((prev) => ({ ...prev, fromHour: '', fromMinute: '' }))}
+                      />
+                      <ClockTimeInput
+                        label="Set To"
+                        hour={form.toHour}
+                        minute={form.toMinute}
+                        period={form.toPeriod}
+                        is12Hour={is12Hour}
+                        onHourChange={(val) => setForm((prev) => ({ ...prev, toHour: val }))}
+                        onMinuteChange={(val) => setForm((prev) => ({ ...prev, toMinute: val }))}
+                        onPeriodChange={(val) => setForm((prev) => ({ ...prev, toPeriod: val }))}
+                        onClear={() => setForm((prev) => ({ ...prev, toHour: '', toMinute: '' }))}
+                      />
                     </div>
 
-                    {(form.timeFrom || form.timeTo) && (
+                    {(form.fromHour || form.toHour) && (
                       <div
                         style={{
-                          marginTop: 8,
+                          marginTop: 10,
                           padding: '6px 12px',
                           borderRadius: 8,
                           background: '#eff6ff',
@@ -2122,14 +2123,35 @@ export default function Bookings() {
                           fontSize: 12,
                           color: brand.royal,
                           fontWeight: 600,
+                          fontFamily: fonts.heading,
                         }}
                       >
-                        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                        <svg
+                          width="13"
+                          height="13"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                        >
                           <circle cx="12" cy="12" r="10" />
                           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
                         </svg>
                         <span>
-                          Time Window: {form.timeFrom || '—'} → {form.timeTo || '—'}
+                          Time Window:{' '}
+                          {formatTimeBox(
+                            form.fromHour,
+                            form.fromMinute,
+                            form.fromPeriod,
+                            is12Hour
+                          ) || '—'}{' '}
+                          →{' '}
+                          {formatTimeBox(
+                            form.toHour,
+                            form.toMinute,
+                            form.toPeriod,
+                            is12Hour
+                          ) || '—'}
                         </span>
                       </div>
                     )}
@@ -2149,7 +2171,7 @@ export default function Bookings() {
                   />
                 </div>
 
-                {/* SECTION 4: Status, Total Amount & Payment Method (Payment Status REMOVED) */}
+                {/* SECTION 4: Status & Total Amount (Payment Status & Payment Method REMOVED) */}
                 <div
                   style={{
                     background: '#f8fafc',
@@ -2157,8 +2179,8 @@ export default function Bookings() {
                     borderRadius: 14,
                     padding: '16px 18px',
                     display: 'grid',
-                    gridTemplateColumns: '1.2fr 1fr 1.3fr',
-                    gap: 14,
+                    gridTemplateColumns: '1.2fr 1fr',
+                    gap: 16,
                     alignItems: 'end',
                   }}
                 >
@@ -2206,22 +2228,6 @@ export default function Bookings() {
                       }
                       style={{ ...inputStyleBase, background: '#fff' }}
                     />
-                  </div>
-
-                  <div>
-                    <FormLabel>Payment Method</FormLabel>
-                    <select
-                      value={form.paymentMethod}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, paymentMethod: e.target.value }))
-                      }
-                      style={{ ...selectStyleBase, background: '#fff' }}
-                    >
-                      <option value="Cash on Completion">Cash on Completion</option>
-                      <option value="Credit/Debit Card">Credit/Debit Card</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="ADCB Pace Pay Link">ADCB Pace Pay Link</option>
-                    </select>
                   </div>
                 </div>
 
@@ -2943,6 +2949,264 @@ export default function Bookings() {
           onClose={() => setPrintManifestBooking(null)}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * ClockTimeInput component matching Material Design time-picker box:
+ * [ Hour ] : [ Minute ] [ AM/PM stacked ]
+ */
+function ClockTimeInput({
+  label,
+  hour,
+  minute,
+  period,
+  is12Hour,
+  onHourChange,
+  onMinuteChange,
+  onPeriodChange,
+  onClear,
+}) {
+  const minuteRef = useRef(null);
+
+  const handleHour = (e) => {
+    let val = e.target.value.replace(/\D/g, '');
+    if (val.length > 2) val = val.slice(0, 2);
+    const num = parseInt(val, 10);
+    if (!isNaN(num)) {
+      if (is12Hour) {
+        if (num > 12) val = '12';
+        if (num === 0 && val.length === 2) val = '12';
+      } else {
+        if (num > 23) val = '23';
+      }
+    }
+    onHourChange(val);
+    if (val.length === 2 || (is12Hour && !isNaN(num) && num > 1)) {
+      minuteRef.current?.focus();
+      minuteRef.current?.select();
+    }
+  };
+
+  const handleHourBlur = () => {
+    if (hour && hour.length === 1) {
+      onHourChange(hour.padStart(2, '0'));
+    }
+  };
+
+  const handleMinute = (e) => {
+    let val = e.target.value.replace(/\D/g, '');
+    if (val.length > 2) val = val.slice(0, 2);
+    const num = parseInt(val, 10);
+    if (!isNaN(num) && num > 59) val = '59';
+    onMinuteChange(val);
+  };
+
+  const handleMinuteBlur = () => {
+    if (minute && minute.length === 1) {
+      onMinuteChange(minute.padStart(2, '0'));
+    }
+  };
+
+  const hasValue = Boolean(hour || minute);
+
+  return (
+    <div style={{ flex: 1 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 6,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#475569',
+            textTransform: 'uppercase',
+            letterSpacing: 0.6,
+            fontFamily: fonts.heading,
+          }}
+        >
+          {label}
+        </span>
+        {hasValue && (
+          <button
+            type="button"
+            onClick={onClear}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              color: '#94a3b8',
+              fontSize: 11,
+              cursor: 'pointer',
+              fontFamily: fonts.heading,
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      <div
+        style={{
+          background: '#fff',
+          border: `1.5px solid ${hasValue ? brand.royal : '#cbd5e1'}`,
+          borderRadius: 12,
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          transition: 'all 0.15s ease',
+          boxShadow: hasValue ? '0 0 0 3px rgba(37, 99, 235, 0.08)' : 'none',
+        }}
+      >
+        {/* Hour Input Box */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="--"
+            value={hour}
+            onChange={handleHour}
+            onBlur={handleHourBlur}
+            style={{
+              width: 52,
+              height: 46,
+              borderRadius: 8,
+              border: `1.5px solid ${hour ? brand.royal : '#e2e8f0'}`,
+              background: hour ? '#eff6ff' : '#f8fafc',
+              fontSize: 22,
+              fontWeight: 800,
+              textAlign: 'center',
+              color: brand.navy,
+              outline: 'none',
+              fontFamily: fonts.heading,
+              transition: 'all 0.15s',
+            }}
+          />
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: '#94a3b8',
+              marginTop: 4,
+              textTransform: 'uppercase',
+              letterSpacing: 0.5,
+            }}
+          >
+            Hour
+          </span>
+        </div>
+
+        {/* Colon */}
+        <span
+          style={{
+            fontSize: 24,
+            fontWeight: 800,
+            color: brand.navy,
+            marginBottom: 16,
+            lineHeight: 1,
+          }}
+        >
+          :
+        </span>
+
+        {/* Minute Input Box */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <input
+            ref={minuteRef}
+            type="text"
+            inputMode="numeric"
+            placeholder="--"
+            value={minute}
+            onChange={handleMinute}
+            onBlur={handleMinuteBlur}
+            style={{
+              width: 52,
+              height: 46,
+              borderRadius: 8,
+              border: `1.5px solid ${minute ? brand.royal : '#e2e8f0'}`,
+              background: minute ? '#eff6ff' : '#f8fafc',
+              fontSize: 22,
+              fontWeight: 800,
+              textAlign: 'center',
+              color: brand.navy,
+              outline: 'none',
+              fontFamily: fonts.heading,
+              transition: 'all 0.15s',
+            }}
+          />
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: '#94a3b8',
+              marginTop: 4,
+              textTransform: 'uppercase',
+              letterSpacing: 0.5,
+            }}
+          >
+            Minute
+          </span>
+        </div>
+
+        {/* AM / PM Stacked Selector inside the box */}
+        {is12Hour && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: 8,
+              border: '1.5px solid #cbd5e1',
+              overflow: 'hidden',
+              marginLeft: 4,
+              marginBottom: 16,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => onPeriodChange('AM')}
+              style={{
+                padding: '4px 10px',
+                border: 'none',
+                borderBottom: '1px solid #cbd5e1',
+                background: period === 'AM' ? '#eff6ff' : '#fff',
+                color: period === 'AM' ? brand.royal : '#64748b',
+                fontSize: 11,
+                fontWeight: period === 'AM' ? 800 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                fontFamily: fonts.heading,
+              }}
+            >
+              AM
+            </button>
+            <button
+              type="button"
+              onClick={() => onPeriodChange('PM')}
+              style={{
+                padding: '4px 10px',
+                border: 'none',
+                background: period === 'PM' ? '#eff6ff' : '#fff',
+                color: period === 'PM' ? brand.royal : '#64748b',
+                fontSize: 11,
+                fontWeight: period === 'PM' ? 800 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                fontFamily: fonts.heading,
+              }}
+            >
+              PM
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
