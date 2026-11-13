@@ -161,8 +161,6 @@ export default function Bookings() {
 
   // Contextual dropdown menu anchor state (for Portal-based positioning outside table)
   const [menuAnchor, setMenuAnchor] = useState(null); // { id, booking, rect }
-  const stickyBarRef = useRef(null);
-  const [stickyBarHeight, setStickyBarHeight] = useState(120);
 
   // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
@@ -178,18 +176,6 @@ export default function Bookings() {
   const [draftSortDir, setDraftSortDir] = useState('desc');
   const [draftPaymentStatus, setDraftPaymentStatus] = useState('all');
   const [draftServiceId, setDraftServiceId] = useState('all');
-
-  // Measure sticky toolbar height for table header positioning
-  useEffect(() => {
-    const updateStickyHeight = () => {
-      if (stickyBarRef.current) {
-        setStickyBarHeight(stickyBarRef.current.offsetHeight);
-      }
-    };
-    updateStickyHeight();
-    window.addEventListener('resize', updateStickyHeight);
-    return () => window.removeEventListener('resize', updateStickyHeight);
-  }, [filters, search]);
 
   // Close filter dropdown on click outside
   useEffect(() => {
@@ -713,25 +699,12 @@ export default function Bookings() {
         </div>
       </div>
 
-      {/* ── Sticky Top Filter & Search Bar ── */}
-      <div
-        ref={stickyBarRef}
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 25,
-          background: '#f8fafc',
-          paddingTop: 6,
-          paddingBottom: 4,
-          marginBottom: 14,
-        }}
-      >
-        {/* ── Search Toolbar ──
-         * Search box functional for:
-         * 1. Client Name (e.g., "Sarah")
-         * 2. Service Name (e.g., "Deep Cleaning", "Home Cleaning")
-         * 3. Booking ID (e.g., "#0001", "0001", or "1")
-         */}
+      {/* ── Search Toolbar ──
+       * Search box functional for:
+       * 1. Client Name (e.g., "Sarah")
+       * 2. Service Name (e.g., "Deep Cleaning", "Home Cleaning")
+       * 3. Booking ID (e.g., "#0001", "0001", or "1")
+       */}
       <div
         style={{
           display: 'flex',
@@ -1369,13 +1342,12 @@ export default function Bookings() {
           );
         })}
       </div>
-      </div>
 
       {/* Bookings Table */}
       <div style={{ ...card, overflow: 'visible', position: 'relative' }}>
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 18 }}>
           <div style={{ minWidth: 880 }}>
-            {/* Table Header (Sticky right below filter bar) */}
+            {/* Table Header */}
             <div
               style={{
                 display: 'grid',
@@ -1386,12 +1358,8 @@ export default function Bookings() {
                 background: brand.softBg,
                 alignItems: 'center',
                 gap: 16,
-                position: 'sticky',
-                top: stickyBarHeight,
-                zIndex: 20,
                 borderTopLeftRadius: 18,
                 borderTopRightRadius: 18,
-                boxShadow: '0 2px 8px rgba(10,35,66,0.04)',
               }}
             >
               {['BOOKING ID', 'CLIENT', 'SERVICE', 'PREFERRED DATE', 'STATUS', 'ACTIONS'].map(
