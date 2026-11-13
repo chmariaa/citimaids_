@@ -583,6 +583,20 @@ export default function Bookings() {
     }
   };
 
+  // Direct (no-modal) status update — used for low-risk transitions (pending ↔ confirmed)
+  const applyStatusChange = async (booking, newStatus) => {
+    try {
+      await api.patch(`/bookings/${booking.id}/status`, { status: newStatus });
+      const refStr = `#${String(booking.id).padStart(4, '0')}`;
+      const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
+      showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      fetchBookings();
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      showToast('Failed to update booking status. Please try again.', 'error');
+    }
+  };
+
   const handleConfirmStatusChange = async () => {
     if (!statusModal) return;
     setStatusUpdating(true);
@@ -3193,8 +3207,15 @@ export default function Bookings() {
             rect={statusMenuAnchor.rect}
             onClose={() => setStatusMenuAnchor(null)}
             onSelect={(newStatus) => {
+              const booking = statusMenuAnchor.booking;
               setStatusMenuAnchor(null);
-              setStatusModal({ booking: statusMenuAnchor.booking, newStatus });
+              // Only show confirmation modal for irreversible/high-impact transitions
+              if (newStatus === 'completed' || newStatus === 'cancelled') {
+                setStatusModal({ booking, newStatus });
+              } else {
+                // pending ↔ confirmed: apply instantly, no modal
+                applyStatusChange(booking, newStatus);
+              }
             }}
           />,
           document.body
