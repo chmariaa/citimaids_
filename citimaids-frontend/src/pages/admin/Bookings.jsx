@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import {
@@ -158,8 +159,10 @@ export default function Bookings() {
   // Refresh button hover state
   const [refreshHovered, setRefreshHovered] = useState(false);
 
-  // Three-dot contextual menu state
-  const [openMenuId, setOpenMenuId] = useState(null);
+  // Contextual dropdown menu anchor state (for Portal-based positioning outside table)
+  const [menuAnchor, setMenuAnchor] = useState(null); // { id, booking, rect }
+  const stickyBarRef = useRef(null);
+  const [stickyBarHeight, setStickyBarHeight] = useState(120);
 
   // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
@@ -176,6 +179,18 @@ export default function Bookings() {
   const [draftPaymentStatus, setDraftPaymentStatus] = useState('all');
   const [draftServiceId, setDraftServiceId] = useState('all');
 
+  // Measure sticky toolbar height for table header positioning
+  useEffect(() => {
+    const updateStickyHeight = () => {
+      if (stickyBarRef.current) {
+        setStickyBarHeight(stickyBarRef.current.offsetHeight);
+      }
+    };
+    updateStickyHeight();
+    window.addEventListener('resize', updateStickyHeight);
+    return () => window.removeEventListener('resize', updateStickyHeight);
+  }, [filters, search]);
+
   // Close filter dropdown on click outside
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -186,17 +201,6 @@ export default function Bookings() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Close three-dot menu on click outside
-  useEffect(() => {
-    const handleMenuClickOutside = (e) => {
-      if (openMenuId && !e.target.closest('[data-menu-container]')) {
-        setOpenMenuId(null);
-      }
-    };
-    document.addEventListener('mousedown', handleMenuClickOutside);
-    return () => document.removeEventListener('mousedown', handleMenuClickOutside);
-  }, [openMenuId]);
 
   /**
    * Debounce search input changes by 350ms so user typing doesn't trigger
@@ -709,12 +713,25 @@ export default function Bookings() {
         </div>
       </div>
 
-      {/* ── Search Toolbar ──
-       * Search box functional for:
-       * 1. Client Name (e.g., "Sarah")
-       * 2. Service Name (e.g., "Deep Cleaning", "Home Cleaning")
-       * 3. Booking ID (e.g., "#0001", "0001", or "1")
-       */}
+      {/* ── Sticky Top Filter & Search Bar ── */}
+      <div
+        ref={stickyBarRef}
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 25,
+          background: '#f8fafc',
+          paddingTop: 6,
+          paddingBottom: 4,
+          marginBottom: 14,
+        }}
+      >
+        {/* ── Search Toolbar ──
+         * Search box functional for:
+         * 1. Client Name (e.g., "Sarah")
+         * 2. Service Name (e.g., "Deep Cleaning", "Home Cleaning")
+         * 3. Booking ID (e.g., "#0001", "0001", or "1")
+         */}
       <div
         style={{
           display: 'flex',
@@ -1352,12 +1369,13 @@ export default function Bookings() {
           );
         })}
       </div>
+      </div>
 
       {/* Bookings Table */}
-      <div style={{ ...card, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+      <div style={{ ...card, overflow: 'visible', position: 'relative' }}>
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 18 }}>
           <div style={{ minWidth: 880 }}>
-            {/* Table Header */}
+            {/* Table Header (Sticky right below filter bar) */}
             <div
               style={{
                 display: 'grid',
@@ -1368,6 +1386,12 @@ export default function Bookings() {
                 background: brand.softBg,
                 alignItems: 'center',
                 gap: 16,
+                position: 'sticky',
+                top: stickyBarHeight,
+                zIndex: 20,
+                borderTopLeftRadius: 18,
+                borderTopRightRadius: 18,
+                boxShadow: '0 2px 8px rgba(10,35,66,0.04)',
               }}
             >
               {['BOOKING ID', 'CLIENT', 'SERVICE', 'PREFERRED DATE', 'STATUS', 'ACTIONS'].map(
@@ -1695,19 +1719,24 @@ export default function Bookings() {
                         </svg>
                       </button>
 
-                      {/* Dropdown Overflow (⋮) Menu Button */}
+                      {/* Dropdown Overflow (⋮) Menu Button (Portal-triggered) */}
                       <button
                         type="button"
                         title="More options"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setOpenMenuId(openMenuId === booking.id ? null : booking.id);
+                          if (menuAnchor?.id === booking.id) {
+                            setMenuAnchor(null);
+                          } else {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setMenuAnchor({ id: booking.id, booking, rect });
+                          }
                         }}
                         style={{
                           ...actionBtn,
-                          background: openMenuId === booking.id ? '#f1f5f9' : '#fff',
-                          borderColor: openMenuId === booking.id ? '#cbd5e1' : brand.border,
-                          color: openMenuId === booking.id ? brand.navy : '#64748b',
+                          background: menuAnchor?.id === booking.id ? '#f1f5f9' : '#fff',
+                          borderColor: menuAnchor?.id === booking.id ? '#cbd5e1' : brand.border,
+                          color: menuAnchor?.id === booking.id ? brand.navy : '#64748b',
                         }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.transform = 'translateY(-1px)';
@@ -1717,7 +1746,7 @@ export default function Bookings() {
                           e.currentTarget.style.boxShadow = '0 4px 10px rgba(10, 35, 66, 0.08)';
                         }}
                         onMouseLeave={(e) => {
-                          if (openMenuId !== booking.id) {
+                          if (menuAnchor?.id !== booking.id) {
                             e.currentTarget.style.transform = 'none';
                             e.currentTarget.style.background = '#fff';
                             e.currentTarget.style.borderColor = brand.border;
@@ -1732,132 +1761,6 @@ export default function Bookings() {
                           <circle cx="12" cy="19" r="2" />
                         </svg>
                       </button>
-
-                      {/* Dropdown Menu */}
-                      {openMenuId === booking.id && (
-                        <div
-                          style={{
-                            position: 'absolute',
-                            right: 0,
-                            ...(idx >= bookings.length - 2 && bookings.length > 2
-                              ? { bottom: 'calc(100% + 6px)' }
-                              : { top: 'calc(100% + 6px)' }),
-                            zIndex: 100,
-                            background: '#fff',
-                            border: `1px solid ${brand.border}`,
-                            borderRadius: 12,
-                            boxShadow:
-                              '0 10px 25px -5px rgba(10,35,66,0.12), 0 8px 10px -6px rgba(10,35,66,0.08)',
-                            minWidth: 160,
-                            padding: 6,
-                          }}
-                        >
-                          {/* Edit Booking */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuId(null);
-                              openEditModal(booking);
-                            }}
-                            style={dropdownItemStyle}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#f8fafc';
-                              e.currentTarget.style.color = brand.navy;
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = '#334155';
-                            }}
-                          >
-                            <svg
-                              width="14"
-                              height="14"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                              />
-                            </svg>
-                            Edit Booking
-                          </button>
-
-                          {/* Print Manifest */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuId(null);
-                              setPrintManifestBooking(booking);
-                            }}
-                            style={dropdownItemStyle}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#f8fafc';
-                              e.currentTarget.style.color = brand.navy;
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = '#334155';
-                            }}
-                          >
-                            <svg
-                              width="14"
-                              height="14"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-                              />
-                            </svg>
-                            Print Manifest
-                          </button>
-
-                          <div style={{ height: 1, background: '#f1f5f9', margin: '4px 0' }} />
-
-                          {/* Delete Booking */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setOpenMenuId(null);
-                              setDeleteBooking(booking);
-                            }}
-                            style={{ ...dropdownItemStyle, color: '#dc2626' }}
-                            onMouseEnter={(e) => {
-                              e.currentTarget.style.background = '#fef2f2';
-                              e.currentTarget.style.color = '#b91c1c';
-                            }}
-                            onMouseLeave={(e) => {
-                              e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = '#dc2626';
-                            }}
-                          >
-                            <svg
-                              width="14"
-                              height="14"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            >
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6l-1 14H6L5 6" />
-                              <path d="M10 11v6M14 11v6M9 6V4h6v2" />
-                            </svg>
-                            Delete Booking
-                          </button>
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
@@ -1875,6 +1778,9 @@ export default function Bookings() {
               alignItems: 'center',
               padding: '16px 24px',
               borderTop: `1px solid ${brand.border}`,
+              borderBottomLeftRadius: 18,
+              borderBottomRightRadius: 18,
+              background: '#fff',
             }}
           >
             <span style={{ fontSize: 13, color: '#64748b' }}>
@@ -3138,6 +3044,29 @@ export default function Bookings() {
           onClose={() => setPrintManifestBooking(null)}
         />
       )}
+
+      {/* ── CONTEXTUAL ACTION MENU PORTAL (escapes all table & card overflow containers) ── */}
+      {menuAnchor &&
+        createPortal(
+          <BookingActionMenu
+            booking={menuAnchor.booking}
+            rect={menuAnchor.rect}
+            onClose={() => setMenuAnchor(null)}
+            onEdit={() => {
+              openEditModal(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+            onPrintManifest={() => {
+              setPrintManifestBooking(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+            onDelete={() => {
+              setDeleteBooking(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+          />,
+          document.body
+        )}
     </div>
   );
 }
@@ -3476,5 +3405,174 @@ function PaginationBtn({ label, active, disabled, onClick }) {
     >
       {label}
     </button>
+  );
+}
+
+/**
+ * Portal-rendered Action Menu (rendered into document.body to escape table overflow clipping)
+ * Supports auto-flipping upward when near the viewport bottom.
+ */
+function BookingActionMenu({ booking, rect, onClose, onEdit, onPrintManifest, onDelete }) {
+  const menuRef = useRef(null);
+
+  // Auto-flip upward detection
+  const menuHeight = 145;
+  const menuWidth = 165;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 14 && rect.top > menuHeight;
+
+  const top = openUp ? rect.top - menuHeight - 6 : rect.bottom + 6;
+  let left = rect.right - menuWidth;
+  if (left < 10) left = 10;
+  if (left + menuWidth > window.innerWidth - 10) {
+    left = window.innerWidth - menuWidth - 10;
+  }
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        onClose();
+      }
+    };
+    const handleScroll = () => {
+      onClose();
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow:
+          '0 12px 32px -4px rgba(10,35,66,0.20), 0 6px 14px -2px rgba(10,35,66,0.10)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Edit Booking */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit();
+        }}
+        style={dropdownItemStyle}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#f8fafc';
+          e.currentTarget.style.color = brand.navy;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#334155';
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+          />
+        </svg>
+        Edit Booking
+      </button>
+
+      {/* Print Manifest */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onPrintManifest();
+        }}
+        style={dropdownItemStyle}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#f8fafc';
+          e.currentTarget.style.color = brand.navy;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#334155';
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+          />
+        </svg>
+        Print Manifest
+      </button>
+
+      <div style={{ height: 1, background: '#f1f5f9', margin: '4px 0' }} />
+
+      {/* Delete Booking */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+        style={{ ...dropdownItemStyle, color: '#dc2626' }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#fef2f2';
+          e.currentTarget.style.color = '#b91c1c';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#dc2626';
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14H6L5 6" />
+          <path d="M10 11v6M14 11v6M9 6V4h6v2" />
+        </svg>
+        Delete Booking
+      </button>
+    </div>
   );
 }
