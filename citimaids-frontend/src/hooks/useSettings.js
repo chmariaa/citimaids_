@@ -13,6 +13,7 @@ const DEFAULT_SETTINGS = {
   description: 'Premier residential, commercial, and maintenance services across Abu Dhabi.',
   timezone: 'Asia/Dubai',
   currency: 'AED',
+  time_format: '12h',
 };
 
 let globalSettings = DEFAULT_SETTINGS;

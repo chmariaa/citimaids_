@@ -20,6 +20,7 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
+import { useSettings } from '../../hooks/useSettings';
 
 /* Status tabs matching Services tab layout with counts (Blue brand palette only, matching Services section) */
 const STATUS_TABS = [
@@ -49,9 +50,35 @@ const TIME_SLOTS = [
   'Custom Time',
 ];
 
+// Helper to generate time options in strict 12h or 24h format based on settings
+const getTimeOptions = (is12H) => {
+  const list = [];
+  for (let h = 6; h <= 23; h++) {
+    for (let m = 0; m < 60; m += 30) {
+      if (h === 23 && m > 30) break;
+      const mm = String(m).padStart(2, '0');
+      if (is12H) {
+        const period = h >= 12 ? 'PM' : 'AM';
+        const h12 = h % 12 === 0 ? 12 : h % 12;
+        const hh12 = String(h12).padStart(2, '0');
+        list.push(`${hh12}:${mm} ${period}`);
+      } else {
+        const hh24 = String(h).padStart(2, '0');
+        list.push(`${hh24}:${mm}`);
+      }
+    }
+  }
+  return list;
+};
+
 export default function Bookings() {
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Settings for time format (12h vs 24h)
+  const { settings } = useSettings();
+  const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const timeOptions = getTimeOptions(is12Hour);
 
   // Table state
   const [bookings, setBookings] = useState([]);
@@ -79,8 +106,9 @@ export default function Bookings() {
     email: '',
     serviceId: '',
     preferredDate: new Date().toISOString().split('T')[0],
-    timeSlot: 'Morning (08:00 - 12:00)',
-    customTime: '',
+    timeFrom: '',
+    timeTo: '',
+    manualTime: false,
     address: '',
     status: 'pending',
     totalAmount: '',
@@ -275,27 +303,27 @@ export default function Bookings() {
 
     setFormSubmitting(true);
     try {
-      const timeDesc =
-        form.timeSlot === 'Custom Time'
-          ? form.customTime.trim()
-            ? `Time: ${form.customTime.trim()}`
-            : ''
-          : form.timeSlot
-            ? `Slot: ${form.timeSlot}`
-            : '';
+      const fromVal = (form.timeFrom || '').trim();
+      const toVal = (form.timeTo || '').trim();
+      const timeDesc = fromVal && toVal ? `${fromVal} - ${toVal}` : fromVal || toVal || '';
 
-      const fullNotes = [timeDesc, form.notes.trim()].filter(Boolean).join(' | ') || null;
+      const fullNotes = [
+        timeDesc ? `Time: ${timeDesc}` : '',
+        form.notes.trim(),
+      ].filter(Boolean).join(' | ') || null;
 
       const payload = {
         name: form.name.trim(),
         contact_number: form.contactNumber.trim(),
         service_id: Number(form.serviceId),
         preferred_date: form.preferredDate,
+        preferred_time: timeDesc || undefined,
+        time: timeDesc || undefined,
         address: form.address.trim(),
         status: form.status,
         total_amount: form.totalAmount ? Number(form.totalAmount) : undefined,
-        payment_status: form.paymentStatus,
-        payment_method: form.paymentMethod,
+        payment_status: 'unpaid',
+        payment_method: form.paymentMethod || 'Cash on Completion',
         notes: fullNotes,
       };
 
@@ -1688,10 +1716,10 @@ export default function Bookings() {
           <div
             style={{
               background: '#fff',
-              borderRadius: 22,
+              borderRadius: 20,
               width: '100%',
               maxWidth: 680,
-              maxHeight: '90vh',
+              maxHeight: '92vh',
               display: 'flex',
               flexDirection: 'column',
               boxShadow: '0 25px 60px rgba(10, 35, 66, 0.25)',
@@ -1702,7 +1730,7 @@ export default function Bookings() {
             {/* Modal Header */}
             <div
               style={{
-                padding: '22px 28px',
+                padding: '20px 26px',
                 borderBottom: `1px solid ${brand.border}`,
                 display: 'flex',
                 alignItems: 'center',
@@ -1713,8 +1741,8 @@ export default function Bookings() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div
                   style={{
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     borderRadius: 12,
                     background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                     color: brand.royal,
@@ -1724,12 +1752,12 @@ export default function Bookings() {
                   }}
                 >
                   <svg
-                    width="22"
-                    height="22"
+                    width="20"
+                    height="20"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="2.2"
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                   </svg>
@@ -1738,15 +1766,16 @@ export default function Bookings() {
                   <h2
                     style={{
                       margin: 0,
-                      fontSize: 19,
+                      fontSize: 18,
                       fontWeight: 800,
                       color: brand.navy,
                       fontFamily: fonts.heading,
+                      letterSpacing: '-0.01em',
                     }}
                   >
                     Create New Booking
                   </h2>
-                  <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748b' }}>
+                  <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
                     Schedule cleaning service & assign customer dispatch details
                   </p>
                 </div>
@@ -1756,8 +1785,8 @@ export default function Bookings() {
                 onClick={() => !formSubmitting && setShowNewModal(false)}
                 disabled={formSubmitting}
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 32,
+                  height: 32,
                   borderRadius: 10,
                   border: `1px solid ${brand.border}`,
                   background: '#f8fafc',
@@ -1770,8 +1799,8 @@ export default function Bookings() {
                 }}
               >
                 <svg
-                  width="16"
-                  height="16"
+                  width="15"
+                  height="15"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -1789,11 +1818,11 @@ export default function Bookings() {
             >
               <div
                 style={{
-                  padding: '24px 28px',
+                  padding: '22px 26px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 22,
+                  gap: 16,
                 }}
               >
                 {formError && (
@@ -1830,17 +1859,17 @@ export default function Bookings() {
                   style={{
                     background: '#f8fafc',
                     border: `1px solid ${brand.border}`,
-                    borderRadius: 16,
-                    padding: '18px 20px',
+                    borderRadius: 14,
+                    padding: '16px 18px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
                     <svg
-                      width="16"
-                      height="16"
+                      width="15"
+                      height="15"
                       fill="none"
                       viewBox="0 0 24 24"
-                      stroke={brand.navy}
+                      stroke={brand.royal}
                       strokeWidth="2.2"
                     >
                       <path
@@ -1851,11 +1880,12 @@ export default function Bookings() {
                     </svg>
                     <span
                       style={{
-                        fontSize: 13,
+                        fontSize: 11.5,
                         fontWeight: 800,
                         color: brand.navy,
                         textTransform: 'uppercase',
                         letterSpacing: 0.5,
+                        fontFamily: fonts.heading,
                       }}
                     >
                       Client Information
@@ -1900,83 +1930,213 @@ export default function Bookings() {
                   </div>
                 </div>
 
-                {/* SECTION 2: Service & Schedule */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 14 }}>
-                  <div>
-                    <FormLabel required>Service Type</FormLabel>
-                    <select
-                      value={form.serviceId}
-                      onChange={(e) => handleServiceChange(e.target.value)}
-                      required
-                      style={selectStyleBase}
+                {/* SECTION 2: Service & Custom Time Scheduling */}
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: `1px solid ${brand.border}`,
+                    borderRadius: 14,
+                    padding: '16px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                      <svg
+                        width="15"
+                        height="15"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke={brand.royal}
+                        strokeWidth="2.2"
+                      >
+                        <rect x="3" y="4" width="18" height="18" rx="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16 2v4M8 2v4M3 10h18" />
+                      </svg>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          color: brand.navy,
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.5,
+                          fontFamily: fonts.heading,
+                        }}
+                      >
+                        Service & Timing
+                      </span>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: brand.royal,
+                        background: '#eff6ff',
+                        padding: '3px 8px',
+                        borderRadius: 6,
+                        fontWeight: 600,
+                        fontFamily: fonts.heading,
+                      }}
                     >
-                      <option value="">-- Choose Service --</option>
-                      {services.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} {s.base_price ? `(AED ${s.base_price})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      Format: {is12Hour ? '12-Hour (AM/PM)' : '24-Hour'}
+                    </span>
                   </div>
-                  <div>
-                    <FormLabel required>Preferred Date</FormLabel>
-                    <input
-                      type="date"
-                      value={form.preferredDate}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, preferredDate: e.target.value }))
-                      }
-                      required
-                      style={inputStyleBase}
-                    />
-                  </div>
-                </div>
 
-                {/* SECTION 3: Time Slot */}
-                <div>
-                  <FormLabel>Time Slot</FormLabel>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                    {TIME_SLOTS.map((slot) => {
-                      const active = form.timeSlot === slot;
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => setForm((prev) => ({ ...prev, timeSlot: slot }))}
-                          style={{
-                            padding: '9px 8px',
-                            borderRadius: 10,
-                            border: `1.5px solid ${active ? brand.royal : brand.border}`,
-                            background: active ? '#eff6ff' : '#fff',
-                            color: active ? brand.royal : '#475569',
-                            fontSize: 11.5,
-                            fontWeight: active ? 700 : 500,
-                            cursor: 'pointer',
-                            transition: 'all 0.15s',
-                            textAlign: 'center',
-                          }}
-                        >
-                          {slot}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {form.timeSlot === 'Custom Time' && (
-                    <div style={{ marginTop: 10 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 12 }}>
+                    <div>
+                      <FormLabel required>Service Type</FormLabel>
+                      <select
+                        value={form.serviceId}
+                        onChange={(e) => handleServiceChange(e.target.value)}
+                        required
+                        style={{ ...selectStyleBase, background: '#fff' }}
+                      >
+                        <option value="">-- Choose Service --</option>
+                        {services.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} {s.base_price ? `(AED ${s.base_price})` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <FormLabel required>Preferred Date</FormLabel>
                       <input
-                        type="text"
-                        placeholder="e.g. 10:30 AM or Specific window"
-                        value={form.customTime}
+                        type="date"
+                        value={form.preferredDate}
                         onChange={(e) =>
-                          setForm((prev) => ({ ...prev, customTime: e.target.value }))
+                          setForm((prev) => ({ ...prev, preferredDate: e.target.value }))
                         }
-                        style={inputStyleBase}
+                        required
+                        style={{ ...inputStyleBase, background: '#fff' }}
                       />
                     </div>
-                  )}
+                  </div>
+
+                  {/* Custom Time Slot: Empty Set From and Empty Set To */}
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <FormLabel>Set From</FormLabel>
+                          <button
+                            type="button"
+                            onClick={() => setForm((prev) => ({ ...prev, manualTime: !prev.manualTime }))}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              color: brand.royal,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              textDecoration: 'underline',
+                              fontFamily: fonts.heading,
+                            }}
+                          >
+                            {form.manualTime ? 'Pick list' : 'Type time'}
+                          </button>
+                        </div>
+                        {form.manualTime ? (
+                          <input
+                            type="text"
+                            placeholder={is12Hour ? 'e.g. 08:30 AM' : 'e.g. 08:30'}
+                            value={form.timeFrom}
+                            onChange={(e) => setForm((prev) => ({ ...prev, timeFrom: e.target.value }))}
+                            style={{ ...inputStyleBase, background: '#fff' }}
+                          />
+                        ) : (
+                          <select
+                            value={form.timeFrom}
+                            onChange={(e) => setForm((prev) => ({ ...prev, timeFrom: e.target.value }))}
+                            style={{ ...selectStyleBase, background: '#fff' }}
+                          >
+                            <option value="">--:-- (Select Start)</option>
+                            {timeOptions.map((t) => (
+                              <option key={`from-${t}`} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <FormLabel>Set To</FormLabel>
+                          {(form.timeFrom || form.timeTo) && (
+                            <button
+                              type="button"
+                              onClick={() => setForm((prev) => ({ ...prev, timeFrom: '', timeTo: '' }))}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                color: '#94a3b8',
+                                fontSize: 11,
+                                cursor: 'pointer',
+                                fontFamily: fonts.heading,
+                              }}
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        {form.manualTime ? (
+                          <input
+                            type="text"
+                            placeholder={is12Hour ? 'e.g. 12:30 PM' : 'e.g. 12:30'}
+                            value={form.timeTo}
+                            onChange={(e) => setForm((prev) => ({ ...prev, timeTo: e.target.value }))}
+                            style={{ ...inputStyleBase, background: '#fff' }}
+                          />
+                        ) : (
+                          <select
+                            value={form.timeTo}
+                            onChange={(e) => setForm((prev) => ({ ...prev, timeTo: e.target.value }))}
+                            style={{ ...selectStyleBase, background: '#fff' }}
+                          >
+                            <option value="">--:-- (Select End)</option>
+                            {timeOptions.map((t) => (
+                              <option key={`to-${t}`} value={t}>
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    </div>
+
+                    {(form.timeFrom || form.timeTo) && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: '6px 12px',
+                          borderRadius: 8,
+                          background: '#eff6ff',
+                          border: '1px solid #dbeafe',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: 12,
+                          color: brand.royal,
+                          fontWeight: 600,
+                        }}
+                      >
+                        <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                          <circle cx="12" cy="12" r="10" />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
+                        </svg>
+                        <span>
+                          Time Window: {form.timeFrom || '—'} → {form.timeTo || '—'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                {/* SECTION 4: Service Address */}
+                {/* SECTION 3: Service Address */}
                 <div>
                   <FormLabel required>Service Address</FormLabel>
                   <textarea
@@ -1989,16 +2149,16 @@ export default function Bookings() {
                   />
                 </div>
 
-                {/* SECTION 5: Status, Total Amount & Payment */}
+                {/* SECTION 4: Status, Total Amount & Payment Method (Payment Status REMOVED) */}
                 <div
                   style={{
                     background: '#f8fafc',
                     border: `1px solid ${brand.border}`,
-                    borderRadius: 16,
-                    padding: '16px 20px',
+                    borderRadius: 14,
+                    padding: '16px 18px',
                     display: 'grid',
-                    gridTemplateColumns: '1.2fr 1fr 1fr 1fr',
-                    gap: 12,
+                    gridTemplateColumns: '1.2fr 1fr 1.3fr',
+                    gap: 14,
                     alignItems: 'end',
                   }}
                 >
@@ -2016,21 +2176,15 @@ export default function Bookings() {
                               flex: 1,
                               padding: '9px 10px',
                               borderRadius: 10,
-                              border: `1.5px solid ${active ? (st === 'confirmed' ? '#2563eb' : '#d97706') : brand.border}`,
-                              background: active
-                                ? st === 'confirmed'
-                                  ? '#dbeafe'
-                                  : '#fef3c7'
-                                : '#fff',
-                              color: active
-                                ? st === 'confirmed'
-                                  ? '#1d4ed8'
-                                  : '#b45309'
-                                : '#64748b',
+                              border: `1.5px solid ${active ? brand.royal : brand.border}`,
+                              background: active ? '#eff6ff' : '#fff',
+                              color: active ? brand.royal : '#64748b',
                               fontSize: 12,
-                              fontWeight: 700,
+                              fontWeight: active ? 700 : 500,
+                              fontFamily: fonts.heading,
                               textTransform: 'capitalize',
                               cursor: 'pointer',
+                              transition: 'all 0.15s ease',
                             }}
                           >
                             {st}
@@ -2045,28 +2199,13 @@ export default function Bookings() {
                     <input
                       type="number"
                       step="0.01"
-                      placeholder="35.00"
+                      placeholder="60.00"
                       value={form.totalAmount}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, totalAmount: e.target.value }))
                       }
                       style={{ ...inputStyleBase, background: '#fff' }}
                     />
-                  </div>
-
-                  <div>
-                    <FormLabel>Payment Status</FormLabel>
-                    <select
-                      value={form.paymentStatus}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, paymentStatus: e.target.value }))
-                      }
-                      style={{ ...selectStyleBase, background: '#fff' }}
-                    >
-                      <option value="unpaid">Unpaid</option>
-                      <option value="paid">Paid</option>
-                      <option value="partial">Partial</option>
-                    </select>
                   </div>
 
                   <div>
@@ -2086,7 +2225,7 @@ export default function Bookings() {
                   </div>
                 </div>
 
-                {/* SECTION 6: Special Instructions / Notes */}
+                {/* SECTION 5: Special Notes & Dispatch Instructions */}
                 <div>
                   <FormLabel>Special Notes & Dispatch Instructions</FormLabel>
                   <textarea
@@ -2102,7 +2241,7 @@ export default function Bookings() {
               {/* Modal Footer */}
               <div
                 style={{
-                  padding: '16px 28px',
+                  padding: '16px 26px',
                   borderTop: `1px solid ${brand.border}`,
                   display: 'flex',
                   justifyContent: 'flex-end',
@@ -2116,8 +2255,9 @@ export default function Bookings() {
                   disabled={formSubmitting}
                   style={{
                     ...outlineBtnBase,
-                    padding: '11px 22px',
+                    padding: '10px 20px',
                     fontSize: 13,
+                    fontFamily: fonts.heading,
                   }}
                 >
                   Cancel
@@ -2127,8 +2267,9 @@ export default function Bookings() {
                   disabled={formSubmitting || loadingModalData}
                   style={{
                     ...solidBtnBase,
-                    padding: '11px 26px',
+                    padding: '10px 24px',
                     fontSize: 13,
+                    fontFamily: fonts.heading,
                     opacity: formSubmitting ? 0.7 : 1,
                     cursor: formSubmitting ? 'not-allowed' : 'pointer',
                   }}
