@@ -18,6 +18,16 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
+import {
+  formatUAEPhone,
+  autoCompleteGmail,
+  extractCustomerNote,
+  extractMetadataPrefix,
+  extractBookingTime,
+  CustomSelect,
+  CustomTimePicker,
+} from './BookingEditComponents';
+import { useSettings } from '../../hooks/useSettings';
 
 const statusFlow = ['pending', 'confirmed', 'completed', 'cancelled'];
 
@@ -127,6 +137,8 @@ const STATUS_THEMES = {
 };
 
 export default function BookingDetail() {
+  const { settings } = useSettings();
+  const is12Hour = (settings?.time_format || '12h') !== '24h';
   const { id } = useParams();
   const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
@@ -151,8 +163,7 @@ export default function BookingDetail() {
     email: '',
     serviceId: '',
     preferredDate: '',
-    timeSlot: 'Morning (08:00 - 12:00)',
-    customTime: '',
+    preferredTime: '02:00 PM',
     address: '',
     totalAmount: '',
     notes: '',
@@ -287,40 +298,21 @@ export default function BookingDetail() {
       }
     }
 
-    let initialSlot = 'Morning (08:00 - 12:00)';
-    let initialCustomTime = '';
-    let cleanedNotes = booking.notes || '';
-
-    if (cleanedNotes.startsWith('Slot: ')) {
-      const parts = cleanedNotes.split(' | ');
-      const slotPart = parts[0].replace('Slot: ', '').trim();
-      if (TIME_SLOTS.includes(slotPart)) {
-        initialSlot = slotPart;
-      } else {
-        initialSlot = 'Custom Time';
-        initialCustomTime = slotPart;
-      }
-      cleanedNotes = parts.slice(1).join(' | ');
-    } else if (cleanedNotes.startsWith('Time: ')) {
-      const parts = cleanedNotes.split(' | ');
-      initialSlot = 'Custom Time';
-      initialCustomTime = parts[0].replace('Time: ', '').trim();
-      cleanedNotes = parts.slice(1).join(' | ');
-    }
+    const initialTime = extractBookingTime(booking);
+    const customerNote = extractCustomerNote(booking.notes);
 
     setEditForm({
       name: booking.client?.name || '',
-      contactNumber: booking.client?.contact_number || '',
+      contactNumber: formatUAEPhone(booking.client?.contact_number || ''),
       email: booking.client?.email || '',
       serviceId: booking.service_id || booking.service?.id || '',
       preferredDate: booking.preferred_date
         ? booking.preferred_date.slice(0, 10)
         : new Date().toISOString().split('T')[0],
-      timeSlot: initialSlot,
-      customTime: initialCustomTime,
+      preferredTime: initialTime,
       address: booking.address || booking.client?.address || '',
       totalAmount: booking.total_amount ? String(booking.total_amount) : '',
-      notes: cleanedNotes,
+      notes: customerNote,
     });
     setEditError('');
     setEditModalOpen(true);
@@ -332,25 +324,40 @@ export default function BookingDetail() {
     setEditError('');
 
     try {
-      let fullNotes = editForm.notes.trim();
-      if (editForm.timeSlot === 'Custom Time' && editForm.customTime.trim()) {
-        fullNotes = `Time: ${editForm.customTime.trim()}${fullNotes ? ` | ${fullNotes}` : ''}`;
-      } else if (editForm.timeSlot && editForm.timeSlot !== 'Custom Time') {
-        fullNotes = `Slot: ${editForm.timeSlot}${fullNotes ? ` | ${fullNotes}` : ''}`;
+      let fullNotes = '';
+      const prefix = extractMetadataPrefix(booking.notes);
+      const timeStr = editForm.preferredTime ? `Time: ${editForm.preferredTime}` : '';
+      const userNote = editForm.notes.trim();
+
+      if (prefix) {
+        fullNotes = prefix;
+        if (timeStr) fullNotes += ` | ${timeStr}`;
+        if (userNote) fullNotes += ` | Notes: ${userNote}`;
+      } else {
+        if (timeStr && userNote) {
+          fullNotes = `${timeStr} | ${userNote}`;
+        } else if (timeStr) {
+          fullNotes = timeStr;
+        } else {
+          fullNotes = userNote;
+        }
       }
+
+      const formattedEmail = editForm.email.trim() ? autoCompleteGmail(editForm.email.trim()) : '';
 
       const payload = {
         name: editForm.name.trim(),
         contact_number: editForm.contactNumber.trim(),
         service_id: Number(editForm.serviceId),
         preferred_date: editForm.preferredDate,
+        preferred_time: editForm.preferredTime,
         address: editForm.address.trim(),
         total_amount: editForm.totalAmount ? Number(editForm.totalAmount) : undefined,
         notes: fullNotes,
       };
 
-      if (editForm.email.trim()) {
-        payload.email = editForm.email.trim();
+      if (formattedEmail) {
+        payload.email = formattedEmail;
       }
 
       const res = await api.put(`/bookings/${id}`, payload);
@@ -375,7 +382,7 @@ export default function BookingDetail() {
         fetchBooking();
       }
 
-      showToast(`Booking ${bookingIdStr} updated successfully!`, 'success');
+      showToast(`Booking ${bookingIdStr} updated successfully!`, "success");
       setEditModalOpen(false);
     } catch (err) {
       console.error('Error updating booking:', err);
@@ -2002,9 +2009,12 @@ export default function BookingDetail() {
                       type="text"
                       value={editForm.contactNumber}
                       onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                        setEditForm((prev) => ({
+                          ...prev,
+                          contactNumber: formatUAEPhone(e.target.value),
+                        }))
                       }
-                      placeholder="+971 50 123 4567"
+                      placeholder="+971 4 XXX XXXX or +971 50 XXX XXXX"
                       style={inputStyle}
                       required
                     />
@@ -2016,89 +2026,94 @@ export default function BookingDetail() {
                   <div>
                     <FormLabel>Client Email</FormLabel>
                     <input
-                      type="email"
+                      type="text"
                       value={editForm.email}
                       onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
-                      placeholder="client@example.com"
+                      onBlur={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          email: autoCompleteGmail(e.target.value),
+                        }))
+                      }
+                      placeholder="username@gmail.com"
                       style={inputStyle}
                     />
                   </div>
                   <div>
                     <FormLabel required>Service Type</FormLabel>
-                    <select
+                    <CustomSelect
                       value={editForm.serviceId}
-                      onChange={(e) => {
-                        const svcId = e.target.value;
-                        const svc = services.find((s) => String(s.id) === String(svcId));
+                      onChange={(val) => {
+                        const svc = services.find((s) => String(s.id) === String(val));
                         setEditForm((prev) => ({
                           ...prev,
-                          serviceId: svcId,
+                          serviceId: val,
                           totalAmount: svc?.base_price ? String(svc.base_price) : prev.totalAmount,
                         }));
                       }}
-                      style={selectStyle}
+                      options={services.map((svc) => ({
+                        value: svc.id,
+                        label: `${svc.name} ${svc.base_price ? `(AED ${svc.base_price})` : ''}`,
+                      }))}
+                      placeholder="Select a service..."
                       required
-                    >
-                      <option value="">Select a service...</option>
-                      {services.map((svc) => (
-                        <option key={svc.id} value={svc.id}>
-                          {svc.name} {svc.base_price ? `(AED ${svc.base_price})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
-                {/* Date & Time Slot */}
+                {/* Date & Time Slot (Custom Time Picker) */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div>
-                    <FormLabel required>Preferred Date</FormLabel>
+                    <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}>
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Date
+                      </FormLabel>
+                    </div>
                     <input
                       type="date"
                       value={editForm.preferredDate}
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, preferredDate: e.target.value }))
                       }
-                      style={inputStyle}
+                      style={{ ...inputStyle, height: 48 }}
                       required
                     />
                   </div>
                   <div>
-                    <FormLabel required>Time Slot</FormLabel>
-                    <select
-                      value={editForm.timeSlot}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, timeSlot: e.target.value }))
-                      }
-                      style={selectStyle}
-                      required
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        height: 20,
+                        marginBottom: 6,
+                      }}
                     >
-                      {TIME_SLOTS.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot}
-                        </option>
-                      ))}
-                    </select>
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Time
+                      </FormLabel>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: '#94a3b8',
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.5,
+                          userSelect: 'none',
+                        }}
+                      >
+                        {is12Hour ? '12-Hour' : '24-Hour'}
+                      </span>
+                    </div>
+                    <CustomTimePicker
+                      value={editForm.preferredTime}
+                      is12Hour={is12Hour}
+                      onChange={(time) =>
+                        setEditForm((prev) => ({ ...prev, preferredTime: time }))
+                      }
+                    />
                   </div>
                 </div>
-
-                {/* Custom Time if chosen */}
-                {editForm.timeSlot === 'Custom Time' && (
-                  <div>
-                    <FormLabel required>Specific Time</FormLabel>
-                    <input
-                      type="text"
-                      value={editForm.customTime}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, customTime: e.target.value }))
-                      }
-                      placeholder="E.g., 10:30 AM"
-                      style={inputStyle}
-                      required
-                    />
-                  </div>
-                )}
-
                 {/* Service Address */}
                 <div>
                   <FormLabel required>Service Address</FormLabel>
