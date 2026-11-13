@@ -672,6 +672,130 @@ export default function BookingDetail() {
               </div>
             )}
           </div>
+
+          {/* Client Tracking & Dispatch Card */}
+          <div className="booking-detail-card" style={{ ...card, padding: '26px 28px' }}>
+            <h3
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                color: brand.navy,
+                margin: '0 0 16px',
+                fontFamily: fonts.heading,
+              }}
+            >
+              Client Tracking & Dispatch
+            </h3>
+
+            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
+              Clients can track their status live on our portal with their reference code:
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                background: '#f8fafc',
+                border: `1px solid ${brand.border}`,
+                borderRadius: 12,
+                marginBottom: 20,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  fontWeight: 700,
+                  color: brand.navy,
+                  flex: 1,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {`${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
+                  );
+                  showToast('Tracking link copied to clipboard!', 'success');
+                }}
+                title="Copy tracking link"
+                style={{
+                  border: 'none',
+                  background: '#e2e8f0',
+                  color: brand.navy,
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: fonts.heading,
+                  cursor: 'pointer',
+                  transition: 'background 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#cbd5e1')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = '#e2e8f0')}
+              >
+                Copy
+              </button>
+              <a
+                href={`/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open tracking portal"
+                style={{
+                  border: 'none',
+                  background: '#dbeafe',
+                  color: '#1d4ed8',
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: fonts.heading,
+                  cursor: 'pointer',
+                  textDecoration: 'none',
+                  transition: 'background 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#bfdbfe')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = '#dbeafe')}
+              >
+                Open
+              </a>
+            </div>
+
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#94a3b8',
+                textTransform: 'uppercase',
+                letterSpacing: 0.6,
+                marginBottom: 10,
+              }}
+            >
+              Quick WhatsApp Message Templates
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'confirmed')}
+                label='Send "Confirmed & Scheduled"'
+              />
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'en_route')}
+                label='Send "Crew En Route" Alert'
+              />
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'completed')}
+                label='Send "Service Completed & Review"'
+              />
+            </div>
+          </div>
         </div>
 
         {/* Right Column */}
@@ -933,84 +1057,96 @@ export default function BookingDetail() {
                 marginBottom: 16,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    background: '#eff6ff',
-                    color: brand.royal,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2"
+              <h3
+                style={{
+                  fontSize: 16,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  margin: 0,
+                  fontFamily: fonts.heading,
+                }}
+              >
+                Billing & Invoicing
+              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {booking.payment || booking.payments?.[0] ? (
+                  <>
+                    <span
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 8,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        background:
+                          (booking.payment || booking.payments[0]).status === 'paid'
+                            ? '#ecfdf5'
+                            : (booking.payment || booking.payments[0]).status === 'unpaid'
+                              ? '#fffbeb'
+                              : '#eff6ff',
+                        color:
+                          (booking.payment || booking.payments[0]).status === 'paid'
+                            ? '#059669'
+                            : (booking.payment || booking.payments[0]).status === 'unpaid'
+                              ? '#d97706'
+                              : '#2563eb',
+                        border: `1px solid ${(booking.payment || booking.payments[0]).status === 'paid' ? '#a7f3d0' : (booking.payment || booking.payments[0]).status === 'unpaid' ? '#fde68a' : '#bfdbfe'}`,
+                      }}
+                    >
+                      {(booking.payment || booking.payments[0]).status?.toUpperCase() || 'UNPAID'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/admin/payments?tab=payments&search=${encodeURIComponent((booking.payment || booking.payments[0]).reference_number)}`
+                        )
+                      }
+                      style={{
+                        border: 'none',
+                        background: brand.softBg,
+                        color: brand.royal,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: 20,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontFamily: fonts.heading,
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#dbeafe';
+                        e.currentTarget.style.color = '#1d4ed8';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = brand.softBg;
+                        e.currentTarget.style.color = brand.royal;
+                      }}
+                    >
+                      View in Ledger
+                      <span style={{ fontSize: 12 }}>→</span>
+                    </button>
+                  </>
+                ) : (
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      border: '1px solid #fecaca',
+                    }}
                   >
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <path d="M2 10h20" />
-                  </svg>
-                </div>
-                <h3
-                  style={{
-                    fontSize: 15,
-                    fontWeight: 800,
-                    color: brand.navy,
-                    margin: 0,
-                    fontFamily: fonts.heading,
-                  }}
-                >
-                  Billing & Invoicing
-                </h3>
+                    NO INVOICE
+                  </span>
+                )}
               </div>
-              {booking.payment || booking.payments?.[0] ? (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    background:
-                      (booking.payment || booking.payments[0]).status === 'paid'
-                        ? '#ecfdf5'
-                        : (booking.payment || booking.payments[0]).status === 'unpaid'
-                          ? '#fffbeb'
-                          : '#eff6ff',
-                    color:
-                      (booking.payment || booking.payments[0]).status === 'paid'
-                        ? '#059669'
-                        : (booking.payment || booking.payments[0]).status === 'unpaid'
-                          ? '#d97706'
-                          : '#2563eb',
-                    border: `1px solid ${(booking.payment || booking.payments[0]).status === 'paid' ? '#a7f3d0' : (booking.payment || booking.payments[0]).status === 'unpaid' ? '#fde68a' : '#bfdbfe'}`,
-                  }}
-                >
-                  {(booking.payment || booking.payments[0]).status?.toUpperCase() || 'UNPAID'}
-                </span>
-              ) : (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    background: '#fef2f2',
-                    color: '#dc2626',
-                    border: '1px solid #fecaca',
-                  }}
-                >
-                  NO INVOICE
-                </span>
-              )}
             </div>
 
             {booking.payment || booking.payments?.[0] ? (
@@ -1109,73 +1245,87 @@ export default function BookingDetail() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {p.status !== 'paid' ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          navigate(
-                            `/admin/payments?tab=payments&search=${encodeURIComponent(p.reference_number)}`
-                          )
-                        }
+                        disabled={invoiceLoading}
+                        onClick={() => handleMarkPaid(p.id)}
                         style={{
-                          ...solidBtn,
-                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
                           justifyContent: 'center',
-                          padding: '10px 16px',
-                          fontSize: 12.5,
-                          background: 'linear-gradient(135deg, #0A2342 0%, #1d4ed8 100%)',
-                          color: '#fff',
-                          border: 'none',
-                          boxShadow: '0 4px 14px rgba(10, 35, 66, 0.18)',
+                          gap: 8,
+                          width: '100%',
+                          padding: '11px 16px',
+                          borderRadius: 12,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          fontFamily: fonts.heading,
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          color: '#15803d',
+                          cursor: invoiceLoading ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!invoiceLoading) {
+                            e.currentTarget.style.background = '#dcfce7';
+                            e.currentTarget.style.borderColor = '#86efac';
+                            e.currentTarget.style.color = '#166534';
+                            e.currentTarget.style.transform = 'translateY(-1px)';
+                            e.currentTarget.style.boxShadow = '0 4px 14px rgba(22, 101, 52, 0.12)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = '#f0fdf4';
+                          e.currentTarget.style.borderColor = '#bbf7d0';
+                          e.currentTarget.style.color = '#15803d';
+                          e.currentTarget.style.transform = 'none';
+                          e.currentTarget.style.boxShadow = 'none';
                         }}
                       >
                         <svg
-                          width="14"
-                          height="14"
+                          width="15"
+                          height="15"
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
-                          strokeWidth="2"
+                          strokeWidth="2.5"
                         >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                          />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
-                        View Invoice in Billing Ledger →
+                        {invoiceLoading ? 'Updating Payment...' : 'Mark Invoice as Paid'}
                       </button>
-
-                      {p.status !== 'paid' && (
-                        <button
-                          type="button"
-                          disabled={invoiceLoading}
-                          onClick={() => handleMarkPaid(p.id)}
-                          style={{
-                            ...outlineBtn,
-                            width: '100%',
-                            justifyContent: 'center',
-                            padding: '9px 16px',
-                            fontSize: 12.5,
-                            color: '#059669',
-                            borderColor: '#a7f3d0',
-                            background: '#ecfdf5',
-                          }}
+                    ) : (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          padding: '10px 16px',
+                          borderRadius: 12,
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          color: '#166534',
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          fontFamily: fonts.heading,
+                        }}
+                      >
+                        <svg
+                          width="15"
+                          height="15"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
                         >
-                          <svg
-                            width="14"
-                            height="14"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          </svg>
-                          Mark Invoice as Paid
-                        </button>
-                      )}
-                    </div>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                        Payment Settled in Full
+                      </div>
+                    )}
                   </div>
                 );
               })()
@@ -1281,194 +1431,6 @@ export default function BookingDetail() {
               </div>
             )}
           </div>
-
-          {/* Customer Tracking & WhatsApp Dispatch Card */}
-          <div style={{ ...card, padding: '24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-              <div
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
-                  background: '#f0fdf4',
-                  color: '#16a34a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                </svg>
-              </div>
-              <h3
-                style={{
-                  fontSize: 15,
-                  fontWeight: 800,
-                  color: brand.navy,
-                  margin: 0,
-                  fontFamily: fonts.heading,
-                }}
-              >
-                Client Tracking & Dispatch
-              </h3>
-            </div>
-
-            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-              Clients can track their status live on our portal with their reference code:
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 12px',
-                background: '#f8fafc',
-                border: `1px solid ${brand.border}`,
-                borderRadius: 10,
-                marginBottom: 16,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  fontWeight: 700,
-                  color: brand.navy,
-                  flex: 1,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {`${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(
-                    `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
-                  );
-                  showToast('Tracking link copied to clipboard!', 'success');
-                }}
-                title="Copy tracking link"
-                style={{
-                  border: 'none',
-                  background: '#e2e8f0',
-                  color: brand.navy,
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Copy
-              </button>
-              <a
-                href={`/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open tracking portal"
-                style={{
-                  border: 'none',
-                  background: '#dbeafe',
-                  color: '#1d4ed8',
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textDecoration: 'none',
-                }}
-              >
-                Open
-              </a>
-            </div>
-
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: '#94a3b8',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-                marginBottom: 8,
-              }}
-            >
-              Quick WhatsApp Message Templates
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <a
-                href={getAdminDispatchWALink(booking, 'confirmed')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#f0fdf4',
-                  border: '1px solid #bbf7d0',
-                  color: '#15803d',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Confirmed & Scheduled"</span>
-                <span>➔</span>
-              </a>
-              <a
-                href={getAdminDispatchWALink(booking, 'en_route')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#fffbeb',
-                  border: '1px solid #fef3c7',
-                  color: '#b45309',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Crew En Route" Alert</span>
-                <span>➔</span>
-              </a>
-              <a
-                href={getAdminDispatchWALink(booking, 'completed')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#f5f3ff',
-                  border: '1px solid #ede9fe',
-                  color: '#6d28d9',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Service Completed & Review"</span>
-                <span>➔</span>
-              </a>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -1501,5 +1463,43 @@ function FieldItem({ icon, label, value }) {
       </div>
       <div style={{ fontSize: 14, color: brand.navy, fontWeight: 600 }}>{value}</div>
     </div>
+  );
+}
+
+function WhatsAppTemplateButton({ href, label }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '12px 16px',
+        borderRadius: 12,
+        background: hovered ? '#dcfce7' : '#f0fdf4',
+        border: `1px solid ${hovered ? '#86efac' : '#bbf7d0'}`,
+        color: hovered ? '#166534' : '#15803d',
+        fontSize: 13,
+        fontWeight: 700,
+        fontFamily: fonts.heading,
+        textDecoration: 'none',
+        transition: 'all 0.15s ease',
+        transform: hovered ? 'translateY(-1px)' : 'none',
+        boxShadow: hovered ? '0 4px 14px rgba(22, 101, 52, 0.12)' : 'none',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <svg width="17" height="17" fill="currentColor" viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
+          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+        </svg>
+        <span>{label}</span>
+      </div>
+      <span style={{ fontSize: 13, opacity: 0.75 }}>➔</span>
+    </a>
   );
 }
