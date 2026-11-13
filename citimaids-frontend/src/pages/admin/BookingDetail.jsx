@@ -640,42 +640,6 @@ export default function BookingDetail() {
             >
               Booking {bookingIdStr}
             </h1>
-
-            {/* Live status badge */}
-            {(() => {
-              const cfg =
-                BOOKING_STATUS_CONFIG[booking?.status] || BOOKING_STATUS_CONFIG.pending;
-              return (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: isScrolled ? '3px 10px' : '4px 12px',
-                    borderRadius: 9999,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    border: `1px solid ${cfg.border}`,
-                    background: cfg.bg,
-                    color: cfg.color,
-                    lineHeight: 1.2,
-                    whiteSpace: 'nowrap',
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: cfg.dot,
-                      flexShrink: 0,
-                    }}
-                  />
-                  {cfg.label}
-                </span>
-              );
-            })()}
           </div>
 
           {!isScrolled && (
