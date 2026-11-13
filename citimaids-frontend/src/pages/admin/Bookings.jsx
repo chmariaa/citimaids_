@@ -9,6 +9,7 @@ import {
   card,
   solidBtn as solidBtnBase,
   outlineBtn as outlineBtnBase,
+  tabBtn,
   searchBar,
   searchInput,
   idBadge,
@@ -20,119 +21,14 @@ import {
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
 
-/**
- * ── Status Tab Filter Box Configurations ──
- * Provides distinct visual color themes (background, border, text, badge, and indicator dot)
- * for each status box (All, Pending, Confirmed, Completed, Cancelled).
- * Both inactive and active states are clearly styled so users can immediately distinguish them.
- */
-const STATUS_TABS_CONFIG = {
-  all: {
-    label: 'All',
-    dotColor: '#0A2342',
-    // Inactive: Crisp slate-tinted box so it is visible and defined
-    inactive: {
-      bg: '#f8fafc',
-      border: '#cbd5e1',
-      text: '#1e293b',
-      badgeBg: '#e2e8f0',
-      badgeText: '#0f172a',
-    },
-    // Active: Citimaids signature navy brand gradient
-    active: {
-      bg: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
-      border: '#0A2342',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.22)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(10, 35, 66, 0.25)',
-    },
-  },
-  pending: {
-    label: 'Pending',
-    dotColor: '#d97706',
-    // Inactive: Warm soft amber/yellow box so the user can easily see it
-    inactive: {
-      bg: '#fffbeb',
-      border: '#fcd34d',
-      text: '#b45309',
-      badgeBg: '#fef3c7',
-      badgeText: '#92400e',
-    },
-    // Active: Vibrant amber gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
-      border: '#d97706',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(217, 119, 6, 0.35)',
-    },
-  },
-  confirmed: {
-    label: 'Confirmed',
-    dotColor: '#2563eb',
-    // Inactive: Soft royal blue box
-    inactive: {
-      bg: '#eff6ff',
-      border: '#93c5fd',
-      text: '#1d4ed8',
-      badgeBg: '#dbeafe',
-      badgeText: '#1e40af',
-    },
-    // Active: Royal blue gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-      border: '#2563eb',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
-    },
-  },
-  completed: {
-    label: 'Completed',
-    dotColor: '#059669',
-    // Inactive: Soft emerald green box
-    inactive: {
-      bg: '#ecfdf5',
-      border: '#86efac',
-      text: '#047857',
-      badgeBg: '#d1fae5',
-      badgeText: '#065f46',
-    },
-    // Active: Emerald green gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-      border: '#059669',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(5, 150, 105, 0.35)',
-    },
-  },
-  cancelled: {
-    label: 'Cancelled',
-    dotColor: '#dc2626',
-    // Inactive: Soft rose-red box
-    inactive: {
-      bg: '#fef2f2',
-      border: '#fca5a5',
-      text: '#b91c1c',
-      badgeBg: '#fee2e2',
-      badgeText: '#991b1b',
-    },
-    // Active: Crimson red gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-      border: '#dc2626',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(220, 38, 38, 0.35)',
-    },
-  },
-};
+/* Status tabs matching Services tab layout with counts (Blue brand palette only, matching Services section) */
+const STATUS_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
 
 const serviceColors = {
   'Home Cleaning': '#059669',
@@ -763,7 +659,8 @@ export default function Bookings() {
 
         {/* Sort & Filters Button */}
         <SortFilterBtn
-          onClick={() => setFilterModal(true)}
+          onClick={() => setFilterModal((v) => !v)}
+          isOpen={filterModal}
           hasActiveFilters={
             filters.sort_by !== 'created_at' ||
             filters.sort_dir !== 'desc' ||
@@ -890,86 +787,56 @@ export default function Bookings() {
         )}
       </div>
 
-      {/* ── Status Tab Filter Buttons with Distinct Box Colors ──
-       * Color-coded boxes so users can clearly see each category:
-       * - "All": Slate / Navy
-       * - "Pending": Amber / Yellow
-       * - "Confirmed": Royal Blue
-       * - "Completed": Emerald Green
-       * - "Cancelled": Rose Red
-       * Each button has a colored box background, colored border, status dot, label, and counter badge.
-       */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 22, flexWrap: 'wrap' }}>
-        {Object.keys(STATUS_TABS_CONFIG).map((tabKey) => {
-          const cfg = STATUS_TABS_CONFIG[tabKey];
-          const isActive = activeTab === tabKey;
-          const styleTheme = isActive ? cfg.active : cfg.inactive;
-          const count = tabCounts[tabKey] ?? 0;
-
+      {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 22, flexWrap: 'wrap' }}>
+        {STATUS_TABS.map((tab) => {
+          const isSelected = activeTab === tab.key;
+          const count = tabCounts[tab.key] ?? 0;
           return (
             <button
-              key={tabKey}
+              key={tab.key}
               type="button"
               onClick={() => {
-                setActiveTab(tabKey);
-                setPage(1); // Reset page to 1 when switching status tab
+                setActiveTab(tab.key);
+                setPage(1);
               }}
               style={{
+                ...tabBtn(isSelected),
+                fontFamily: fonts.heading,
+                border: isSelected ? '1.5px solid transparent' : `1.5px solid ${brand.border}`,
+                boxSizing: 'border-box',
+                height: 38,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 8,
-                padding: '9px 18px',
-                borderRadius: 12,
-                border: `1.5px solid ${styleTheme.border}`,
-                background: styleTheme.bg,
-                color: styleTheme.text,
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease-in-out',
-                boxShadow: isActive ? styleTheme.shadow : '0 1px 3px rgba(0,0,0,0.04)',
-                transform: isActive ? 'translateY(-1px)' : 'translateY(0)',
+                justifyContent: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap',
+                userSelect: 'none',
               }}
               onMouseEnter={(e) => {
-                if (!isActive) {
+                if (!isSelected) {
                   e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.boxShadow = '0 3px 8px rgba(0,0,0,0.08)';
+                  e.currentTarget.style.boxShadow = '0 3px 8px rgba(10,35,66,0.1)';
+                  e.currentTarget.style.borderColor = '#cbd5e1';
+                  e.currentTarget.style.background = '#f8fafc';
                 }
               }}
               onMouseLeave={(e) => {
-                if (!isActive) {
+                if (!isSelected) {
                   e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
+                  e.currentTarget.style.boxShadow = 'none';
+                  e.currentTarget.style.borderColor = brand.border;
+                  e.currentTarget.style.background = '#fff';
                 }
               }}
             >
-              {/* Color-coded status indicator dot */}
+              {tab.label}
               <span
                 style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  backgroundColor: isActive ? '#ffffff' : cfg.dotColor,
-                  boxShadow: isActive ? '0 0 6px rgba(255,255,255,0.8)' : 'none',
-                  flexShrink: 0,
-                }}
-              />
-
-              {/* Status label */}
-              <span>{cfg.label}</span>
-
-              {/* Count pill badge showing total items in this status */}
-              <span
-                style={{
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: 800,
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  background: styleTheme.badgeBg,
-                  color: styleTheme.badgeText,
-                  minWidth: 18,
-                  textAlign: 'center',
-                  lineHeight: '14px',
+                  marginLeft: 2,
+                  opacity: isSelected ? 0.85 : 0.5,
                 }}
               >
                 {count}
