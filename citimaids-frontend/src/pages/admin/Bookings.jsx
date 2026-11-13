@@ -104,14 +104,31 @@ export default function Bookings() {
   // Print Manifest Modal state
   const [printManifestBooking, setPrintManifestBooking] = useState(null);
 
-  // Sort & Filters Modal state
-  const [filterModal, setFilterModal] = useState(false);
+  // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
+  const [filterBoxOpen, setFilterBoxOpen] = useState(false);
+  const filterBoxRef = useRef(null);
   const [filters, setFilters] = useState({
     sort_by: 'created_at',
     sort_dir: 'desc',
     payment_status: 'all',
     service_id: 'all',
   });
+  // Draft filter values inside dropdown
+  const [draftSortBy, setDraftSortBy] = useState('created_at');
+  const [draftSortDir, setDraftSortDir] = useState('desc');
+  const [draftPaymentStatus, setDraftPaymentStatus] = useState('all');
+  const [draftServiceId, setDraftServiceId] = useState('all');
+
+  // Close filter dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
+        setFilterBoxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   /**
    * Debounce search input changes by 350ms so user typing doesn't trigger
@@ -483,6 +500,12 @@ export default function Bookings() {
       meta.status_counts?.cancelled ?? bookings.filter((b) => b.status === 'cancelled').length,
   };
 
+  const hasActiveFilters =
+    filters.sort_by !== 'created_at' ||
+    filters.sort_dir !== 'desc' ||
+    filters.payment_status !== 'all' ||
+    filters.service_id !== 'all';
+
   return (
     <div style={{ fontFamily: fonts.body }}>
       {/* Toast Notification */}
@@ -657,23 +680,435 @@ export default function Bookings() {
           )}
         </div>
 
-        {/* Sort & Filters Button */}
-        <SortFilterBtn
-          onClick={() => setFilterModal((v) => !v)}
-          isOpen={filterModal}
-          hasActiveFilters={
-            filters.sort_by !== 'created_at' ||
-            filters.sort_dir !== 'desc' ||
-            filters.payment_status !== 'all' ||
-            filters.service_id !== 'all'
-          }
-        />
+        {/* ── Single Unified Filter Dropdown Box (Exact match with Billing & Transactions) ── */}
+        <div ref={filterBoxRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!filterBoxOpen) {
+                setDraftSortBy(filters.sort_by);
+                setDraftSortDir(filters.sort_dir);
+                setDraftPaymentStatus(filters.payment_status);
+                setDraftServiceId(filters.service_id);
+              }
+              setFilterBoxOpen(!filterBoxOpen);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 12,
+              border:
+                hasActiveFilters
+                  ? `1.5px solid ${brand.royal}`
+                  : `1.5px solid ${brand.border}`,
+              background: filterBoxOpen ? '#f1f5f9' : '#fff',
+              color:
+                hasActiveFilters
+                  ? brand.royal
+                  : '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+              boxShadow: filterBoxOpen
+                ? '0 4px 12px rgba(10,35,66,0.1)'
+                : '0 2px 6px rgba(10,35,66,0.02)',
+            }}
+            onMouseEnter={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#f8fafc';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.borderColor = hasActiveFilters ? brand.royal : brand.border;
+                e.currentTarget.style.transform = 'translateY(0)';
+              }
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M3 4h18M7 8h10M10 12h4" />
+            </svg>
+            Sort & Filters
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              style={{
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.2s ease',
+              }}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            {hasActiveFilters && (
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: brand.royal,
+                }}
+              />
+            )}
+          </button>
 
-        {/* Search query active badge pill */}
-        {debouncedSearch && (
+          {/* Unified Filter Dropdown Box Popup (Matches Billing & Transactions) */}
+          {filterBoxOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                zIndex: 1050,
+                background: '#fff',
+                borderRadius: 18,
+                padding: '22px 24px',
+                width: 350,
+                maxWidth: '92vw',
+                boxShadow: '0 20px 50px rgba(10,35,66,0.22)',
+                border: `1.5px solid ${brand.border}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                animation: 'fadeIn 0.15s ease-out',
+                fontFamily: fonts.body,
+              }}
+            >
+              {/* Filter Box Header */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    Filters & Sorting
+                  </div>
+                  <h4
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Filter Options
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterBoxOpen(false)}
+                  title="Close"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    borderRadius: '50%',
+                    width: 28,
+                    height: 28,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 13,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f1f5f9';
+                    e.currentTarget.style.color = '#64748b';
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 1. Sort by Order */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Sort by Order
+                </label>
+                <select
+                  value={draftSortDir}
+                  onChange={(e) => setDraftSortDir(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1.5px solid ${brand.border}`,
+                    background: '#f8fafc',
+                    color: brand.navy,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                    fontFamily: fonts.body,
+                  }}
+                >
+                  <option value="desc">Newest First</option>
+                  <option value="asc">Oldest First</option>
+                </select>
+              </div>
+
+              {/* 2. Sort by Field */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Sort by Field
+                </label>
+                <select
+                  value={draftSortBy}
+                  onChange={(e) => setDraftSortBy(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1.5px solid ${brand.border}`,
+                    background: '#f8fafc',
+                    color: brand.navy,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                    fontFamily: fonts.body,
+                  }}
+                >
+                  <option value="created_at">Date Created (Default)</option>
+                  <option value="id">Booking ID</option>
+                  <option value="preferred_date">Preferred Date</option>
+                  <option value="client_name">Client Name</option>
+                  <option value="service_name">Service Name</option>
+                  <option value="total_amount">Total Amount</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+
+              {/* 3. Filter by Payment Status */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Filter by Payment Status
+                </label>
+                <select
+                  value={draftPaymentStatus}
+                  onChange={(e) => setDraftPaymentStatus(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1.5px solid ${brand.border}`,
+                    background: '#f8fafc',
+                    color: brand.navy,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                    fontFamily: fonts.body,
+                  }}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="unpaid">Unpaid</option>
+                  <option value="partial">Partial</option>
+                  <option value="paid">Paid</option>
+                  <option value="refunded">Refunded</option>
+                </select>
+              </div>
+
+              {/* 4. Filter by Service Type */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Filter by Service Type
+                </label>
+                <select
+                  value={draftServiceId}
+                  onChange={(e) => setDraftServiceId(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    border: `1.5px solid ${brand.border}`,
+                    background: '#f8fafc',
+                    color: brand.navy,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    outline: 'none',
+                    cursor: 'pointer',
+                    fontFamily: fonts.body,
+                  }}
+                >
+                  <option value="all">All Services</option>
+                  {services.map((svc) => (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter Box Action Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 4,
+                  paddingTop: 12,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftSortBy('created_at');
+                    setDraftSortDir('desc');
+                    setDraftPaymentStatus('all');
+                    setDraftServiceId('all');
+                    setFilters({
+                      sort_by: 'created_at',
+                      sort_dir: 'desc',
+                      payment_status: 'all',
+                      service_id: 'all',
+                    });
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...outlineBtnBase,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                    e.currentTarget.style.borderColor = '#fca5a5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fff';
+                    e.currentTarget.style.color = '#334155';
+                    e.currentTarget.style.borderColor = brand.border;
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters({
+                      sort_by: draftSortBy,
+                      sort_dir: draftSortDir,
+                      payment_status: draftPaymentStatus,
+                      service_id: draftServiceId,
+                    });
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...solidBtnBase,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.opacity = '0.88';
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.30)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 4px 12px rgba(10,35,66,0.2)';
+                  }}
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Active Filter Indicators Badge Pill */}
+        {hasActiveFilters && (
           <div
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
               padding: '6px 12px',
@@ -686,73 +1121,22 @@ export default function Bookings() {
             }}
           >
             <span>
-              Searching: <strong>"{debouncedSearch}"</strong>
+              Filters Active:{' '}
+              {[
+                filters.sort_dir !== 'desc' || filters.sort_by !== 'created_at' ? 'Sorted' : null,
+                filters.payment_status !== 'all' ? filters.payment_status.toUpperCase() : null,
+                filters.service_id !== 'all' ? 'Service Filtered' : null,
+              ]
+                .filter(Boolean)
+                .join(' • ')}
             </span>
             <button
               type="button"
               onClick={() => {
-                setSearch('');
-                setDebouncedSearch('');
-                setPage(1);
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Clear search filter"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
-
-        {/* Active filter indicator pills */}
-        {(filters.sort_by !== 'created_at' ||
-          filters.sort_dir !== 'desc' ||
-          filters.payment_status !== 'all' ||
-          filters.service_id !== 'all') && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#faf5ff',
-              border: '1px solid #d8b4fe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#7c3aed',
-            }}
-          >
-            <svg
-              width="12"
-              height="12"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M3 4h18M7 8h10M10 12h4" />
-            </svg>
-            <span>Filters active</span>
-            <button
-              type="button"
-              onClick={() => {
+                setDraftSortBy('created_at');
+                setDraftSortDir('desc');
+                setDraftPaymentStatus('all');
+                setDraftServiceId('all');
                 setFilters({
                   sort_by: 'created_at',
                   sort_dir: 'desc',
@@ -765,7 +1149,7 @@ export default function Bookings() {
                 background: 'transparent',
                 border: 'none',
                 cursor: 'pointer',
-                color: '#7c3aed',
+                color: '#1d4ed8',
                 display: 'flex',
                 alignItems: 'center',
                 padding: 0,
@@ -2411,233 +2795,6 @@ export default function Bookings() {
         </div>
       )}
 
-      {/* ── SORT & FILTERS MODAL ───────────────────────── */}
-      {filterModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(6, 20, 41, 0.55)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 1000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setFilterModal(false);
-          }}
-        >
-          <div
-            style={{
-              position: 'relative',
-              background: '#fff',
-              borderRadius: 20,
-              padding: 32,
-              width: 460,
-              maxWidth: '90vw',
-              boxShadow: '0 25px 60px rgba(10,35,66,0.2)',
-              border: `1px solid ${brand.border}`,
-            }}
-          >
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={() => setFilterModal(false)}
-              style={{
-                position: 'absolute',
-                top: 20,
-                right: 20,
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                border: 'none',
-                background: 'transparent',
-                color: '#94a3b8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.15s',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#f1f5f9';
-                e.currentTarget.style.color = '#0f172a';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-                e.currentTarget.style.color = '#94a3b8';
-              }}
-            >
-              <svg
-                width="18"
-                height="18"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            <h3
-              style={{
-                margin: '0 0 22px',
-                fontSize: 20,
-                fontWeight: 800,
-                color: brand.navy,
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-              }}
-            >
-              Sort & Filter Bookings
-            </h3>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Sort By */}
-              <div>
-                <FormLabel>Sort By</FormLabel>
-                <select
-                  value={filters.sort_by}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, sort_by: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="created_at">Date Created (Default)</option>
-                  <option value="id">Booking ID</option>
-                  <option value="preferred_date">Preferred Date</option>
-                  <option value="client_name">Client Name</option>
-                  <option value="service_name">Service Name</option>
-                  <option value="total_amount">Total Amount</option>
-                  <option value="status">Status</option>
-                </select>
-              </div>
-
-              {/* Sort Direction */}
-              <div>
-                <FormLabel>Sort Direction</FormLabel>
-                <select
-                  value={filters.sort_dir}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, sort_dir: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="desc">Descending (Newest / Highest First)</option>
-                  <option value="asc">Ascending (Oldest / Lowest First)</option>
-                </select>
-              </div>
-
-              {/* Payment Status Filter */}
-              <div>
-                <FormLabel>Payment Status</FormLabel>
-                <select
-                  value={filters.payment_status}
-                  onChange={(e) =>
-                    setFilters((prev) => ({ ...prev, payment_status: e.target.value }))
-                  }
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="all">All Payment Statuses</option>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="partial">Partial</option>
-                  <option value="paid">Paid</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-              </div>
-
-              {/* Service Filter */}
-              <div>
-                <FormLabel>Service Type</FormLabel>
-                <select
-                  value={filters.service_id}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, service_id: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="all">All Services</option>
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilters({
-                      sort_by: 'created_at',
-                      sort_dir: 'desc',
-                      payment_status: 'all',
-                      service_id: 'all',
-                    });
-                    setPage(1);
-                  }}
-                  style={{
-                    ...outlineBtnBase,
-                    flex: 1,
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#f1f5f9';
-                    e.currentTarget.style.borderColor = '#cbd5e1';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = '#fff';
-                    e.currentTarget.style.borderColor = brand.border;
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  Reset All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterModal(false)}
-                  style={{
-                    ...solidBtnBase,
-                    flex: 1,
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.opacity = '0.88';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.opacity = '1';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  Apply Filters
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── PRINT MANIFEST MODAL ───────────────────────────── */}
       {printManifestBooking && (
         <PrintManifestModal
@@ -2706,63 +2863,6 @@ function PaginationBtn({ label, active, disabled, onClick }) {
       }}
     >
       {label}
-    </button>
-  );
-}
-
-function SortFilterBtn({ onClick, hasActiveFilters }) {
-  const [hovered, setHovered] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '10px 20px',
-        borderRadius: 12,
-        border: `1.5px solid ${hovered ? '#cbd5e1' : hasActiveFilters ? '#7c3aed' : brand.border}`,
-        background: hovered ? '#f1f5f9' : hasActiveFilters ? '#faf5ff' : '#fff',
-        color: hovered ? brand.navy : hasActiveFilters ? '#7c3aed' : '#334155',
-        fontSize: 13,
-        fontWeight: 600,
-        cursor: 'pointer',
-        transition: 'all 0.15s',
-        transform: hovered ? 'translateY(-1px)' : 'translateY(0)',
-        boxShadow: hovered ? '0 4px 10px rgba(0,0,0,0.06)' : 'none',
-        position: 'relative',
-        flexShrink: 0,
-      }}
-    >
-      <svg
-        width="14"
-        height="14"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth="2"
-      >
-        <path d="M3 4h18M7 8h10M10 12h4" />
-      </svg>
-      Sort & Filters
-      {hasActiveFilters && (
-        <span
-          style={{
-            position: 'absolute',
-            top: -4,
-            right: -4,
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            background: '#7c3aed',
-            border: '2px solid #fff',
-            boxShadow: '0 0 6px rgba(124,58,237,0.5)',
-          }}
-        />
-      )}
     </button>
   );
 }
