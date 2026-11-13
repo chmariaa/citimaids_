@@ -161,6 +161,7 @@ export default function BookingDetail() {
   const [editError, setEditError] = useState('');
   const [services, setServices] = useState([]);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -682,44 +683,13 @@ export default function BookingDetail() {
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          {/* Quick WhatsApp Dispatch Action */}
-          <a
-            href={getAdminDispatchWALink(
-              booking,
-              booking.status === 'completed' ? 'completed' : 'confirmed'
-            )}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              ...solidBtn,
-              background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
-              color: '#fff',
-              textDecoration: 'none',
-              boxShadow: '0 4px 14px rgba(22, 163, 74, 0.25)',
-              transition: 'all 0.18s ease-in-out',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-              e.currentTarget.style.boxShadow = '0 6px 18px rgba(22, 163, 74, 0.35)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 14px rgba(22, 163, 74, 0.25)';
-            }}
-          >
-            <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-            </svg>
-            WhatsApp Customer
-          </a>
-
-          {/* Edit Booking Action */}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', position: 'relative' }}>
+          {/* Primary: Edit Booking */}
           <button
             type="button"
             onClick={openEditModal}
             style={{
-              ...outlineBtn,
+              ...solidBtn,
               transition: 'all 0.18s ease-in-out',
               display: 'inline-flex',
               alignItems: 'center',
@@ -727,65 +697,185 @@ export default function BookingDetail() {
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.transform = 'translateY(-1px)';
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(10, 35, 66, 0.08)';
-              e.currentTarget.style.background = '#f8fafc';
+              e.currentTarget.style.boxShadow = '0 6px 18px rgba(10, 35, 66, 0.28)';
+              e.currentTarget.style.opacity = '0.9';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.transform = 'translateY(0)';
               e.currentTarget.style.boxShadow = 'none';
-              e.currentTarget.style.background = '#fff';
+              e.currentTarget.style.opacity = '1';
             }}
           >
-            <svg
-              width="14"
-              height="14"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-              />
+            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
             Edit Booking
           </button>
 
-          <button
-            onClick={() => setShowManifest(true)}
-            style={{
-              ...outlineBtn,
-              transition: 'all 0.18s ease-in-out',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(10, 35, 66, 0.08)';
-              e.currentTarget.style.background = '#f8fafc';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = 'none';
-              e.currentTarget.style.background = '#fff';
-            }}
-          >
-            <svg
-              width="15"
-              height="15"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
+          {/* Overflow ⋮ menu */}
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setOverflowOpen((v) => !v)}
+              title="More actions"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: '#fff',
+                border: `1.5px solid ${brand.border}`,
+                color: '#64748b',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                fontSize: 18,
+                fontWeight: 800,
+                letterSpacing: 1,
+                lineHeight: 1,
+                padding: 0,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#f1f5f9';
+                e.currentTarget.style.color = brand.navy;
+                e.currentTarget.style.borderColor = '#cbd5e1';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.color = '#64748b';
+                e.currentTarget.style.borderColor = brand.border;
+              }}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-              />
-            </svg>
-            Print Manifest
-          </button>
+              ⋮
+            </button>
+
+            {overflowOpen && (
+              <>
+                {/* Backdrop to close on outside click */}
+                <div
+                  style={{ position: 'fixed', inset: 0, zIndex: 39 }}
+                  onClick={() => setOverflowOpen(false)}
+                />
+                {/* Dropdown panel */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '110%',
+                    right: 0,
+                    zIndex: 40,
+                    background: '#fff',
+                    border: `1px solid ${brand.border}`,
+                    borderRadius: 14,
+                    boxShadow: '0 8px 30px rgba(10,35,66,0.12), 0 2px 8px rgba(10,35,66,0.06)',
+                    minWidth: 210,
+                    padding: '6px',
+                    animation: 'fadeIn 0.12s ease-out',
+                  }}
+                >
+                  {/* WhatsApp Customer */}
+                  <a
+                    href={getAdminDispatchWALink(
+                      booking,
+                      booking.status === 'completed' ? 'completed' : 'confirmed'
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOverflowOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#15803d',
+                      textDecoration: 'none',
+                      transition: 'background 0.12s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f0fdf4')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                    </svg>
+                    WhatsApp Customer
+                  </a>
+
+                  {/* Divider */}
+                  <div style={{ height: 1, background: '#f1f5f9', margin: '4px 6px' }} />
+
+                  {/* Print Manifest */}
+                  <button
+                    type="button"
+                    onClick={() => { setShowManifest(true); setOverflowOpen(false); }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#334155',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background 0.12s ease',
+                      fontFamily: 'inherit',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    </svg>
+                    Print Manifest
+                  </button>
+
+                  {/* Copy Tracking Link */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(
+                        `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
+                      );
+                      showToast('Tracking link copied!', 'success');
+                      setOverflowOpen(false);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#334155',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background 0.12s ease',
+                      fontFamily: 'inherit',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M14.828 14.828a4 4 0 015.656 0l4-4a4 4 0 01-5.656-5.656l-1.102 1.101" />
+                    </svg>
+                    Copy Tracking Link
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
