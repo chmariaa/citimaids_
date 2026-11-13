@@ -1490,10 +1490,8 @@ export default function Bookings() {
                       alignItems: 'center',
                       gap: 16,
                       transition: 'background 0.15s',
-                      cursor: 'pointer',
                       background: '#fff',
                     }}
-                    onClick={() => navigate(`/admin/bookings/${booking.id}`)}
                     onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}
                   >
