@@ -1057,37 +1057,25 @@ export default function BookingDetail() {
               />
             </div>
 
-            {booking.notes && (
-              <div
-                style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}
-              >
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: '#64748b',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: 0.8,
-                    marginBottom: 8,
-                  }}
-                >
-                  Access & Instructions
+            {(() => {
+              // Extract only the customer-typed access note from the structured notes string
+              // Format: "Property: ... | Time: ... | Est: AED ... | Notes: <customer text>"
+              const rawNotes = booking.notes || '';
+              const notesMatch = rawNotes.match(/\|\s*Notes:\s*(.+)$/i);
+              const accessNote = notesMatch ? notesMatch[1].trim() : '';
+              const isStructured = rawNotes.startsWith('Property:') || rawNotes.startsWith('Slot:') || rawNotes.startsWith('Time:');
+              const displayNote = isStructured ? accessNote : rawNotes.trim();
+              return displayNote ? (
+                <div style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}>
+                  <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
+                    Access &amp; Instructions
+                  </div>
+                  <div style={{ background: brand.softBg, border: `1px solid ${brand.border}`, borderRadius: 12, padding: '14px 16px', fontSize: 13.5, color: brand.navy, lineHeight: 1.6 }}>
+                    {displayNote}
+                  </div>
                 </div>
-                <div
-                  style={{
-                    background: brand.softBg,
-                    border: `1px solid ${brand.border}`,
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    fontSize: 13.5,
-                    color: brand.navy,
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {booking.notes}
-                </div>
-              </div>
-            )}
+              ) : null;
+            })()}
           </div>
 
           {/* Client Tracking & Dispatch Card */}

@@ -381,7 +381,7 @@ export default function BookingPage() {
         rates: estimate.total,
         total_amount: estimate.total,
         status: 'pending',
-        notes: `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath | Time: ${data.time} | Est: AED ${estimate.total} | Notes: ${data.notes || 'None'}`,
+        notes: `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath | Time: ${data.time} | Est: AED ${estimate.total}${data.notes?.trim() ? ` | Notes: ${data.notes.trim()}` : ''}`,
       };
 
       const res = await api.post('/bookings', payload);
