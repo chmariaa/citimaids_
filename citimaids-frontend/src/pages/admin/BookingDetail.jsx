@@ -163,7 +163,7 @@ export default function BookingDetail() {
     email: '',
     serviceId: '',
     preferredDate: '',
-    preferredTime: '02:00 PM',
+    preferredTime: '09:00 AM',
     address: '',
     totalAmount: '',
     notes: '',

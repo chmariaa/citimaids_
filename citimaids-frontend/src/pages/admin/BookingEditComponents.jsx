@@ -116,7 +116,7 @@ export function extractBookingTime(booking) {
     const slotMatch = booking.notes.match(/Slot:\s*([^|]+)/i);
     if (slotMatch) return slotMatch[1].trim();
   }
-  return '02:00 PM';
+  return '09:00 AM';
 }
 
 /**

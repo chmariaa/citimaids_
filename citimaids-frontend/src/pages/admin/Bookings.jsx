@@ -2736,87 +2736,20 @@ export default function Bookings() {
                   />
                 </div>
 
-                {/* Row 5: Status & Total Amount (Payment Status & Method removed) */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1.2fr 1fr',
-                    gap: 16,
-                    alignItems: 'flex-start',
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 6,
-                      }}
-                    >
-                      <FormLabel>Booking Status</FormLabel>
-                      {(() => {
-                        const cfg =
-                          BOOKING_STATUS_CONFIG[editForm.status] || BOOKING_STATUS_CONFIG.pending;
-                        return (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              padding: '3px 8px',
-                              borderRadius: 9999,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              border: `1px solid ${cfg.border}`,
-                              background: cfg.bg,
-                              color: cfg.color,
-                              lineHeight: 1.2,
-                              whiteSpace: 'nowrap',
-                              userSelect: 'none',
-                            }}
-                          >
-                            <span
-                              style={{
-                                width: 6,
-                                height: 6,
-                                borderRadius: '50%',
-                                background: cfg.dot,
-                                flexShrink: 0,
-                              }}
-                            />
-                            {cfg.label}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                    <CustomSelect
-                      value={editForm.status}
-                      onChange={(val) => setEditForm((prev) => ({ ...prev, status: val }))}
-                      options={[
-                        { value: 'pending', label: 'Pending (Awaiting Dispatch)' },
-                        { value: 'confirmed', label: 'Confirmed (Scheduled)' },
-                        { value: 'completed', label: 'Completed (Finished)' },
-                        { value: 'cancelled', label: 'Cancelled' },
-                      ]}
-                    />
-                  </div>
-
-                  <div>
-                    <FormLabel>Total Due (AED)</FormLabel>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="35.00"
-                      value={editForm.totalAmount}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, totalAmount: e.target.value }))
-                      }
-                      style={inputStyleBase}
-                    />
-                  </div>
+                {/* Row 5: Total Amount */}
+                <div>
+                  <FormLabel>Total Due (AED)</FormLabel>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="35.00"
+                    value={editForm.totalAmount}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, totalAmount: e.target.value }))
+                    }
+                    style={inputStyleBase}
+                  />
                 </div>
-
                 {/* Special Instructions / Notes */}
                 <div>
                   <FormLabel>Special Instructions / Notes</FormLabel>
