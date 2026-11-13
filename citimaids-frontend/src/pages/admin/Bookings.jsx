@@ -193,6 +193,11 @@ export default function Bookings() {
   // Contextual dropdown menu anchor state (for Portal-based positioning outside table)
   const [menuAnchor, setMenuAnchor] = useState(null); // { id, booking, rect }
 
+  // Quick Status change state
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null); // { id, booking, rect }
+  const [statusModal, setStatusModal] = useState(null); // { booking, newStatus }
+  const [statusUpdating, setStatusUpdating] = useState(false);
+
   // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
   const filterBoxRef = useRef(null);
@@ -575,6 +580,27 @@ export default function Bookings() {
       showToast('Failed to delete booking. Please try again.', 'error');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleConfirmStatusChange = async () => {
+    if (!statusModal) return;
+    setStatusUpdating(true);
+    try {
+      await api.patch(`/bookings/${statusModal.booking.id}/status`, {
+        status: statusModal.newStatus,
+      });
+      const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
+      const newLabel =
+        BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
+      showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      setStatusModal(null);
+      fetchBookings();
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      showToast('Failed to update booking status. Please try again.', 'error');
+    } finally {
+      setStatusUpdating(false);
     }
   };
 
@@ -1622,17 +1648,30 @@ export default function Bookings() {
                         : '—'}
                     </div>
 
-                    {/* Status */}
-                    <div>
+                    {/* Status (Clickable Dropdown Pill) */}
+                    <div onClick={(e) => e.stopPropagation()}>
                       {(() => {
                         const cfg =
                           BOOKING_STATUS_CONFIG[booking.status] || BOOKING_STATUS_CONFIG.pending;
+                        const isMenuOpen = statusMenuAnchor?.id === booking.id;
                         return (
-                          <span
+                          <button
+                            type="button"
+                            data-status-trigger={booking.id}
+                            title="Click to change booking status"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isMenuOpen) {
+                                setStatusMenuAnchor(null);
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setStatusMenuAnchor({ id: booking.id, booking, rect });
+                              }
+                            }}
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              gap: 6,
+                              gap: 5,
                               padding: '3px 8px',
                               borderRadius: 9999,
                               fontSize: 11,
@@ -1643,6 +1682,19 @@ export default function Bookings() {
                               lineHeight: 1.2,
                               whiteSpace: 'nowrap',
                               userSelect: 'none',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                              boxShadow: isMenuOpen ? '0 0 0 2px rgba(10,35,66,0.1)' : 'none',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.transform = 'translateY(-1px)';
+                              e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.06)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.transform = 'none';
+                              e.currentTarget.style.boxShadow = isMenuOpen
+                                ? '0 0 0 2px rgba(10,35,66,0.1)'
+                                : 'none';
                             }}
                           >
                             <span
@@ -1655,7 +1707,28 @@ export default function Bookings() {
                               }}
                             />
                             {cfg.label}
-                          </span>
+                            {/* Little chevron */}
+                            <svg
+                              width="9"
+                              height="9"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              style={{
+                                transform: isMenuOpen ? 'rotate(180deg)' : 'none',
+                                transition: 'transform 0.2s ease',
+                                opacity: 0.7,
+                                marginLeft: 1,
+                              }}
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M19 9l-7 7-7-7"
+                              />
+                            </svg>
+                          </button>
                         );
                       })()}
                     </div>
@@ -3111,6 +3184,159 @@ export default function Bookings() {
           />,
           document.body
         )}
+
+      {/* ── STATUS DROPDOWN PORTAL ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <BookingStatusMenu
+            booking={statusMenuAnchor.booking}
+            rect={statusMenuAnchor.rect}
+            onClose={() => setStatusMenuAnchor(null)}
+            onSelect={(newStatus) => {
+              setStatusMenuAnchor(null);
+              setStatusModal({ booking: statusMenuAnchor.booking, newStatus });
+            }}
+          />,
+          document.body
+        )}
+
+      {/* ── QUICK STATUS CHANGE CONFIRMATION MODAL ── */}
+      {statusModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            background: 'rgba(10,35,66,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+          }}
+          onClick={() => !statusUpdating && setStatusModal(null)}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 20,
+              padding: '32px 28px',
+              maxWidth: 400,
+              width: '100%',
+              boxShadow: '0 20px 60px rgba(10,35,66,0.25)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const cfg = BOOKING_STATUS_CONFIG[statusModal.newStatus] || BOOKING_STATUS_CONFIG.pending;
+              const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
+              return (
+                <>
+                  {/* Status color icon */}
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: '50%',
+                      background: cfg.bg,
+                      border: `2px solid ${cfg.border}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 16px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+
+                  <h3
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      margin: '0 0 8px',
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Update Booking Status?
+                  </h3>
+                  <p style={{ color: '#64748b', fontSize: 14, margin: '0 0 10px' }}>
+                    Change booking <strong>{refStr}</strong> status to:
+                  </p>
+
+                  {/* New status pill preview */}
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 14px',
+                      borderRadius: 9999,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      border: `1.5px solid ${cfg.border}`,
+                      background: cfg.bg,
+                      color: cfg.color,
+                      marginBottom: 24,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'inline-block',
+                      }}
+                    />
+                    {cfg.label}
+                  </span>
+
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setStatusModal(null)}
+                      disabled={statusUpdating}
+                      style={{
+                        ...outlineBtnBase,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.6 : 1,
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmStatusChange}
+                      disabled={statusUpdating}
+                      style={{
+                        ...solidBtnBase,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        background: `linear-gradient(135deg, ${cfg.dot} 0%, ${cfg.color} 100%)`,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.7 : 1,
+                      }}
+                    >
+                      {statusUpdating ? 'Updating…' : `Set to ${cfg.label}`}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3453,7 +3679,124 @@ function PaginationBtn({ label, active, disabled, onClick }) {
 }
 
 /**
- * Portal-rendered Action Menu (rendered into document.body to escape table overflow clipping)
+ * BookingStatusMenu — portal dropdown listing all 4 statuses.
+ * Current status is highlighted and non-actionable; others call onSelect.
+ */
+function BookingStatusMenu({ booking, rect, onClose, onSelect }) {
+  const menuRef = useRef(null);
+  const statuses = ['pending', 'confirmed', 'completed', 'cancelled'];
+  const menuHeight = statuses.length * 42 + 16;
+  const menuWidth = 168;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 10 && rect.top > menuHeight;
+  const top = openUp ? rect.top - menuHeight - 4 : rect.bottom + 4;
+  let left = rect.left;
+  if (left + menuWidth > window.innerWidth - 10) left = window.innerWidth - menuWidth - 10;
+  if (left < 10) left = 10;
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {statuses.map((s) => {
+        const cfg = BOOKING_STATUS_CONFIG[s];
+        const isCurrent = booking.status === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(s);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? cfg.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? cfg.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: cfg.dot,
+                flexShrink: 0,
+              }}
+            />
+            {cfg.label}
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke={cfg.color}
+                strokeWidth="2.5"
+                style={{ marginLeft: 'auto', flexShrink: 0 }}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * BookingActionMenu — portal ⋮ dropdown with Edit, Print Manifest, Delete.
  * Supports auto-flipping upward when near the viewport bottom.
  */
 function BookingActionMenu({ booking, rect, onClose, onEdit, onPrintManifest, onDelete }) {
