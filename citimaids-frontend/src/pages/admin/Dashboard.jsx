@@ -10,6 +10,7 @@ import {
   statusBadge,
   idBadge,
   avatar,
+  getClientAvatarColor,
 } from './adminStyles';
 
 export default function Dashboard() {
@@ -763,8 +764,7 @@ export default function Dashboard() {
                       .toUpperCase()
                       .slice(0, 2)
                   : 'CM';
-                const colors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669'];
-                const avatarColor = colors[b.id % colors.length];
+                const avatarColor = getClientAvatarColor(b.client);
 
                 return (
                   <div

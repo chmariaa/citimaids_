@@ -157,6 +157,46 @@ export const avatar = (color, size = 40) => ({
   flexShrink: 0,
 });
 
+export const AVATAR_COLORS = [
+  '#2563eb', // Blue
+  '#7c3aed', // Violet
+  '#ec4899', // Pink
+  '#d97706', // Amber
+  '#059669', // Emerald
+  '#0891b2', // Cyan
+  '#dc2626', // Red
+];
+
+/**
+ * Universal client avatar color generator.
+ * Permanently binds a client to a deterministic color across all admin sections
+ * (Clients, Bookings, ClientDetail, BookingDetail, Dashboard, Payments).
+ */
+export const getClientAvatarColor = (clientOrId) => {
+  if (!clientOrId) return AVATAR_COLORS[0];
+  if (typeof clientOrId === 'object') {
+    if (clientOrId.id != null) {
+      const idNum = Number(clientOrId.id);
+      if (!isNaN(idNum) && idNum > 0) {
+        return AVATAR_COLORS[(idNum - 1) % AVATAR_COLORS.length];
+      }
+    }
+    if (clientOrId.name) {
+      let hash = 0;
+      for (let i = 0; i < clientOrId.name.length; i++) {
+        hash = clientOrId.name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    }
+  } else {
+    const idNum = Number(clientOrId);
+    if (!isNaN(idNum) && idNum > 0) {
+      return AVATAR_COLORS[(idNum - 1) % AVATAR_COLORS.length];
+    }
+  }
+  return AVATAR_COLORS[0];
+};
+
 export const searchBar = {
   flex: 1,
   maxWidth: 440,

@@ -18,6 +18,7 @@ import {
   avatar,
   inputStyle as inputStyleBase,
   selectStyle as selectStyleBase,
+  getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
@@ -42,7 +43,15 @@ const serviceColors = {
   'Move-in / Move-out Cleaning': '#dc2626',
 };
 
-const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2'];
+// Category color config — mirrors Services.jsx CATEGORY_CONFIG exactly
+const BOOKING_CATEGORY_CONFIG = {
+  residential: { label: 'Residential', dot: '#059669', color: '#065f46', bg: '#ecfdf5', border: '#a7f3d0' },
+  commercial:  { label: 'Commercial',  dot: '#2563eb', color: '#1e40af', bg: '#eff6ff', border: '#bfdbfe' },
+  specialized: { label: 'Specialized', dot: '#7c3aed', color: '#5b21b6', bg: '#f5f3ff', border: '#ddd6fe' },
+  maintenance: { label: 'Maintenance', dot: '#d97706', color: '#92400e', bg: '#fffbeb', border: '#fde68a' },
+};
+// Fallback for unknown category
+const DEFAULT_CATEGORY_CFG = { dot: '#6366f1', color: '#3730a3', bg: '#eef2ff', border: '#c7d2fe' };
 
 const BOOKING_STATUS_CONFIG = {
   pending: {
@@ -1545,7 +1554,8 @@ export default function Bookings() {
                       .toUpperCase()
                       .slice(0, 2)
                   : 'CM';
-                const avatarColor = avatarColors[booking.id % avatarColors.length];
+                const avatarColor = getClientAvatarColor(booking.client);
+                const catCfg = BOOKING_CATEGORY_CONFIG[booking.service?.category] || DEFAULT_CATEGORY_CFG;
                 const svcColor = serviceColors[booking.service?.name] || '#6366f1';
                 const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
 
@@ -1613,7 +1623,7 @@ export default function Bookings() {
                           width: 7,
                           height: 7,
                           borderRadius: '50%',
-                          background: svcColor,
+                          background: catCfg.dot,
                           flexShrink: 0,
                         }}
                       />
@@ -1621,7 +1631,7 @@ export default function Bookings() {
                         style={{
                           fontSize: 13,
                           fontWeight: 600,
-                          color: svcColor,
+                          color: catCfg.color,
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',

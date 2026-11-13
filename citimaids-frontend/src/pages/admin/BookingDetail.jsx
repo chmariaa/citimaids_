@@ -12,12 +12,12 @@ import {
   statusBadge,
   idBadge,
   avatar,
+  getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
 
 const statusFlow = ['pending', 'confirmed', 'completed', 'cancelled'];
-const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2'];
 
 const STATUS_THEMES = {
   pending: {
@@ -229,7 +229,7 @@ export default function BookingDetail() {
         .toUpperCase()
         .slice(0, 2)
     : 'CM';
-  const avatarColor = avatarColors[booking.id % avatarColors.length];
+  const avatarColor = getClientAvatarColor(booking.client);
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
   const preferredDate = booking.preferred_date
     ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
