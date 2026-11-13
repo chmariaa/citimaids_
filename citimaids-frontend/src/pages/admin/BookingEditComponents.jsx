@@ -294,8 +294,8 @@ export function CustomSelect({
  * Inline Custom Time Input Component (NO second window popup!)
  * - Single appointment time (no "From" / "To" ranges)
  * - [ Hour ] : [ Minute ] [ AM / PM ] (AM/PM shown only for 12-hour format)
- * - Limits hour to 12 if 12-hour format, 24 if 24-hour format
- * - Fully functional 2-digit typing for minutes and hours
+ * - Limits hour to 1-12 if 12-hour format, 0-23 if 24-hour format
+ * - Fully functional digit-by-digit typing for both hour and minute
  */
 export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
   const { settings } = useSettings();
@@ -303,8 +303,14 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
     propIs12Hour !== undefined ? propIs12Hour : (settings?.time_format || '12h') !== '24h';
 
   const minuteRef = useRef(null);
-  const isFocusedRef = useRef(false);
+  const hourInputRef = useRef(null);
+  const isTypingRef = useRef(false);
   const [isFocused, setIsFocused] = useState(false);
+
+  // Track whether the next keystroke on hour should REPLACE the whole value
+  // (true after focus/click or after completing a 2-digit entry)
+  const hourReplaceNextRef = useRef(true);
+  const minuteReplaceNextRef = useRef(true);
 
   // Parse time string like "02:00 PM" or "14:30"
   const parseTime = (timeStr, is12) => {
@@ -325,7 +331,6 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
             if (h === 0) h = 12;
             if (h > 12) h = 12;
           } else {
-            // Convert 24h number to 12h
             if (h >= 12) {
               period = 'PM';
               if (h > 12) h -= 12;
@@ -336,7 +341,6 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
           }
           hour = h.toString().padStart(2, '0');
         } else {
-          // 24h format
           if (p === 'PM' && h < 12) h += 12;
           if (p === 'AM' && h === 12) h = 0;
           if (h > 23) h = 23;
@@ -353,9 +357,17 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
   const [minute, setMinute] = useState(parsed.minute);
   const [period, setPeriod] = useState(parsed.period);
 
+  // Refs to avoid stale closure state in blur/async events
+  const hourRef = useRef(parsed.hour);
+  const minuteValRef = useRef(parsed.minute);
+  const periodRef = useRef(parsed.period);
+
   useEffect(() => {
-    if (isFocusedRef.current) return;
+    if (isTypingRef.current) return;
     const p = parseTime(value, is12Hour);
+    hourRef.current = p.hour;
+    minuteValRef.current = p.minute;
+    periodRef.current = p.period;
     setHour(p.hour);
     setMinute(p.minute);
     setPeriod(p.period);
@@ -372,44 +384,113 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
     }
   };
 
-  const handleHour = (e) => {
-    let raw = e.target.value.replace(/\D/g, '');
-    if (raw.length > 2) {
-      raw = raw.slice(-2);
-    }
+  // ── Hour handlers ──────────────────────────────────────────────────────────
+  const handleHourKeyDown = (e) => {
     const maxHour = is12Hour ? 12 : 23;
-    const num = parseInt(raw, 10);
-    if (!isNaN(num) && num > maxHour) {
-      raw = String(maxHour);
-    }
-    setHour(raw);
+    const minHour = is12Hour ? 1 : 0;
 
-    if (raw.length === 2) {
-      updateParent(raw, minute || '00', period);
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const current = parseInt(hourRef.current, 10);
+      const cur = isNaN(current) ? (is12Hour ? 12 : 0) : current;
+      let next = e.key === 'ArrowUp' ? cur + 1 : cur - 1;
+      if (next > maxHour) next = minHour;
+      if (next < minHour) next = maxHour;
+      const formatted = next.toString().padStart(2, '0');
+      hourRef.current = formatted;
+      hourReplaceNextRef.current = true;
+      setHour(formatted);
+      updateParent(formatted, minuteValRef.current || '00', periodRef.current);
+      return;
+    }
+
+    if (e.key === 'Tab' || e.key === 'Backspace' || e.key === 'Delete') {
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        hourRef.current = '';
+        hourReplaceNextRef.current = true;
+        setHour('');
+      }
+      return;
+    }
+
+    // Only handle digit keys
+    if (!/^\d$/.test(e.key)) return;
+    e.preventDefault();
+
+    const digit = parseInt(e.key, 10);
+    const maxHr = is12Hour ? 12 : 23;
+    const minHr = is12Hour ? 1 : 0;
+
+    let newVal;
+    if (hourReplaceNextRef.current) {
+      // First digit typed: start fresh
+      newVal = String(digit);
+      hourReplaceNextRef.current = false;
+    } else {
+      // Second digit typed: append
+      const prev = hourRef.current.replace(/\D/g, '');
+      newVal = (prev + String(digit)).slice(-2);
+    }
+
+    const num = parseInt(newVal, 10);
+
+    // Clamp
+    let clamped = num;
+    if (clamped > maxHr) clamped = maxHr;
+    if (is12Hour && clamped === 0 && newVal.length === 2) clamped = 12;
+
+    const display = newVal.length === 2 || hourReplaceNextRef.current === false
+      ? (clamped > maxHr ? String(maxHr) : newVal.length === 2 ? clamped.toString().padStart(2, '0') : newVal)
+      : newVal;
+
+    // Decide what to show
+    let finalDisplay;
+    if (newVal.length === 2) {
+      finalDisplay = clamped.toString().padStart(2, '0');
+      hourRef.current = finalDisplay;
+      hourReplaceNextRef.current = true;
+      setHour(finalDisplay);
+      updateParent(finalDisplay, minuteValRef.current || '00', periodRef.current);
       minuteRef.current?.focus();
       minuteRef.current?.select();
-    } else if (raw.length === 1) {
-      const digit = parseInt(raw, 10);
+      minuteReplaceNextRef.current = true;
+    } else {
+      // Single digit so far — check if it can't be a leading digit
+      // e.g. in 12h mode digit > 1 means it must be 0X, so pad immediately
       const threshold = is12Hour ? 1 : 2;
       if (digit > threshold) {
-        const padded = raw.padStart(2, '0');
-        setHour(padded);
-        updateParent(padded, minute || '00', period);
+        finalDisplay = String(digit).padStart(2, '0');
+        hourRef.current = finalDisplay;
+        hourReplaceNextRef.current = true;
+        setHour(finalDisplay);
+        updateParent(finalDisplay, minuteValRef.current || '00', periodRef.current);
         minuteRef.current?.focus();
         minuteRef.current?.select();
+        minuteReplaceNextRef.current = true;
+      } else {
+        finalDisplay = String(digit);
+        hourRef.current = finalDisplay;
+        setHour(finalDisplay);
       }
     }
   };
 
+  // onChange is needed to keep React happy with the controlled input, but all
+  // real logic is in onKeyDown — we just prevent any value that wasn't set via keydown
+  const handleHour = (e) => {
+    // Allow only if the value is what we already set via keydown (no-op guard)
+  };
+
   const handleHourBlur = () => {
-    let h = hour ? hour.trim() : '';
+    let h = hourRef.current ? hourRef.current.trim() : '';
     if (!h) {
       h = is12Hour ? '09' : '09';
     } else {
       let num = parseInt(h, 10);
       if (isNaN(num)) num = is12Hour ? 9 : 9;
       if (is12Hour) {
-        if (num < 1) num = 12;
+        if (num < 1) num = 1;
         if (num > 12) num = 12;
       } else {
         if (num < 0) num = 0;
@@ -417,28 +498,81 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
       }
       h = num.toString().padStart(2, '0');
     }
+    hourRef.current = h;
+    hourReplaceNextRef.current = true;
     setHour(h);
-    updateParent(h, minute || '00', period);
+    updateParent(h, minuteValRef.current || '00', periodRef.current);
+  };
+
+  // ── Minute handlers ────────────────────────────────────────────────────────
+  const handleMinuteKeyDown = (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const current = parseInt(minuteValRef.current, 10) || 0;
+      let next = e.key === 'ArrowUp' ? current + 1 : current - 1;
+      if (next > 59) next = 0;
+      if (next < 0) next = 59;
+      const formatted = next.toString().padStart(2, '0');
+      minuteValRef.current = formatted;
+      minuteReplaceNextRef.current = true;
+      setMinute(formatted);
+      updateParent(hourRef.current || (is12Hour ? '09' : '09'), formatted, periodRef.current);
+      return;
+    }
+
+    if (e.key === 'Tab' || e.key === 'Backspace' || e.key === 'Delete') {
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        minuteValRef.current = '';
+        minuteReplaceNextRef.current = true;
+        setMinute('');
+      }
+      return;
+    }
+
+    if (!/^\d$/.test(e.key)) return;
+    e.preventDefault();
+
+    const digit = parseInt(e.key, 10);
+    let newVal;
+
+    if (minuteReplaceNextRef.current) {
+      newVal = String(digit);
+      minuteReplaceNextRef.current = false;
+    } else {
+      const prev = minuteValRef.current.replace(/\D/g, '');
+      newVal = (prev + String(digit)).slice(-2);
+    }
+
+    const num = parseInt(newVal, 10);
+
+    if (newVal.length === 2) {
+      const clamped = Math.min(num, 59);
+      const display = clamped.toString().padStart(2, '0');
+      minuteValRef.current = display;
+      minuteReplaceNextRef.current = true;
+      setMinute(display);
+      updateParent(hourRef.current || (is12Hour ? '09' : '09'), display, periodRef.current);
+    } else {
+      if (digit > 5) {
+        const display = String(digit).padStart(2, '0');
+        minuteValRef.current = display;
+        minuteReplaceNextRef.current = true;
+        setMinute(display);
+        updateParent(hourRef.current || (is12Hour ? '09' : '09'), display, periodRef.current);
+      } else {
+        minuteValRef.current = String(digit);
+        setMinute(String(digit));
+      }
+    }
   };
 
   const handleMinute = (e) => {
-    let raw = e.target.value.replace(/\D/g, '');
-    if (raw.length > 2) {
-      raw = raw.slice(-2);
-    }
-    const num = parseInt(raw, 10);
-    if (!isNaN(num) && num > 59) {
-      raw = '59';
-    }
-    setMinute(raw);
-
-    if (raw.length === 2) {
-      updateParent(hour || (is12Hour ? '09' : '09'), raw, period);
-    }
+    // All logic handled in onKeyDown — no-op guard for controlled input
   };
 
   const handleMinuteBlur = () => {
-    let m = minute ? minute.trim() : '';
+    let m = minuteValRef.current ? minuteValRef.current.trim() : '';
     if (!m) {
       m = '00';
     } else {
@@ -448,24 +582,27 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
       if (num > 59) num = 59;
       m = num.toString().padStart(2, '0');
     }
+    minuteValRef.current = m;
+    minuteReplaceNextRef.current = true;
     setMinute(m);
-    updateParent(hour || (is12Hour ? '09' : '09'), m, period);
+    updateParent(hourRef.current || (is12Hour ? '09' : '09'), m, periodRef.current);
   };
 
   const handlePeriod = (newPeriod) => {
+    periodRef.current = newPeriod;
     setPeriod(newPeriod);
-    updateParent(hour, minute, newPeriod);
+    updateParent(hourRef.current, minuteValRef.current, newPeriod);
   };
 
   return (
     <div
       onFocus={() => {
-        isFocusedRef.current = true;
+        isTypingRef.current = true;
         setIsFocused(true);
       }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
-          isFocusedRef.current = false;
+          isTypingRef.current = false;
           setIsFocused(false);
         }
       }}
@@ -485,15 +622,25 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
     >
       {/* Compact Inline Controls - [ 04 ] : [ 30 ] */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-        {/* Hour input */}
+        {/* Hour input — all logic in onKeyDown; onChange is a no-op for controlled input */}
         <input
+          ref={hourInputRef}
           type="text"
           inputMode="numeric"
           placeholder={is12Hour ? '02' : '14'}
           value={hour}
-          onChange={handleHour}
+          onChange={() => {}}
           onBlur={handleHourBlur}
-          onFocus={(e) => e.target.select()}
+          onKeyDown={handleHourKeyDown}
+          onFocus={(e) => {
+            isTypingRef.current = true;
+            hourReplaceNextRef.current = true;
+            e.target.select();
+          }}
+          onClick={(e) => {
+            hourReplaceNextRef.current = true;
+            e.target.select();
+          }}
           style={{
             width: 36,
             height: 32,
@@ -524,16 +671,25 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
           :
         </span>
 
-        {/* Minute input */}
+        {/* Minute input — all logic in onKeyDown; onChange is a no-op for controlled input */}
         <input
           ref={minuteRef}
           type="text"
           inputMode="numeric"
           placeholder="00"
           value={minute}
-          onChange={handleMinute}
+          onChange={() => {}}
           onBlur={handleMinuteBlur}
-          onFocus={(e) => e.target.select()}
+          onKeyDown={handleMinuteKeyDown}
+          onFocus={(e) => {
+            isTypingRef.current = true;
+            minuteReplaceNextRef.current = true;
+            e.target.select();
+          }}
+          onClick={(e) => {
+            minuteReplaceNextRef.current = true;
+            e.target.select();
+          }}
           style={{
             width: 36,
             height: 32,
