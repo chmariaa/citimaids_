@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
@@ -23,6 +24,51 @@ const PAYMENT_STATUSES = [
   { value: 'paid', label: 'Paid' },
   { value: 'unpaid', label: 'Unpaid' },
 ];
+
+const PAYMENT_STATUS_CONFIG = {
+  paid: {
+    color: '#047857',
+    bg: '#d1fae5',
+    border: '#86efac',
+    dot: '#059669',
+    label: 'Paid',
+  },
+  unpaid: {
+    color: '#b91c1c',
+    bg: '#fee2e2',
+    border: '#fca5a5',
+    dot: '#dc2626',
+    label: 'Unpaid',
+  },
+  pending: {
+    color: '#b45309',
+    bg: '#fef3c7',
+    border: '#fde68a',
+    dot: '#d97706',
+    label: 'Pending',
+  },
+  failed: {
+    color: '#b91c1c',
+    bg: '#fee2e2',
+    border: '#fca5a5',
+    dot: '#dc2626',
+    label: 'Unpaid',
+  },
+  refunded: {
+    color: '#7c3aed',
+    bg: '#ede9fe',
+    border: '#ddd6fe',
+    dot: '#7c3aed',
+    label: 'Refunded',
+  },
+  expired: {
+    color: '#64748b',
+    bg: '#f1f5f9',
+    border: '#e2e8f0',
+    dot: '#64748b',
+    label: 'Expired',
+  },
+};
 
 const TX_TYPES = [
   { value: 'all', label: 'All Types' },
@@ -529,6 +575,7 @@ export default function Payments({ defaultTab = 'payments' }) {
   const [invoiceEditPaymentMethod, setInvoiceEditPaymentMethod] = useState('card');
   const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
   const [highlightedInvoiceId, setHighlightedInvoiceId] = useState(null);
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null); // { id, payment, rect }
 
   // Debounce payment search
   useEffect(() => {
@@ -665,7 +712,11 @@ export default function Payments({ defaultTab = 'payments' }) {
     setActionLoading(true);
     try {
       const res = await api.patch(`/payments/${paymentId}/status`, { status: newStatus });
-      setActionMessage({ type: 'success', text: `Invoice marked as ${newStatus}` });
+      const refStr = res.data?.payment?.reference_number
+        ? `Invoice ${res.data.payment.reference_number}`
+        : `Invoice #${paymentId}`;
+      const statusLabel = PAYMENT_STATUS_CONFIG[newStatus]?.label || newStatus;
+      setActionMessage({ type: 'success', text: `${refStr} marked as ${statusLabel}.` });
       fetchPayments();
       if (selectedPayment && selectedPayment.id === paymentId) {
         setSelectedPayment(res.data.payment);
@@ -2530,9 +2581,95 @@ export default function Payments({ defaultTab = 'payments' }) {
                             </div>
                           </td>
 
-                          {/* Status */}
-                          <td style={{ padding: '14px 18px' }}>
-                            <PaymentStatusBadge status={p.status} />
+                          {/* Status (Clickable Dropdown Pill) */}
+                          <td
+                            style={{ padding: '14px 18px', paddingRight: 28 }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {(() => {
+                              const rawStatus = (p.status || 'unpaid').toLowerCase();
+                              const normalizedStatus = rawStatus === 'paid' ? 'paid' : 'unpaid';
+                              const cfg =
+                                PAYMENT_STATUS_CONFIG[normalizedStatus] ||
+                                PAYMENT_STATUS_CONFIG.unpaid;
+                              const isMenuOpen = statusMenuAnchor?.id === p.id;
+                              return (
+                                <button
+                                  type="button"
+                                  data-status-trigger={p.id}
+                                  title="Click to change invoice status"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isMenuOpen) {
+                                      setStatusMenuAnchor(null);
+                                    } else {
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      setStatusMenuAnchor({ id: p.id, payment: p, rect });
+                                    }
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    padding: '3px 8px',
+                                    borderRadius: 9999,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    border: `1px solid ${cfg.border}`,
+                                    background: cfg.bg,
+                                    color: cfg.color,
+                                    lineHeight: 1.2,
+                                    whiteSpace: 'nowrap',
+                                    userSelect: 'none',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease',
+                                    boxShadow: isMenuOpen ? '0 0 0 2px rgba(10,35,66,0.1)' : 'none',
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'translateY(-1px)';
+                                    e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.06)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'none';
+                                    e.currentTarget.style.boxShadow = isMenuOpen
+                                      ? '0 0 0 2px rgba(10,35,66,0.1)'
+                                      : 'none';
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      width: 6,
+                                      height: 6,
+                                      borderRadius: '50%',
+                                      background: cfg.dot,
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  {cfg.label}
+                                  {/* Chevron */}
+                                  <svg
+                                    width="9"
+                                    height="9"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth="2.5"
+                                    style={{
+                                      transform: isMenuOpen ? 'rotate(180deg)' : 'none',
+                                      transition: 'transform 0.2s ease',
+                                      opacity: 0.7,
+                                      marginLeft: 1,
+                                    }}
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      d="M19 9l-7 7-7-7"
+                                    />
+                                  </svg>
+                                </button>
+                              );
+                            })()}
                           </td>
 
                           {/* Actions: (WhatsApp | View | ⋮ ActionMenu) */}
@@ -5774,6 +5911,138 @@ export default function Payments({ defaultTab = 'payments' }) {
           </div>
         </div>
       )}
+
+      {/* ── STATUS DROPDOWN PORTAL ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <PaymentStatusMenu
+            payment={statusMenuAnchor.payment}
+            rect={statusMenuAnchor.rect}
+            onSelect={(newStatus) => {
+              handleUpdateStatus(statusMenuAnchor.payment.id, newStatus);
+              setStatusMenuAnchor(null);
+            }}
+            onClose={() => setStatusMenuAnchor(null)}
+          />,
+          document.body
+        )}
+    </div>
+  );
+}
+
+/* ── Interactive Status Change Dropdown Menu (Portal) ── */
+function PaymentStatusMenu({ payment, rect, onSelect, onClose }) {
+  const menuRef = useRef(null);
+
+  const menuWidth = 140;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUpward = spaceBelow < 110 && rect.top > 110;
+  const top = openUpward ? rect.top - 85 : rect.bottom + 4;
+  const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest && e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  const statuses = ['paid', 'unpaid'];
+  const currentNormalized =
+    (payment.status || 'unpaid').toLowerCase() === 'paid' ? 'paid' : 'unpaid';
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {statuses.map((s) => {
+        const cfg = PAYMENT_STATUS_CONFIG[s];
+        const isCurrent = currentNormalized === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(s);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? cfg.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? cfg.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: cfg.dot,
+                flexShrink: 0,
+              }}
+            />
+            {cfg.label}
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke={cfg.color}
+                strokeWidth="2.5"
+                style={{ marginLeft: 'auto', flexShrink: 0 }}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -5868,15 +6137,10 @@ function PaymentSortFilterBtn({ onClick, hasActiveFilters }) {
 /* ── Badges ─────────────────────────────────────────────── */
 
 function PaymentStatusBadge({ status }) {
-  const map = {
-    paid: { bg: '#d1fae5', color: '#059669', label: 'Paid', border: '#86efac' },
-    pending: { bg: '#fef3c7', color: '#d97706', label: 'Pending', border: '#fde68a' },
-    unpaid: { bg: '#fee2e2', color: '#dc2626', label: 'Unpaid', border: '#fca5a5' },
-    failed: { bg: '#fee2e2', color: '#dc2626', label: 'Unpaid', border: '#fca5a5' },
-    refunded: { bg: '#ede9fe', color: '#7c3aed', label: 'Refunded', border: '#ddd6fe' },
-    expired: { bg: '#f1f5f9', color: '#64748b', label: 'Expired', border: '#e2e8f0' },
-  };
-  const s = map[status] || map.pending;
+  const normalized = (status || 'unpaid').toLowerCase();
+  const s =
+    PAYMENT_STATUS_CONFIG[normalized] ||
+    (normalized === 'paid' ? PAYMENT_STATUS_CONFIG.paid : PAYMENT_STATUS_CONFIG.unpaid);
   return (
     <span
       style={{
@@ -5884,15 +6148,16 @@ function PaymentStatusBadge({ status }) {
         alignItems: 'center',
         gap: 5,
         padding: '3px 8px',
-        borderRadius: 6,
-        fontSize: 11.5,
-        fontWeight: 700,
+        borderRadius: 9999,
+        fontSize: 11,
+        fontWeight: 600,
         background: s.bg,
         color: s.color,
+        border: `1px solid ${s.border}`,
         whiteSpace: 'nowrap',
       }}
     >
-      <span style={{ width: 5, height: 5, borderRadius: '50%', background: s.color }} />
+      <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot }} />
       {s.label}
     </span>
   );
