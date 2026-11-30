@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import AdminToast from '../../components/AdminToast';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
+import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
   fonts,
@@ -536,15 +537,24 @@ export default function Payments({ defaultTab = 'payments' }) {
   const [draftStatus, setDraftStatus] = useState('all');
   const [draftService, setDraftService] = useState('all');
 
-  // Close unified filter box on click outside
+  // Close unified filter box on click outside or escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
         setFilterBoxOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
   const paymentSearchTimerRef = useRef(null);
   const txSearchTimerRef = useRef(null);
@@ -682,6 +692,12 @@ export default function Payments({ defaultTab = 'payments' }) {
           return scoreB - scoreA; // Matching items moved to top
         }
       }
+      if (invoiceSortOrder === 'amount_desc') {
+        return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      }
+      if (invoiceSortOrder === 'amount_asc') {
+        return (Number(a.amount) || 0) - (Number(b.amount) || 0);
+      }
       const timeA = new Date(a.created_at || 0).getTime();
       const timeB = new Date(b.created_at || 0).getTime();
       return invoiceSortOrder === 'asc' ? timeA - timeB : timeB - timeA;
@@ -701,6 +717,12 @@ export default function Payments({ defaultTab = 'payments' }) {
         if (scoreB !== scoreA) {
           return scoreB - scoreA; // Matching items moved to top
         }
+      }
+      if (txSortOrder === 'amount_desc') {
+        return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      }
+      if (txSortOrder === 'amount_asc') {
+        return (Number(a.amount) || 0) - (Number(b.amount) || 0);
       }
       const timeA = new Date(a.created_at || 0).getTime();
       const timeB = new Date(b.created_at || 0).getTime();
