@@ -2740,41 +2740,11 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 </svg>
                               </button>
 
-                              {/* Three-dot overflow menu — Edit Invoice, Delete Invoice */}
+                              {/* Three-dot overflow menu — Delete Invoice */}
                               <ActionMenu
                                 title="More Actions"
                                 ghost
                                 items={[
-                                  {
-                                    label: 'Edit Invoice',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                        />
-                                      </svg>
-                                    ),
-                                    color: '#b45309',
-                                    onClick: () => {
-                                      setInvoiceEditModal(p);
-                                      setInvoiceEditStatus(
-                                        p.status === 'failed' ? 'unpaid' : p.status || 'pending'
-                                      );
-                                      setInvoiceEditNotes(p.notes || '');
-                                      setInvoiceEditPaymentMethod(
-                                        normalizePaymentMethodFormValue(p.payment_method)
-                                      );
-                                    },
-                                  },
                                   {
                                     label: 'Delete Invoice',
                                     icon: (
@@ -2800,7 +2770,6 @@ export default function Payments({ defaultTab = 'payments' }) {
                                       </svg>
                                     ),
                                     danger: true,
-                                    dividerBefore: true,
                                     onClick: () => setDeleteTarget({ type: 'payment', item: p }),
                                   },
                                 ]}
