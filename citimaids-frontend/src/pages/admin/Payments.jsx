@@ -21,9 +21,7 @@ import {
 const PAYMENT_STATUSES = [
   { value: 'all', label: 'All Statuses' },
   { value: 'paid', label: 'Paid' },
-  { value: 'pending', label: 'Pending' },
   { value: 'unpaid', label: 'Unpaid' },
-  { value: 'refunded', label: 'Refunded' },
 ];
 
 const TX_TYPES = [
@@ -1281,16 +1279,16 @@ export default function Payments({ defaultTab = 'payments' }) {
           </div>
         </div>
 
-        {/* 2. Pending Invoices */}
+        {/* 2. Unpaid Invoices */}
         <div
           role="button"
           tabIndex={0}
           onClick={() => {
             if (activeTab === 'payments') {
               setPaymentStatusFilter(
-                paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
+                paymentStatusFilter === 'unpaid' || paymentStatusFilter === 'pending'
                   ? 'all'
-                  : 'pending'
+                  : 'unpaid'
               );
               setPaymentsPage(1);
             } else {
@@ -1330,7 +1328,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                 letterSpacing: 0.5,
               }}
             >
-              {activeTab === 'payments' ? 'Pending Invoices' : 'Pending Transactions'}
+              {activeTab === 'payments' ? 'Unpaid Invoices' : 'Pending Transactions'}
             </span>
             <span
               style={{
@@ -1461,95 +1459,6 @@ export default function Payments({ defaultTab = 'payments' }) {
           </div>
           <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
             All tracked bookings
-          </div>
-        </div>
-
-        {/* 4. Refunds & Reversals */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'refunded' ? 'all' : 'refunded');
-              setPaymentsPage(1);
-            } else {
-              setTxTypeFilter(txTypeFilter === 'refund' ? 'all' : 'refund');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '18px 20px',
-            borderLeft: '4px solid #7c3aed',
-            cursor: 'pointer',
-            transition: 'box-shadow 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Refunds & Reversals
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#ede9fe',
-                color: '#7c3aed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            AED{' '}
-            {(activeTab === 'payments' ? refundedTotal : txRefundedTotal).toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
-            Reversed transactions
           </div>
         </div>
       </div>
@@ -2067,7 +1976,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                 paymentStatusFilter !== 'all'
                   ? activeTab === 'payments'
                     ? paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
-                      ? 'PENDING / UNPAID'
+                      ? 'UNPAID'
                       : paymentStatusFilter.toUpperCase()
                     : txStatusFilter.toUpperCase()
                   : null,
