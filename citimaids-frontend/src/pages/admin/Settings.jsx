@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { clearSettingsCache } from '../../hooks/useSettings';
 import api from '../../api/axios';
 import { formatUAEPhone } from '../../utils/formatters';
+import AdminToast from '../../components/AdminToast';
 
 const TABS = [
   {
@@ -230,25 +231,7 @@ export default function Settings() {
                 }
             `}</style>
 
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 9999,
-            padding: '12px 20px',
-            borderRadius: 10,
-            fontSize: 14,
-            fontWeight: 500,
-            background: toast.type === 'success' ? '#10b981' : '#ef4444',
-            color: '#fff',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
-          }}
-        >
-          {toast.msg}
-        </div>
-      )}
+      <AdminToast toast={toast} />
 
       {/* Page Header */}
       <div style={{ marginBottom: 24 }}>

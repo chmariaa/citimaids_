@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import AdminToast from '../../components/AdminToast';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import {
   brand,
@@ -21,10 +23,53 @@ import {
 const PAYMENT_STATUSES = [
   { value: 'all', label: 'All Statuses' },
   { value: 'paid', label: 'Paid' },
-  { value: 'pending', label: 'Pending' },
   { value: 'unpaid', label: 'Unpaid' },
-  { value: 'refunded', label: 'Refunded' },
 ];
+
+const PAYMENT_STATUS_CONFIG = {
+  paid: {
+    color: '#047857',
+    bg: '#d1fae5',
+    border: '#86efac',
+    dot: '#059669',
+    label: 'Paid',
+  },
+  unpaid: {
+    color: '#b91c1c',
+    bg: '#fee2e2',
+    border: '#fca5a5',
+    dot: '#dc2626',
+    label: 'Unpaid',
+  },
+  pending: {
+    color: '#b45309',
+    bg: '#fef3c7',
+    border: '#fde68a',
+    dot: '#d97706',
+    label: 'Pending',
+  },
+  failed: {
+    color: '#b91c1c',
+    bg: '#fee2e2',
+    border: '#fca5a5',
+    dot: '#dc2626',
+    label: 'Unpaid',
+  },
+  refunded: {
+    color: '#7c3aed',
+    bg: '#ede9fe',
+    border: '#ddd6fe',
+    dot: '#7c3aed',
+    label: 'Refunded',
+  },
+  expired: {
+    color: '#64748b',
+    bg: '#f1f5f9',
+    border: '#e2e8f0',
+    dot: '#64748b',
+    label: 'Expired',
+  },
+};
 
 const TX_TYPES = [
   { value: 'all', label: 'All Types' },
@@ -531,6 +576,7 @@ export default function Payments({ defaultTab = 'payments' }) {
   const [invoiceEditPaymentMethod, setInvoiceEditPaymentMethod] = useState('card');
   const [invoiceEditSaving, setInvoiceEditSaving] = useState(false);
   const [highlightedInvoiceId, setHighlightedInvoiceId] = useState(null);
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null); // { id, payment, rect }
 
   // Debounce payment search
   useEffect(() => {
@@ -667,7 +713,11 @@ export default function Payments({ defaultTab = 'payments' }) {
     setActionLoading(true);
     try {
       const res = await api.patch(`/payments/${paymentId}/status`, { status: newStatus });
-      setActionMessage({ type: 'success', text: `Invoice marked as ${newStatus}` });
+      const refStr = res.data?.payment?.reference_number
+        ? `Invoice ${res.data.payment.reference_number}`
+        : `Invoice #${paymentId}`;
+      const statusLabel = PAYMENT_STATUS_CONFIG[newStatus]?.label || newStatus;
+      setActionMessage({ type: 'success', text: `${refStr} marked as ${statusLabel}.` });
       fetchPayments();
       if (selectedPayment && selectedPayment.id === paymentId) {
         setSelectedPayment(res.data.payment);
@@ -1018,24 +1068,41 @@ export default function Payments({ defaultTab = 'payments' }) {
   };
 
   // Derived Statistics
+  const isPendingOrUnpaid = (status) =>
+    status === 'pending' || status === 'unpaid' || status === 'failed';
+
   const paidTotal = payments
     .filter((p) => p.status === 'paid')
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
   const pendingTotal = payments
-    .filter((p) => p.status === 'pending')
+    .filter((p) => isPendingOrUnpaid(p.status))
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
-  const pendingCount = payments.filter((p) => p.status === 'pending').length;
+  const pendingCount = payments.filter((p) => isPendingOrUnpaid(p.status)).length;
   const refundedTotal = payments
     .filter((p) => p.status === 'refunded')
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+
+  // Derived Statistics (Transactions)
+  const txSuccessTotal = transactions
+    .filter((t) => t.status === 'success' && t.type === 'charge')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  const txPendingTotal = transactions
+    .filter((t) => t.status === 'pending' || t.status === 'failed')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  const txPendingCount = transactions.filter(
+    (t) => t.status === 'pending' || t.status === 'failed'
+  ).length;
+  const txRefundedTotal = transactions
+    .filter((t) => t.type === 'refund' || t.status === 'refunded')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
 
   // Payment status tab counts
   const paymentTabCounts = {
     all: paymentsMeta.total ?? payments.length,
     paid: payments.filter((p) => p.status === 'paid').length,
-    pending: payments.filter((p) => p.status === 'pending').length,
+    pending: payments.filter((p) => isPendingOrUnpaid(p.status)).length,
     failed: payments.filter((p) => p.status === 'failed' || p.status === 'unpaid').length,
-    unpaid: payments.filter((p) => p.status === 'failed' || p.status === 'unpaid').length,
+    unpaid: payments.filter((p) => isPendingOrUnpaid(p.status)).length,
     refunded: payments.filter((p) => p.status === 'refunded').length,
   };
 
@@ -1053,44 +1120,8 @@ export default function Payments({ defaultTab = 'payments' }) {
 
   return (
     <div style={{ fontFamily: fonts.body, maxWidth: 1440, margin: '0 auto' }}>
-      {/* Action Feedback Banner */}
-      {actionMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 28,
-            zIndex: 9999,
-            background: actionMessage.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            padding: '12px 20px',
-            borderRadius: 12,
-            fontSize: 13.5,
-            fontWeight: 600,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {actionMessage.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          <span>{actionMessage.text}</span>
-        </div>
-      )}
+      {/* Action Feedback Toast */}
+      <AdminToast toast={actionMessage} />
 
       {/* Top Header */}
       <div
@@ -1166,6 +1197,288 @@ export default function Payments({ defaultTab = 'payments' }) {
         </div>
       </div>
 
+      {/* ── Summary Metric Cards ── */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+          gap: 16,
+          marginBottom: 24,
+        }}
+      >
+        {/* 1. Collected Revenue */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter(paymentStatusFilter === 'paid' ? 'all' : 'paid');
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter(txStatusFilter === 'success' ? 'all' : 'success');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #059669',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Collected Revenue
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#d1fae5',
+                color: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            AED{' '}
+            {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            {activeTab === 'payments' ? 'From settled invoices' : 'From successful charges'}
+          </div>
+        </div>
+
+        {/* 2. Unpaid Invoices */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter(
+                paymentStatusFilter === 'unpaid' || paymentStatusFilter === 'pending'
+                  ? 'all'
+                  : 'unpaid'
+              );
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter(txStatusFilter === 'pending' ? 'all' : 'pending');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #d97706',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              {activeTab === 'payments' ? 'Unpaid Invoices' : 'Pending Transactions'}
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#fef3c7',
+                color: '#d97706',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            {activeTab === 'payments' ? pendingCount : txPendingCount}{' '}
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
+              ({`AED ${(activeTab === 'payments' ? pendingTotal : txPendingTotal).toFixed(2)}`})
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            {activeTab === 'payments'
+              ? 'Awaiting customer checkout / cash'
+              : 'Pending checkout & gateway clearance'}
+          </div>
+        </div>
+
+        {/* 3. Total Records */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter('all');
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter('all');
+              setTxTypeFilter('all');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #2563eb',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Total Records
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#dbeafe',
+                color: '#2563eb',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            {activeTab === 'payments'
+              ? (paymentsMeta.total ?? payments.length)
+              : (transactionsMeta.total ?? transactions.length)}{' '}
+            {activeTab === 'payments' ? 'Invoices' : 'Records'}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            All tracked bookings
+          </div>
+        </div>
+      </div>
+
       {/* ── Search Bar & Single Unified Filter Dropdown Box ── */}
       <div
         style={{
@@ -1181,7 +1494,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           style={{
             ...searchBar,
             flex: '1 1 300px',
-            maxWidth: 420,
+            maxWidth: 440,
             position: 'relative',
             borderColor: (activeTab === 'payments' ? paymentSearch : txSearch)
               ? brand.royal
@@ -1678,7 +1991,9 @@ export default function Payments({ defaultTab = 'payments' }) {
                   : null,
                 paymentStatusFilter !== 'all'
                   ? activeTab === 'payments'
-                    ? paymentStatusFilter.toUpperCase()
+                    ? paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
+                      ? 'UNPAID'
+                      : paymentStatusFilter.toUpperCase()
                     : txStatusFilter.toUpperCase()
                   : null,
                 serviceFilter !== 'all' ? 'Service Filtered' : null,
@@ -1728,379 +2043,6 @@ export default function Payments({ defaultTab = 'payments' }) {
             </button>
           </div>
         )}
-      </div>
-
-      {/* ── Summary Metric Cards ── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
-        }}
-      >
-        {/* 1. Collected Revenue */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'paid' ? 'all' : 'paid');
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter(txStatusFilter === 'success' ? 'all' : 'success');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #059669',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Collected Revenue
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#d1fae5',
-                color: '#059669',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            AED{' '}
-            {paidTotal.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 4 }}>
-            From settled invoices
-          </div>
-        </div>
-
-        {/* 2. Pending Invoices */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'pending' ? 'all' : 'pending');
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter(txStatusFilter === 'pending' ? 'all' : 'pending');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #d97706',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Pending Invoices
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#fef3c7',
-                color: '#d97706',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            {pendingCount}{' '}
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
-              ({`AED ${pendingTotal.toFixed(2)}`})
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: '#d97706', fontWeight: 600, marginTop: 4 }}>
-            Awaiting customer checkout / cash
-          </div>
-        </div>
-
-        {/* 3. Total Records */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter('all');
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter('all');
-              setTxTypeFilter('all');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #2563eb',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Total Records
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#dbeafe',
-                color: '#2563eb',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            {activeTab === 'payments'
-              ? (paymentsMeta.total ?? payments.length)
-              : (transactionsMeta.total ?? transactions.length)}{' '}
-            {activeTab === 'payments' ? 'Invoices' : 'Records'}
-          </div>
-          <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 600, marginTop: 4 }}>
-            All tracked bookings
-          </div>
-        </div>
-
-        {/* 4. Refunds & Reversals */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'refunded' ? 'all' : 'refunded');
-              setPaymentsPage(1);
-            } else {
-              setTxTypeFilter(txTypeFilter === 'refund' ? 'all' : 'refund');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #7c3aed',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Refunds & Reversals
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#ede9fe',
-                color: '#7c3aed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            AED{' '}
-            {refundedTotal.toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div style={{ fontSize: 12, color: '#7c3aed', fontWeight: 600, marginTop: 4 }}>
-            Reversed transactions
-          </div>
-        </div>
       </div>
 
       {/* Navigation Tabs Header */}
@@ -2247,7 +2189,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '26%',
+                        width: '24%',
                       }}
                     >
                       Invoice / Reference
@@ -2260,7 +2202,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '38%',
+                        width: '36%',
                       }}
                     >
                       Client & Booking
@@ -2273,7 +2215,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '18%',
+                        width: '16%',
                       }}
                     >
                       Amount
@@ -2293,15 +2235,15 @@ export default function Payments({ defaultTab = 'payments' }) {
                     </th>
                     <th
                       style={{
-                        padding: '12px 8px',
+                        padding: '12px 18px',
                         fontSize: 11,
                         fontWeight: 700,
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: 60,
-                        minWidth: 60,
-                        textAlign: 'center',
+                        width: 120,
+                        minWidth: 120,
+                        textAlign: 'right',
                       }}
                     >
                       Actions
@@ -2604,110 +2546,205 @@ export default function Payments({ defaultTab = 'payments' }) {
                             </div>
                           </td>
 
-                          {/* Status */}
-                          <td style={{ padding: '14px 18px' }}>
-                            <PaymentStatusBadge status={p.status} />
+                          {/* Status (Clickable Dropdown Pill) */}
+                          <td
+                            style={{ padding: '14px 18px', paddingRight: 28 }}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {(() => {
+                              const rawStatus = (p.status || 'unpaid').toLowerCase();
+                              const normalizedStatus = rawStatus === 'paid' ? 'paid' : 'unpaid';
+                              const cfg =
+                                PAYMENT_STATUS_CONFIG[normalizedStatus] ||
+                                PAYMENT_STATUS_CONFIG.unpaid;
+                              const isMenuOpen = statusMenuAnchor?.id === p.id;
+                              return (
+                                <button
+                                  type="button"
+                                  data-status-trigger={p.id}
+                                  title="Click to change invoice status"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isMenuOpen) {
+                                      setStatusMenuAnchor(null);
+                                    } else {
+                                      const rect = e.currentTarget.getBoundingClientRect();
+                                      setStatusMenuAnchor({ id: p.id, payment: p, rect });
+                                    }
+                                  }}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    padding: '3px 8px',
+                                    borderRadius: 9999,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    border: `1px solid ${cfg.border}`,
+                                    background: cfg.bg,
+                                    color: cfg.color,
+                                    lineHeight: 1.2,
+                                    whiteSpace: 'nowrap',
+                                    userSelect: 'none',
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease',
+                                    boxShadow: isMenuOpen ? '0 0 0 2px rgba(10,35,66,0.1)' : 'none',
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = 'translateY(-1px)';
+                                    e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.06)';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = 'none';
+                                    e.currentTarget.style.boxShadow = isMenuOpen
+                                      ? '0 0 0 2px rgba(10,35,66,0.1)'
+                                      : 'none';
+                                  }}
+                                >
+                                  <span
+                                    style={{
+                                      width: 6,
+                                      height: 6,
+                                      borderRadius: '50%',
+                                      background: cfg.dot,
+                                      flexShrink: 0,
+                                    }}
+                                  />
+                                  {cfg.label}
+                                  {/* Chevron */}
+                                  <svg
+                                    width="9"
+                                    height="9"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth="2.5"
+                                    style={{
+                                      transform: isMenuOpen ? 'rotate(180deg)' : 'none',
+                                      transition: 'transform 0.2s ease',
+                                      opacity: 0.7,
+                                      marginLeft: 1,
+                                    }}
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      d="M19 9l-7 7-7-7"
+                                    />
+                                  </svg>
+                                </button>
+                              );
+                            })()}
                           </td>
 
-                          {/* Actions: ActionMenu (WhatsApp | View | Edit | Delete) */}
+                          {/* Actions: (WhatsApp | View | ⋮ ActionMenu) */}
                           <td
-                            style={{ padding: '14px 8px', textAlign: 'center', width: 60 }}
+                            style={{
+                              padding: '14px 18px',
+                              textAlign: 'right',
+                              width: 120,
+                              minWidth: 120,
+                            }}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'center',
+                                justifyContent: 'flex-end',
+                                gap: 6,
                               }}
                             >
+                              {/* WhatsApp ghost button */}
+                              <button
+                                type="button"
+                                title="WhatsApp Client"
+                                onClick={() => {
+                                  const ph = formatWhatsAppPhone(
+                                    p.client?.contact_number || p.client?.phone
+                                  );
+                                  const clientName = p.client?.name || 'Valued Client';
+                                  const invoiceId = p.reference_number || `INV-${p.id}`;
+                                  const serviceName =
+                                    p.booking?.service?.name || 'Cleaning Service';
+                                  const bookingDate = p.booking?.preferred_date
+                                    ? new Date(p.booking.preferred_date).toLocaleDateString(
+                                        'en-AE',
+                                        { day: 'numeric', month: 'short', year: 'numeric' }
+                                      )
+                                    : 'your scheduled date';
+                                  const msg = `Hello ${clientName}, this is regarding your invoice ${invoiceId} for ${serviceName} scheduled on ${bookingDate}. Please let us know if you have any questions or require assistance!`;
+                                  window.open(
+                                    `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
+                                    '_blank'
+                                  );
+                                }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#16a34a',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                                </svg>
+                              </button>
+
+                              {/* View Details ghost button */}
+                              <button
+                                type="button"
+                                title="View Details"
+                                onClick={() => setSelectedPayment(p)}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#2563eb',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              </button>
+
+                              {/* Three-dot overflow menu — Delete Invoice */}
                               <ActionMenu
-                                title="Invoice Options"
+                                title="More Actions"
+                                ghost
                                 items={[
-                                  {
-                                    label: 'View Details',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                        <circle cx="12" cy="12" r="3" />
-                                      </svg>
-                                    ),
-                                    color: '#1d4ed8',
-                                    onClick: () => setSelectedPayment(p),
-                                  },
-                                  {
-                                    label: 'Edit Invoice',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                                        />
-                                      </svg>
-                                    ),
-                                    color: '#b45309',
-                                    onClick: () => {
-                                      setInvoiceEditModal(p);
-                                      setInvoiceEditStatus(
-                                        p.status === 'failed' ? 'unpaid' : p.status || 'pending'
-                                      );
-                                      setInvoiceEditNotes(p.notes || '');
-                                      setInvoiceEditPaymentMethod(
-                                        normalizePaymentMethodFormValue(p.payment_method)
-                                      );
-                                    },
-                                  },
-                                  {
-                                    label: 'WhatsApp Client',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                                      </svg>
-                                    ),
-                                    color: '#16a34a',
-                                    hoverBg: '#f0fdf4',
-                                    hoverColor: '#15803d',
-                                    onClick: () => {
-                                      const ph = formatWhatsAppPhone(
-                                        p.client?.contact_number || p.client?.phone
-                                      );
-                                      const clientName = p.client?.name || 'Valued Client';
-                                      const invoiceId = p.reference_number || `INV-${p.id}`;
-                                      const serviceName =
-                                        p.booking?.service?.name || 'Cleaning Service';
-                                      const bookingDate = p.booking?.preferred_date
-                                        ? new Date(p.booking.preferred_date).toLocaleDateString(
-                                            'en-AE',
-                                            { day: 'numeric', month: 'short', year: 'numeric' }
-                                          )
-                                        : 'your scheduled date';
-                                      const msg = `Hello ${clientName}, this is regarding your invoice ${invoiceId} for ${serviceName} scheduled on ${bookingDate}. Please let us know if you have any questions or require assistance!`;
-                                      window.open(
-                                        `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
-                                        '_blank'
-                                      );
-                                    },
-                                  },
                                   {
                                     label: 'Delete Invoice',
                                     icon: (
@@ -2733,7 +2770,6 @@ export default function Payments({ defaultTab = 'payments' }) {
                                       </svg>
                                     ),
                                     danger: true,
-                                    dividerBefore: true,
                                     onClick: () => setDeleteTarget({ type: 'payment', item: p }),
                                   },
                                 ]}
@@ -2843,7 +2879,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '24%',
+                        width: '22%',
                       }}
                     >
                       Parent Invoice & Booking
@@ -2856,7 +2892,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '22%',
+                        width: '20%',
                       }}
                     >
                       Client & Contact
@@ -2870,7 +2906,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '16%',
+                        width: '15%',
                       }}
                     >
                       Type & Gateway
@@ -2883,7 +2919,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '13%',
+                        width: '12%',
                       }}
                     >
                       Amount
@@ -2903,15 +2939,15 @@ export default function Payments({ defaultTab = 'payments' }) {
                     </th>
                     <th
                       style={{
-                        padding: '13px 8px',
+                        padding: '13px 18px',
                         fontSize: 11,
                         fontWeight: 700,
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: 60,
-                        minWidth: 60,
-                        textAlign: 'center',
+                        width: 120,
+                        minWidth: 120,
+                        textAlign: 'right',
                       }}
                     >
                       Actions
@@ -3271,63 +3307,102 @@ export default function Payments({ defaultTab = 'payments' }) {
                             />
                           </td>
 
-                          {/* 8. ActionMenu: WhatsApp | View | Delete */}
+                          {/* 8. Actions: (WhatsApp | View | ⋮ ActionMenu) */}
                           <td
-                            style={{ padding: '14px 8px', textAlign: 'center', width: 60 }}
+                            style={{
+                              padding: '14px 18px',
+                              textAlign: 'right',
+                              width: 120,
+                              minWidth: 120,
+                            }}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'center',
+                                justifyContent: 'flex-end',
+                                gap: 6,
                               }}
                             >
+                              {/* WhatsApp ghost button */}
+                              <button
+                                type="button"
+                                title="WhatsApp Client"
+                                onClick={() => {
+                                  const ph = formatWhatsAppPhone(clientPhone);
+                                  const msg = `Hi ${clientName}, reaching out regarding your transaction for Invoice #${parentInvoiceRef} (${serviceName}) scheduled on ${bookingDate}.`;
+                                  window.open(
+                                    `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
+                                    '_blank'
+                                  );
+                                }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#16a34a',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                                </svg>
+                              </button>
+
+                              {/* View Details ghost button */}
+                              <button
+                                type="button"
+                                title="View Details"
+                                onClick={() => setSelectedTransaction(tx)}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#2563eb',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              </button>
+
+                              {/* Three-dot overflow menu — Delete Record */}
                               <ActionMenu
-                                title="Transaction Options"
+                                title="More Actions"
+                                ghost
                                 items={[
-                                  {
-                                    label: 'View Details',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                        <circle cx="12" cy="12" r="3" />
-                                      </svg>
-                                    ),
-                                    color: '#1d4ed8',
-                                    onClick: () => setSelectedTransaction(tx),
-                                  },
-                                  {
-                                    label: 'WhatsApp Client',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                                      </svg>
-                                    ),
-                                    color: '#16a34a',
-                                    hoverBg: '#f0fdf4',
-                                    hoverColor: '#15803d',
-                                    onClick: () => {
-                                      const ph = formatWhatsAppPhone(clientPhone);
-                                      const msg = `Hi ${clientName}, reaching out regarding your transaction for Invoice #${parentInvoiceRef} (${serviceName}) scheduled on ${bookingDate}.`;
-                                      window.open(
-                                        `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
-                                        '_blank'
-                                      );
-                                    },
-                                  },
                                   {
                                     label: 'Delete Record',
                                     icon: (
@@ -3353,7 +3428,6 @@ export default function Payments({ defaultTab = 'payments' }) {
                                       </svg>
                                     ),
                                     danger: true,
-                                    dividerBefore: true,
                                     onClick: () =>
                                       setDeleteTarget({ type: 'transaction', item: tx }),
                                   },
@@ -5771,6 +5845,138 @@ export default function Payments({ defaultTab = 'payments' }) {
           </div>
         </div>
       )}
+
+      {/* ── STATUS DROPDOWN PORTAL ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <PaymentStatusMenu
+            payment={statusMenuAnchor.payment}
+            rect={statusMenuAnchor.rect}
+            onSelect={(newStatus) => {
+              handleUpdateStatus(statusMenuAnchor.payment.id, newStatus);
+              setStatusMenuAnchor(null);
+            }}
+            onClose={() => setStatusMenuAnchor(null)}
+          />,
+          document.body
+        )}
+    </div>
+  );
+}
+
+/* ── Interactive Status Change Dropdown Menu (Portal) ── */
+function PaymentStatusMenu({ payment, rect, onSelect, onClose }) {
+  const menuRef = useRef(null);
+
+  const menuWidth = 140;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUpward = spaceBelow < 110 && rect.top > 110;
+  const top = openUpward ? rect.top - 85 : rect.bottom + 4;
+  const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest && e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  const statuses = ['paid', 'unpaid'];
+  const currentNormalized =
+    (payment.status || 'unpaid').toLowerCase() === 'paid' ? 'paid' : 'unpaid';
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {statuses.map((s) => {
+        const cfg = PAYMENT_STATUS_CONFIG[s];
+        const isCurrent = currentNormalized === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(s);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? cfg.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? cfg.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: cfg.dot,
+                flexShrink: 0,
+              }}
+            />
+            {cfg.label}
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke={cfg.color}
+                strokeWidth="2.5"
+                style={{ marginLeft: 'auto', flexShrink: 0 }}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -5865,15 +6071,10 @@ function PaymentSortFilterBtn({ onClick, hasActiveFilters }) {
 /* ── Badges ─────────────────────────────────────────────── */
 
 function PaymentStatusBadge({ status }) {
-  const map = {
-    paid: { bg: '#d1fae5', color: '#059669', label: 'Paid', border: '#86efac' },
-    pending: { bg: '#fef3c7', color: '#d97706', label: 'Pending', border: '#fde68a' },
-    unpaid: { bg: '#fee2e2', color: '#dc2626', label: 'Unpaid', border: '#fca5a5' },
-    failed: { bg: '#fee2e2', color: '#dc2626', label: 'Unpaid', border: '#fca5a5' },
-    refunded: { bg: '#ede9fe', color: '#7c3aed', label: 'Refunded', border: '#ddd6fe' },
-    expired: { bg: '#f1f5f9', color: '#64748b', label: 'Expired', border: '#e2e8f0' },
-  };
-  const s = map[status] || map.pending;
+  const normalized = (status || 'unpaid').toLowerCase();
+  const s =
+    PAYMENT_STATUS_CONFIG[normalized] ||
+    (normalized === 'paid' ? PAYMENT_STATUS_CONFIG.paid : PAYMENT_STATUS_CONFIG.unpaid);
   return (
     <span
       style={{
@@ -5881,15 +6082,16 @@ function PaymentStatusBadge({ status }) {
         alignItems: 'center',
         gap: 5,
         padding: '3px 8px',
-        borderRadius: 6,
-        fontSize: 11.5,
-        fontWeight: 700,
+        borderRadius: 9999,
+        fontSize: 11,
+        fontWeight: 600,
         background: s.bg,
         color: s.color,
+        border: `1px solid ${s.border}`,
         whiteSpace: 'nowrap',
       }}
     >
-      <span style={{ width: 5, height: 5, borderRadius: '50%', background: s.color }} />
+      <span style={{ width: 6, height: 6, borderRadius: '50%', background: s.dot }} />
       {s.label}
     </span>
   );

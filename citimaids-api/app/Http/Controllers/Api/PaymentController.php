@@ -27,8 +27,8 @@ class PaymentController extends Controller
         }
         if ($request->filled('status')) {
             $status = $request->status;
-            if ($status === 'unpaid' || $status === 'failed') {
-                $query->whereIn('status', ['unpaid', 'failed']);
+            if ($status === 'unpaid' || $status === 'failed' || $status === 'pending') {
+                $query->whereIn('status', ['unpaid', 'failed', 'pending']);
             } else {
                 $query->where('status', $status);
             }

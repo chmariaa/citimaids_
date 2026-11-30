@@ -18,6 +18,7 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
+import AdminToast from '../../components/AdminToast';
 import {
   formatUAEPhone,
   autoCompleteGmail,
@@ -489,51 +490,7 @@ export default function BookingDetail() {
                 }
             `}</style>
       {/* Toast */}
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 99999,
-            padding: '13px 20px',
-            borderRadius: 16,
-            fontSize: 14,
-            fontWeight: 600,
-            background:
-              toast.type === 'success' ? 'rgba(5, 150, 105, 0.18)' : 'rgba(220, 38, 38, 0.18)',
-            color: toast.type === 'success' ? '#065f46' : '#991b1b',
-            border: `1px solid ${toast.type === 'success' ? 'rgba(5,150,105,0.35)' : 'rgba(220,38,38,0.35)'}`,
-            backdropFilter: 'blur(16px) saturate(180%)',
-            WebkitBackdropFilter: 'blur(16px) saturate(180%)',
-            boxShadow:
-              toast.type === 'success'
-                ? '0 8px 32px rgba(5,150,105,0.18), 0 2px 8px rgba(0,0,0,0.06)'
-                : '0 8px 32px rgba(220,38,38,0.18), 0 2px 8px rgba(0,0,0,0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-            minWidth: 260,
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {toast.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          <span>{toast.msg}</span>
-        </div>
-      )}
+      <AdminToast toast={toast} />
 
       {/* Sticky Top Header */}
       <div
