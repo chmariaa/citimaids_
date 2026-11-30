@@ -1018,24 +1018,41 @@ export default function Payments({ defaultTab = 'payments' }) {
   };
 
   // Derived Statistics
+  const isPendingOrUnpaid = (status) =>
+    status === 'pending' || status === 'unpaid' || status === 'failed';
+
   const paidTotal = payments
     .filter((p) => p.status === 'paid')
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
   const pendingTotal = payments
-    .filter((p) => p.status === 'pending')
+    .filter((p) => isPendingOrUnpaid(p.status))
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
-  const pendingCount = payments.filter((p) => p.status === 'pending').length;
+  const pendingCount = payments.filter((p) => isPendingOrUnpaid(p.status)).length;
   const refundedTotal = payments
     .filter((p) => p.status === 'refunded')
     .reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+
+  // Derived Statistics (Transactions)
+  const txSuccessTotal = transactions
+    .filter((t) => t.status === 'success' && t.type === 'charge')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  const txPendingTotal = transactions
+    .filter((t) => t.status === 'pending' || t.status === 'failed')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
+  const txPendingCount = transactions.filter(
+    (t) => t.status === 'pending' || t.status === 'failed'
+  ).length;
+  const txRefundedTotal = transactions
+    .filter((t) => t.type === 'refund' || t.status === 'refunded')
+    .reduce((sum, t) => sum + parseFloat(t.amount || 0), 0);
 
   // Payment status tab counts
   const paymentTabCounts = {
     all: paymentsMeta.total ?? payments.length,
     paid: payments.filter((p) => p.status === 'paid').length,
-    pending: payments.filter((p) => p.status === 'pending').length,
+    pending: payments.filter((p) => isPendingOrUnpaid(p.status)).length,
     failed: payments.filter((p) => p.status === 'failed' || p.status === 'unpaid').length,
-    unpaid: payments.filter((p) => p.status === 'failed' || p.status === 'unpaid').length,
+    unpaid: payments.filter((p) => isPendingOrUnpaid(p.status)).length,
     refunded: payments.filter((p) => p.status === 'refunded').length,
   };
 
@@ -1678,7 +1695,9 @@ export default function Payments({ defaultTab = 'payments' }) {
                   : null,
                 paymentStatusFilter !== 'all'
                   ? activeTab === 'payments'
-                    ? paymentStatusFilter.toUpperCase()
+                    ? paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
+                      ? 'PENDING / UNPAID'
+                      : paymentStatusFilter.toUpperCase()
                     : txStatusFilter.toUpperCase()
                   : null,
                 serviceFilter !== 'all' ? 'Service Filtered' : null,
@@ -1820,13 +1839,13 @@ export default function Payments({ defaultTab = 'payments' }) {
             style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
           >
             AED{' '}
-            {paidTotal.toLocaleString('en-US', {
+            {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}
           </div>
           <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 4 }}>
-            From settled invoices
+            {activeTab === 'payments' ? 'From settled invoices' : 'From successful charges'}
           </div>
         </div>
 
@@ -1836,7 +1855,11 @@ export default function Payments({ defaultTab = 'payments' }) {
           tabIndex={0}
           onClick={() => {
             if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'pending' ? 'all' : 'pending');
+              setPaymentStatusFilter(
+                paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
+                  ? 'all'
+                  : 'pending'
+              );
               setPaymentsPage(1);
             } else {
               setTxStatusFilter(txStatusFilter === 'pending' ? 'all' : 'pending');
@@ -1877,7 +1900,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                 letterSpacing: 0.5,
               }}
             >
-              Pending Invoices
+              {activeTab === 'payments' ? 'Pending Invoices' : 'Pending Transactions'}
             </span>
             <span
               style={{
@@ -1910,13 +1933,15 @@ export default function Payments({ defaultTab = 'payments' }) {
           <div
             style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
           >
-            {pendingCount}{' '}
+            {activeTab === 'payments' ? pendingCount : txPendingCount}{' '}
             <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
-              ({`AED ${pendingTotal.toFixed(2)}`})
+              ({`AED ${(activeTab === 'payments' ? pendingTotal : txPendingTotal).toFixed(2)}`})
             </span>
           </div>
           <div style={{ fontSize: 12, color: '#d97706', fontWeight: 600, marginTop: 4 }}>
-            Awaiting customer checkout / cash
+            {activeTab === 'payments'
+              ? 'Awaiting customer checkout / cash'
+              : 'Pending checkout & gateway clearance'}
           </div>
         </div>
 
@@ -2092,7 +2117,7 @@ export default function Payments({ defaultTab = 'payments' }) {
             style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
           >
             AED{' '}
-            {refundedTotal.toLocaleString('en-US', {
+            {(activeTab === 'payments' ? refundedTotal : txRefundedTotal).toLocaleString('en-US', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             })}
