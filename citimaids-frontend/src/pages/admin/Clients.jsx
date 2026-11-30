@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
+import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
   fonts,
@@ -32,8 +33,40 @@ export default function Clients() {
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState({ name: '', contact_number: '', email: '', address: '' });
   const [formLoading, setFormLoading] = useState(false);
-  const [filterModal, setFilterModal] = useState(false);
-  const [filters, setFilters] = useState({ sort_by: 'created_at', sort_dir: 'desc' });
+  const [filterBoxOpen, setFilterBoxOpen] = useState(false);
+  const filterBoxRef = useRef(null);
+  const [filters, setFilters] = useState({
+    sort: 'newest',
+    emirate: 'all',
+    client_type: 'all',
+  });
+  const [draftSort, setDraftSort] = useState('newest');
+  const [draftEmirate, setDraftEmirate] = useState('all');
+  const [draftClientType, setDraftClientType] = useState('all');
+
+  const hasActiveFilters =
+    filters.sort !== 'newest' || filters.emirate !== 'all' || filters.client_type !== 'all';
+
+  // Close filter dropdown on click outside or escape key press
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
+        setFilterBoxOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
   const searchTimer = useRef(null);
 
   useEffect(() => {
@@ -51,7 +84,33 @@ export default function Clients() {
   const fetchClients = async () => {
     setLoading(true);
     try {
-      const params = { page, sort_by: filters.sort_by, sort_dir: filters.sort_dir };
+      let sort_by = 'created_at';
+      let sort_dir = 'desc';
+
+      if (filters.sort === 'newest') {
+        sort_by = 'created_at';
+        sort_dir = 'desc';
+      } else if (filters.sort === 'oldest') {
+        sort_by = 'created_at';
+        sort_dir = 'asc';
+      } else if (filters.sort === 'bookings_desc') {
+        sort_by = 'bookings_count';
+        sort_dir = 'desc';
+      } else if (filters.sort === 'spend_desc') {
+        sort_by = 'total_spend';
+        sort_dir = 'desc';
+      } else if (filters.sort === 'name_asc') {
+        sort_by = 'name';
+        sort_dir = 'asc';
+      }
+
+      const params = { page, sort_by, sort_dir };
+      if (filters.emirate && filters.emirate !== 'all') {
+        params.emirate = filters.emirate;
+      }
+      if (filters.client_type && filters.client_type !== 'all') {
+        params.client_type = filters.client_type;
+      }
       if (search) params.search = search;
       const res = await api.get('/clients', { params });
       setClients(res.data.data || []);
@@ -296,50 +355,6 @@ export default function Clients() {
         </Modal>
       )}
 
-      {/* Filter Modal */}
-      {filterModal && (
-        <Modal onClose={() => setFilterModal(false)} title="Sort & Filter Clients">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <FormField label="Sort By">
-              <select
-                value={filters.sort_by}
-                onChange={(e) => setFilters((prev) => ({ ...prev, sort_by: e.target.value }))}
-                style={inputStyleToken}
-              >
-                <option value="created_at">Joined Date</option>
-                <option value="bookings_count">Total Bookings</option>
-                <option value="name">Name</option>
-              </select>
-            </FormField>
-            <FormField label="Sort Direction">
-              <select
-                value={filters.sort_dir}
-                onChange={(e) => setFilters((prev) => ({ ...prev, sort_dir: e.target.value }))}
-                style={inputStyleToken}
-              >
-                <option value="desc">Descending (Newest / Highest First)</option>
-                <option value="asc">Ascending (Oldest / Lowest First)</option>
-              </select>
-            </FormField>
-            <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-              <HoverBtn
-                type="button"
-                onClick={() => setFilterModal(false)}
-                base={{ ...outlineBtnToken, flex: 1, justifyContent: 'center' }}
-                hoverStyle={{
-                  background: '#eff6ff',
-                  borderColor: '#93c5fd',
-                  color: '#1d4ed8',
-                  transform: 'translateY(-1px)',
-                }}
-              >
-                Close
-              </HoverBtn>
-            </div>
-          </div>
-        </Modal>
-      )}
-
       {/* Edit Client Modal */}
       {editModal && (
         <Modal onClose={() => setEditModal(false)} title="Edit Client">
@@ -529,28 +544,340 @@ export default function Clients() {
             </div>
           )}
         </div>
-        <HoverBtn
-          onClick={() => setFilterModal(true)}
-          base={outlineBtnToken}
-          hoverStyle={{
-            background: '#f1f5f9',
-            borderColor: '#cbd5e1',
-            color: brand.navy,
-            transform: 'translateY(-1px)',
-          }}
-        >
-          <svg
-            width="14"
-            height="14"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2"
+        {/* ── Single Unified Filter Dropdown Box Popover (Matches Services & Bookings) ── */}
+        <div ref={filterBoxRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!filterBoxOpen) {
+                setDraftSort(filters.sort);
+                setDraftEmirate(filters.emirate);
+                setDraftClientType(filters.client_type);
+              }
+              setFilterBoxOpen((prev) => !prev);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 12,
+              border: hasActiveFilters
+                ? `1.5px solid ${brand.royal || '#2563eb'}`
+                : `1.5px solid ${brand.border}`,
+              background: filterBoxOpen ? '#f1f5f9' : '#fff',
+              color: hasActiveFilters ? brand.royal || '#2563eb' : '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+              boxShadow: filterBoxOpen
+                ? '0 4px 12px rgba(10,35,66,0.1)'
+                : '0 2px 6px rgba(10,35,66,0.02)',
+              whiteSpace: 'nowrap',
+            }}
+            onMouseEnter={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#f8fafc';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.borderColor = hasActiveFilters
+                  ? brand.royal || '#2563eb'
+                  : brand.border;
+                e.currentTarget.style.transform = 'translateY(0)';
+              }
+            }}
           >
-            <path d="M3 4h18M7 8h10M10 12h4" />
-          </svg>
-          Sort & Filters
-        </HoverBtn>
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M3 4h18M7 8h10M10 12h4" />
+            </svg>
+            Sort & Filters
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              style={{
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: 'none',
+              }}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            {hasActiveFilters && (
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: brand.royal || '#2563eb',
+                }}
+              />
+            )}
+          </button>
+
+          {/* Popover Card */}
+          {filterBoxOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                zIndex: 1050,
+                background: '#fff',
+                borderRadius: 18,
+                padding: '22px 24px',
+                width: 350,
+                maxWidth: '92vw',
+                boxShadow: '0 20px 50px rgba(10,35,66,0.22)',
+                border: `1.5px solid ${brand.border}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                animation: 'fadeIn 0.15s ease-out',
+                fontFamily: fonts.body,
+              }}
+            >
+              {/* Header (FILTERS & SORTING / Filter Options) */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    FILTERS & SORTING
+                  </div>
+                  <h4
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Filter Options
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterBoxOpen(false)}
+                  title="Close"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    borderRadius: '50%',
+                    width: 28,
+                    height: 28,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 13,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f1f5f9';
+                    e.currentTarget.style.color = '#64748b';
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 1. SORT BY ORDER */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  SORT BY ORDER
+                </label>
+                <CustomSelect
+                  value={draftSort}
+                  onChange={(val) => setDraftSort(val)}
+                  options={[
+                    { value: 'newest', label: 'Newest Clients First' },
+                    { value: 'oldest', label: 'Oldest Clients First' },
+                    { value: 'bookings_desc', label: 'Most Bookings (High → Low)' },
+                    { value: 'spend_desc', label: 'Highest Spend (AED)' },
+                    { value: 'name_asc', label: 'Name (A → Z)' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 2. FILTER BY EMIRATE */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  FILTER BY EMIRATE
+                </label>
+                <CustomSelect
+                  value={draftEmirate}
+                  onChange={(val) => setDraftEmirate(val)}
+                  options={[
+                    { value: 'all', label: 'All Emirates' },
+                    { value: 'Dubai', label: 'Dubai' },
+                    { value: 'Abu Dhabi', label: 'Abu Dhabi' },
+                    { value: 'Sharjah', label: 'Sharjah' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 3. FILTER BY CLIENT TYPE */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  FILTER BY CLIENT TYPE
+                </label>
+                <CustomSelect
+                  value={draftClientType}
+                  onChange={(val) => setDraftClientType(val)}
+                  options={[
+                    { value: 'all', label: 'All Clients' },
+                    { value: 'repeat', label: 'Repeat Clients (2+ Bookings)' },
+                    { value: 'first_time', label: 'First-Time Clients (1 Booking)' },
+                    { value: 'no_bookings', label: 'No Bookings Yet' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* Filter Box Action Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 4,
+                  paddingTop: 12,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftSort('newest');
+                    setDraftEmirate('all');
+                    setDraftClientType('all');
+                    setFilters({
+                      sort: 'newest',
+                      emirate: 'all',
+                      client_type: 'all',
+                    });
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...outlineBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                    e.currentTarget.style.borderColor = '#fca5a5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fff';
+                    e.currentTarget.style.color = '#334155';
+                    e.currentTarget.style.borderColor = brand.border;
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters({
+                      sort: draftSort,
+                      emirate: draftEmirate,
+                      client_type: draftClientType,
+                    });
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...solidBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <HoverBtn
           onClick={handleExport}
           base={outlineBtnToken}
