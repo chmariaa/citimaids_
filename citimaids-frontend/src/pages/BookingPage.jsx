@@ -1247,10 +1247,10 @@ export default function BookingPage() {
                 />
               </div>
 
-              {/* Zip Code / Makani */}
+              {/* Makani / Onwani Code */}
               <div style={{ marginTop: 16 }}>
                 <span style={labelStyle}>
-                  Zip Code / Makani{' '}
+                  Makani / Onwani Code{' '}
                   <span
                     style={{
                       color: '#94a3b8',
@@ -1266,7 +1266,7 @@ export default function BookingPage() {
                   type="text"
                   value={data.zipCode}
                   onChange={(e) => set('zipCode', e.target.value)}
-                  placeholder="e.g. 6967"
+                  placeholder="e.g. 30284 95821"
                   style={inputStyle}
                 />
               </div>
