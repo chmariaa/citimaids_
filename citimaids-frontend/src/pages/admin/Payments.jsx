@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
-import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import {
@@ -2740,40 +2739,51 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 </svg>
                               </button>
 
-                              {/* Three-dot overflow menu — Delete Invoice */}
-                              <ActionMenu
-                                title="More Actions"
-                                ghost
-                                items={[
-                                  {
-                                    label: 'Delete Invoice',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <polyline points="3 6 5 6 21 6" />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M19 6l-1 14H6L5 6"
-                                        />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M10 11v6M14 11v6M9 6V4h6v2"
-                                        />
-                                      </svg>
-                                    ),
-                                    danger: true,
-                                    onClick: () => setDeleteTarget({ type: 'payment', item: p }),
-                                  },
-                                ]}
-                              />
+                              {/* Delete Invoice ghost button */}
+                              <button
+                                type="button"
+                                title="Delete Invoice"
+                                onClick={() => setDeleteTarget({ type: 'payment', item: p })}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#dc2626',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M19 6l-1 14H6L5 6"
+                                  />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M10 11v6M14 11v6M9 6V4h6v2"
+                                  />
+                                </svg>
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -3398,41 +3408,51 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 </svg>
                               </button>
 
-                              {/* Three-dot overflow menu — Delete Record */}
-                              <ActionMenu
-                                title="More Actions"
-                                ghost
-                                items={[
-                                  {
-                                    label: 'Delete Record',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <polyline points="3 6 5 6 21 6" />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M19 6l-1 14H6L5 6"
-                                        />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M10 11v6M14 11v6M9 6V4h6v2"
-                                        />
-                                      </svg>
-                                    ),
-                                    danger: true,
-                                    onClick: () =>
-                                      setDeleteTarget({ type: 'transaction', item: tx }),
-                                  },
-                                ]}
-                              />
+                              {/* Delete Record ghost button */}
+                              <button
+                                type="button"
+                                title="Delete Record"
+                                onClick={() => setDeleteTarget({ type: 'transaction', item: tx })}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#dc2626',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M19 6l-1 14H6L5 6"
+                                  />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M10 11v6M14 11v6M9 6V4h6v2"
+                                  />
+                                </svg>
+                              </button>
                             </div>
                           </td>
                         </tr>
