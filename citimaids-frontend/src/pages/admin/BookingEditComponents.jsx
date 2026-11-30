@@ -88,7 +88,11 @@ export function extractCustomerNote(rawNotes) {
     return note.toLowerCase() === 'none' ? '' : note;
   }
   // If note has structured prefixes without Notes: part
-  if (rawNotes.startsWith('Property:') || rawNotes.startsWith('Slot:') || rawNotes.startsWith('Time:')) {
+  if (
+    rawNotes.startsWith('Property:') ||
+    rawNotes.startsWith('Slot:') ||
+    rawNotes.startsWith('Time:')
+  ) {
     return '';
   }
   return rawNotes.trim();
@@ -223,7 +227,14 @@ export function CustomSelect({
             marginLeft: 8,
           }}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+          >
             <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
         </span>
@@ -240,7 +251,8 @@ export function CustomSelect({
             background: '#ffffff',
             borderRadius: 12,
             border: `1px solid ${brand.border}`,
-            boxShadow: '0 10px 25px -5px rgba(10, 35, 66, 0.12), 0 8px 10px -6px rgba(10, 35, 66, 0.08)',
+            boxShadow:
+              '0 10px 25px -5px rgba(10, 35, 66, 0.12), 0 8px 10px -6px rgba(10, 35, 66, 0.08)',
             zIndex: menuZIndex,
             maxHeight: 220,
             overflowY: 'auto',
@@ -278,7 +290,14 @@ export function CustomSelect({
               >
                 <span>{opt.label}</span>
                 {isSelected && (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={brand.royal} strokeWidth="3">
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={brand.royal}
+                    strokeWidth="3"
+                  >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 )}
@@ -320,7 +339,9 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
     let period = 'PM';
 
     if (timeStr) {
-      const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+      const match = String(timeStr)
+        .trim()
+        .match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
       if (match) {
         let h = parseInt(match[1], 10);
         minute = match[2];
@@ -441,9 +462,14 @@ export function CustomTimePicker({ value, onChange, is12Hour: propIs12Hour }) {
     if (clamped > maxHr) clamped = maxHr;
     if (is12Hour && clamped === 0 && newVal.length === 2) clamped = 12;
 
-    const display = newVal.length === 2 || hourReplaceNextRef.current === false
-      ? (clamped > maxHr ? String(maxHr) : newVal.length === 2 ? clamped.toString().padStart(2, '0') : newVal)
-      : newVal;
+    const display =
+      newVal.length === 2 || hourReplaceNextRef.current === false
+        ? clamped > maxHr
+          ? String(maxHr)
+          : newVal.length === 2
+            ? clamped.toString().padStart(2, '0')
+            : newVal
+        : newVal;
 
     // Decide what to show
     let finalDisplay;

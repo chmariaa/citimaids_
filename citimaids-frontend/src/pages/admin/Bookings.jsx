@@ -55,10 +55,34 @@ const serviceColors = {
 
 // Category color config — mirrors Services.jsx CATEGORY_CONFIG exactly
 const BOOKING_CATEGORY_CONFIG = {
-  residential: { label: 'Residential', dot: '#059669', color: '#065f46', bg: '#ecfdf5', border: '#a7f3d0' },
-  commercial:  { label: 'Commercial',  dot: '#2563eb', color: '#1e40af', bg: '#eff6ff', border: '#bfdbfe' },
-  specialized: { label: 'Specialized', dot: '#7c3aed', color: '#5b21b6', bg: '#f5f3ff', border: '#ddd6fe' },
-  maintenance: { label: 'Maintenance', dot: '#d97706', color: '#92400e', bg: '#fffbeb', border: '#fde68a' },
+  residential: {
+    label: 'Residential',
+    dot: '#059669',
+    color: '#065f46',
+    bg: '#ecfdf5',
+    border: '#a7f3d0',
+  },
+  commercial: {
+    label: 'Commercial',
+    dot: '#2563eb',
+    color: '#1e40af',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+  },
+  specialized: {
+    label: 'Specialized',
+    dot: '#7c3aed',
+    color: '#5b21b6',
+    bg: '#f5f3ff',
+    border: '#ddd6fe',
+  },
+  maintenance: {
+    label: 'Maintenance',
+    dot: '#d97706',
+    color: '#92400e',
+    bg: '#fffbeb',
+    border: '#fde68a',
+  },
 };
 // Fallback for unknown category
 const DEFAULT_CATEGORY_CFG = { dot: '#6366f1', color: '#3730a3', bg: '#eef2ff', border: '#c7d2fe' };
@@ -312,7 +336,8 @@ export default function Bookings() {
     setLoading(true);
     try {
       const params = { page };
-      const effectiveStatus = filters.status !== 'all' ? filters.status : (activeTab !== 'all' ? activeTab : null);
+      const effectiveStatus =
+        filters.status !== 'all' ? filters.status : activeTab !== 'all' ? activeTab : null;
       if (effectiveStatus) params.status = effectiveStatus;
       if (debouncedSearch) params.search = debouncedSearch;
       // Sort & Filter params
@@ -399,10 +424,9 @@ export default function Bookings() {
     try {
       const timeDesc = form.preferredTime ? form.preferredTime.trim() : '';
 
-      const fullNotes = [
-        timeDesc ? `Time: ${timeDesc}` : '',
-        form.notes.trim(),
-      ].filter(Boolean).join(' | ') || null;
+      const fullNotes =
+        [timeDesc ? `Time: ${timeDesc}` : '', form.notes.trim()].filter(Boolean).join(' | ') ||
+        null;
 
       const payload = {
         name: form.name.trim(),
@@ -602,8 +626,7 @@ export default function Bookings() {
         status: statusModal.newStatus,
       });
       const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
-      const newLabel =
-        BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
+      const newLabel = BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
       showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
       setStatusModal(null);
       fetchBookings();
@@ -880,15 +903,11 @@ export default function Bookings() {
               gap: 8,
               padding: '10px 18px',
               borderRadius: 12,
-              border:
-                hasActiveFilters
-                  ? `1.5px solid ${brand.royal}`
-                  : `1.5px solid ${brand.border}`,
+              border: hasActiveFilters
+                ? `1.5px solid ${brand.royal}`
+                : `1.5px solid ${brand.border}`,
               background: filterBoxOpen ? '#f1f5f9' : '#fff',
-              color:
-                hasActiveFilters
-                  ? brand.royal
-                  : '#334155',
+              color: hasActiveFilters ? brand.royal : '#334155',
               fontSize: 13,
               fontWeight: 700,
               fontFamily: fonts.heading,
@@ -1382,7 +1401,7 @@ export default function Bookings() {
             <div
               style={{
                 display: 'grid',
-gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
@@ -1505,7 +1524,8 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       .slice(0, 2)
                   : 'CM';
                 const avatarColor = getClientAvatarColor(booking.client);
-                const catCfg = BOOKING_CATEGORY_CONFIG[booking.service?.category] || DEFAULT_CATEGORY_CFG;
+                const catCfg =
+                  BOOKING_CATEGORY_CONFIG[booking.service?.category] || DEFAULT_CATEGORY_CFG;
                 const svcColor = serviceColors[booking.service?.name] || '#6366f1';
                 const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
 
@@ -1514,7 +1534,7 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                     key={booking.id}
                     style={{
                       display: 'grid',
-gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
@@ -1706,7 +1726,7 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       })()}
                     </div>
 
-                                        {/* Actions */}
+                    {/* Actions */}
                     <div
                       style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
                       onClick={(e) => e.stopPropagation()}
@@ -2103,14 +2123,14 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                         placeholder="client@gmail.com"
                         value={form.email}
                         onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                        onBlur={(e) => setForm((prev) => ({ ...prev, email: autoCompleteGmail(e.target.value) }))}
+                        onBlur={(e) =>
+                          setForm((prev) => ({ ...prev, email: autoCompleteGmail(e.target.value) }))
+                        }
                         style={{
                           ...inputStyleBase,
                           background: '#fff',
                           borderColor:
-                            form.email.trim() && !form.email.includes('@')
-                              ? '#fca5a5'
-                              : undefined,
+                            form.email.trim() && !form.email.includes('@') ? '#fca5a5' : undefined,
                         }}
                       />
                       {form.email.trim() && !form.email.includes('@') && (
@@ -2167,8 +2187,20 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       stroke={brand.royal}
                       strokeWidth="2.2"
                     >
-                      <rect x="3" y="4" width="18" height="18" rx="2" strokeLinecap="round" strokeLinejoin="round" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M16 2v4M8 2v4M3 10h18" />
+                      <rect
+                        x="3"
+                        y="4"
+                        width="18"
+                        height="18"
+                        rx="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M16 2v4M8 2v4M3 10h18"
+                      />
                     </svg>
                     <span
                       style={{
@@ -2202,7 +2234,14 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                   {/* Preferred Date & Preferred Time */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          height: 20,
+                          marginBottom: 6,
+                        }}
+                      >
                         <FormLabel required style={{ margin: 0 }}>
                           Preferred Date
                         </FormLabel>
@@ -2246,9 +2285,7 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       <CustomTimePicker
                         value={form.preferredTime}
                         is12Hour={is12Hour}
-                        onChange={(time) =>
-                          setForm((prev) => ({ ...prev, preferredTime: time }))
-                        }
+                        onChange={(time) => setForm((prev) => ({ ...prev, preferredTime: time }))}
                       />
                     </div>
                   </div>
@@ -2629,11 +2666,13 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                 {/* Row 3: Preferred Date & Custom Preferred Time */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
-                      <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}>
-                        <FormLabel required style={{ margin: 0 }}>
-                          Preferred Date
-                        </FormLabel>
-                      </div>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}
+                    >
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Date
+                      </FormLabel>
+                    </div>
                     <input
                       type="date"
                       value={editForm.preferredDate}
@@ -2650,32 +2689,30 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                          height: 20,
-                          marginBottom: 6,
+                        height: 20,
+                        marginBottom: 6,
                       }}
                     >
                       <FormLabel required style={{ margin: 0 }}>
                         Preferred Time
                       </FormLabel>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 600,
-                            color: '#94a3b8',
-                            textTransform: 'uppercase',
-                            letterSpacing: 0.5,
-                            userSelect: 'none',
-                          }}
-                        >
-                          {is12Hour ? '12-Hour' : '24-Hour'}
-                        </span>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: '#94a3b8',
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.5,
+                          userSelect: 'none',
+                        }}
+                      >
+                        {is12Hour ? '12-Hour' : '24-Hour'}
+                      </span>
                     </div>
                     <CustomTimePicker
                       value={editForm.preferredTime}
                       is12Hour={is12Hour}
-                      onChange={(time) =>
-                        setEditForm((prev) => ({ ...prev, preferredTime: time }))
-                      }
+                      onChange={(time) => setEditForm((prev) => ({ ...prev, preferredTime: time }))}
                     />
                   </div>
                 </div>
@@ -3053,7 +3090,8 @@ gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
             onClick={(e) => e.stopPropagation()}
           >
             {(() => {
-              const cfg = BOOKING_STATUS_CONFIG[statusModal.newStatus] || BOOKING_STATUS_CONFIG.pending;
+              const cfg =
+                BOOKING_STATUS_CONFIG[statusModal.newStatus] || BOOKING_STATUS_CONFIG.pending;
               const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
               return (
                 <>
@@ -3525,7 +3563,9 @@ function BookingStatusMenu({ booking, rect, onClose, onSelect }) {
       if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
     };
     const handleScroll = () => onClose();
-    const handleKey = (e) => { if (e.key === 'Escape') onClose(); };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
     document.addEventListener('mousedown', handleDown, true);
     window.addEventListener('scroll', handleScroll, true);
     window.addEventListener('resize', handleScroll);
@@ -3681,8 +3721,7 @@ function BookingActionMenu({ booking, rect, onClose, onEdit, onPrintManifest, on
         background: '#fff',
         border: `1px solid ${brand.border}`,
         borderRadius: 12,
-        boxShadow:
-          '0 12px 32px -4px rgba(10,35,66,0.20), 0 6px 14px -2px rgba(10,35,66,0.10)',
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.20), 0 6px 14px -2px rgba(10,35,66,0.10)',
         padding: 6,
         animation: 'fadeIn 0.12s ease-out',
       }}

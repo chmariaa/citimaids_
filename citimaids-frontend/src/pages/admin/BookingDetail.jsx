@@ -382,7 +382,7 @@ export default function BookingDetail() {
         fetchBooking();
       }
 
-      showToast(`Booking ${bookingIdStr} updated successfully!`, "success");
+      showToast(`Booking ${bookingIdStr} updated successfully!`, 'success');
       setEditModalOpen(false);
     } catch (err) {
       console.error('Error updating booking:', err);
@@ -677,8 +677,19 @@ export default function BookingDetail() {
               e.currentTarget.style.opacity = '1';
             }}
           >
-            <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            <svg
+              width="13"
+              height="13"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+              />
             </svg>
             Edit Booking
           </button>
@@ -780,7 +791,10 @@ export default function BookingDetail() {
                   {/* Print Manifest */}
                   <button
                     type="button"
-                    onClick={() => { setShowManifest(true); setOverflowOpen(false); }}
+                    onClick={() => {
+                      setShowManifest(true);
+                      setOverflowOpen(false);
+                    }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
@@ -801,8 +815,19 @@ export default function BookingDetail() {
                     onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                    <svg
+                      width="14"
+                      height="14"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                      />
                     </svg>
                     Print Manifest
                   </button>
@@ -837,9 +862,24 @@ export default function BookingDetail() {
                     onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
-                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M14.828 14.828a4 4 0 015.656 0l4-4a4 4 0 01-5.656-5.656l-1.102 1.101" />
+                    <svg
+                      width="14"
+                      height="14"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M14.828 14.828a4 4 0 015.656 0l4-4a4 4 0 01-5.656-5.656l-1.102 1.101"
+                      />
                     </svg>
                     Copy Tracking Link
                   </button>
@@ -1070,14 +1110,38 @@ export default function BookingDetail() {
               const rawNotes = booking.notes || '';
               const notesMatch = rawNotes.match(/\|\s*Notes:\s*(.+)$/i);
               const accessNote = notesMatch ? notesMatch[1].trim() : '';
-              const isStructured = rawNotes.startsWith('Property:') || rawNotes.startsWith('Slot:') || rawNotes.startsWith('Time:');
+              const isStructured =
+                rawNotes.startsWith('Property:') ||
+                rawNotes.startsWith('Slot:') ||
+                rawNotes.startsWith('Time:');
               const displayNote = isStructured ? accessNote : rawNotes.trim();
               return displayNote ? (
-                <div style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}>
-                  <div style={{ fontSize: 11, color: '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>
+                <div
+                  style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: '#64748b',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.8,
+                      marginBottom: 8,
+                    }}
+                  >
                     Access &amp; Instructions
                   </div>
-                  <div style={{ background: brand.softBg, border: `1px solid ${brand.border}`, borderRadius: 12, padding: '14px 16px', fontSize: 13.5, color: brand.navy, lineHeight: 1.6 }}>
+                  <div
+                    style={{
+                      background: brand.softBg,
+                      border: `1px solid ${brand.border}`,
+                      borderRadius: 12,
+                      padding: '14px 16px',
+                      fontSize: 13.5,
+                      color: brand.navy,
+                      lineHeight: 1.6,
+                    }}
+                  >
                     {displayNote}
                   </div>
                 </div>
@@ -2064,7 +2128,9 @@ export default function BookingDetail() {
                 {/* Date & Time Slot (Custom Time Picker) */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}
+                    >
                       <FormLabel required style={{ margin: 0 }}>
                         Preferred Date
                       </FormLabel>
@@ -2108,9 +2174,7 @@ export default function BookingDetail() {
                     <CustomTimePicker
                       value={editForm.preferredTime}
                       is12Hour={is12Hour}
-                      onChange={(time) =>
-                        setEditForm((prev) => ({ ...prev, preferredTime: time }))
-                      }
+                      onChange={(time) => setEditForm((prev) => ({ ...prev, preferredTime: time }))}
                     />
                   </div>
                 </div>
@@ -2266,7 +2330,13 @@ function WhatsAppTemplateButton({ href, label }) {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <svg width="17" height="17" fill="currentColor" viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
+        <svg
+          width="17"
+          height="17"
+          fill="currentColor"
+          viewBox="0 0 24 24"
+          style={{ flexShrink: 0 }}
+        >
           <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
         </svg>
         <span>{label}</span>
