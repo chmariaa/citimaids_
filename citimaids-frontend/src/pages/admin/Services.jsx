@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../../api/axios';
-import ActionMenu from './ActionMenu';
+import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
   fonts,
@@ -120,10 +121,42 @@ export default function Services() {
     status: 'active',
   });
   const [formLoading, setFormLoading] = useState(false);
-  const [reorderMode, setReorderMode] = useState(false);
-  const [reordering, setReordering] = useState(false);
-  const [dragState, setDragState] = useState(null);
-  const dragRef = useRef(null);
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null);
+  const [filterBoxOpen, setFilterBoxOpen] = useState(false);
+  const filterBoxRef = useRef(null);
+  const [filters, setFilters] = useState({
+    sort_by: 'display_order',
+    sort_dir: 'default',
+    status: 'all',
+  });
+  const [draftSortBy, setDraftSortBy] = useState('display_order');
+  const [draftSortDir, setDraftSortDir] = useState('default');
+  const [draftStatus, setDraftStatus] = useState('all');
+
+  const hasActiveFilters =
+    filters.sort_by !== 'display_order' ||
+    filters.sort_dir !== 'default' ||
+    filters.status !== 'all';
+
+  // Close filter dropdown on click outside or escape key press
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
+        setFilterBoxOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     fetchServices();
@@ -141,28 +174,58 @@ export default function Services() {
     }
   }
 
-  // Sort: active on top (by display_order), inactive at the bottom
-  const sortedServices = useMemo(() => {
-    return [...services].sort((a, b) => {
-      const aActive = a.status === 'active' ? 0 : 1;
-      const bActive = b.status === 'active' ? 0 : 1;
-      if (aActive !== bActive) return aActive - bActive;
-      return (a.display_order || 0) - (b.display_order || 0);
-    });
-  }, [services]);
-
-  // Filter by search and category
+  // Filter and sort services
   const filteredServices = useMemo(() => {
-    return sortedServices.filter((s) => {
+    let list = services.filter((s) => {
       const matchSearch =
         !search ||
         s.name.toLowerCase().includes(search.toLowerCase()) ||
         (s.description && s.description.toLowerCase().includes(search.toLowerCase()));
       const matchCat =
         categoryFilter === 'all' || (s.category || 'residential').toLowerCase() === categoryFilter;
-      return matchSearch && matchCat;
+      const matchStatus =
+        filters.status === 'all' ||
+        (filters.status === 'active' ? s.status === 'active' : s.status !== 'active');
+      return matchSearch && matchCat && matchStatus;
     });
-  }, [sortedServices, search, categoryFilter]);
+
+    list = [...list].sort((a, b) => {
+      const dir = filters.sort_dir;
+      const by = filters.sort_by;
+
+      if (by === 'display_order') {
+        if (dir === 'desc') {
+          return (b.display_order || 0) - (a.display_order || 0);
+        } else if (dir === 'asc') {
+          return (a.display_order || 0) - (b.display_order || 0);
+        } else {
+          const aActive = a.status === 'active' ? 0 : 1;
+          const bActive = b.status === 'active' ? 0 : 1;
+          if (aActive !== bActive) return aActive - bActive;
+          return (a.display_order || 0) - (b.display_order || 0);
+        }
+      }
+
+      if (by === 'base_price') {
+        const pA = Number(a.base_price || 0);
+        const pB = Number(b.base_price || 0);
+        return dir === 'desc' ? pB - pA : pA - pB;
+      }
+
+      if (by === 'name') {
+        return dir === 'desc' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name);
+      }
+
+      return 0;
+    });
+
+    return list;
+  }, [services, search, categoryFilter, filters]);
+
+  const isDefaultGrouping =
+    filters.sort_by === 'display_order' &&
+    filters.sort_dir === 'default' &&
+    filters.status === 'all';
 
   // Active vs Inactive partitioning for clean visual grouping
   const activeServices = useMemo(
@@ -224,6 +287,17 @@ export default function Services() {
     }
   };
 
+  const handleStatusChange = async (svc, newStatus) => {
+    if (svc.status === newStatus) return;
+    try {
+      await api.put(`/services/${svc.id}`, { ...svc, status: newStatus });
+      showToast(`Service marked as ${newStatus}.`, 'success');
+      fetchServices();
+    } catch {
+      showToast('Failed to update status.', 'error');
+    }
+  };
+
   const handleToggle = async (svc) => {
     const newStatus = svc.status === 'active' ? 'inactive' : 'active';
     try {
@@ -245,111 +319,6 @@ export default function Services() {
       showToast('Failed to delete service.', 'error');
     }
   };
-
-  // ── Smooth Pointer-based Drag & Drop (No HTML5 Ghost, No Glitching) ──
-  const handlePointerDown = (e, index) => {
-    if (!reorderMode) return;
-    const rowEl = e.currentTarget.closest('[data-service-row]');
-    const rowHeight = rowEl ? rowEl.getBoundingClientRect().height : 58;
-
-    const state = {
-      activeIndex: index,
-      startY: e.clientY,
-      offsetY: 0,
-      targetIndex: index,
-      rowHeight,
-      maxIndex: sortedServices.length - 1,
-    };
-    dragRef.current = state;
-    setDragState(state);
-  };
-
-  useEffect(() => {
-    if (!dragState) return;
-
-    const onPointerMove = (e) => {
-      const current = dragRef.current;
-      if (!current) return;
-      const deltaY = e.clientY - current.startY;
-      const indexDiff = Math.round(deltaY / current.rowHeight);
-      const targetIndex = Math.max(0, Math.min(current.maxIndex, current.activeIndex + indexDiff));
-
-      const updated = {
-        ...current,
-        offsetY: deltaY,
-        targetIndex,
-      };
-      dragRef.current = updated;
-      setDragState(updated);
-    };
-
-    const onPointerUp = async () => {
-      const current = dragRef.current;
-      dragRef.current = null;
-      setDragState(null);
-
-      if (current && current.activeIndex !== current.targetIndex) {
-        const from = current.activeIndex;
-        const to = current.targetIndex;
-        const reordered = [...sortedServices];
-        const [moved] = reordered.splice(from, 1);
-        reordered.splice(to, 0, moved);
-        const withNewOrders = reordered.map((item, idx) => ({
-          ...item,
-          display_order: idx + 1,
-        }));
-        setServices(withNewOrders);
-        await persistReorder(withNewOrders);
-      }
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [dragState, sortedServices]);
-
-  const getRowTransform = (index) => {
-    if (!dragState) return 'translateY(0px)';
-    const { activeIndex, targetIndex, rowHeight, offsetY } = dragState;
-
-    if (index === activeIndex) {
-      return `translateY(${offsetY}px)`;
-    }
-
-    if (activeIndex === targetIndex) {
-      return 'translateY(0px)';
-    }
-    if (activeIndex < targetIndex) {
-      // Dragging down: rows between activeIndex and targetIndex shift UP
-      if (index > activeIndex && index <= targetIndex) {
-        return `translateY(-${rowHeight}px)`;
-      }
-    } else if (activeIndex > targetIndex) {
-      // Dragging up: rows between targetIndex and activeIndex shift DOWN
-      if (index >= targetIndex && index < activeIndex) {
-        return `translateY(${rowHeight}px)`;
-      }
-    }
-    return 'translateY(0px)';
-  };
-
-  async function persistReorder(reordered) {
-    setReordering(true);
-    try {
-      await api.post('/services/reorder', {
-        order: reordered.map((s) => ({ id: s.id })),
-      });
-      showToast('Order saved.', 'success');
-    } catch {
-      showToast('Failed to save order — please refresh.', 'error');
-      fetchServices();
-    } finally {
-      setReordering(false);
-    }
-  }
 
   function showToast(msg, type) {
     setToast({ msg, type });
@@ -829,44 +798,6 @@ export default function Services() {
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <HoverBtn
-            onClick={() => {
-              setReorderMode((v) => {
-                if (!v) {
-                  setCategoryFilter('all');
-                  setSearch('');
-                }
-                return !v;
-              });
-            }}
-            base={{
-              ...outlineBtnToken,
-              background: reorderMode ? '#f1f5f9' : '#fff',
-              borderColor: reorderMode ? brand.navy : brand.border,
-              color: brand.navy,
-            }}
-            hoverStyle={{
-              background: '#f8fafc',
-              borderColor: '#cbd5e1',
-              transform: 'translateY(-1px)',
-            }}
-            title="Reorder services"
-          >
-            <svg
-              width="14"
-              height="14"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            {reorderMode ? 'Done Reordering' : 'Reorder Services'}
-            {reordering && (
-              <span style={{ marginLeft: 6, fontSize: 11, color: '#94a3b8' }}>Saving...</span>
-            )}
-          </HoverBtn>
-          <HoverBtn
             onClick={openAdd}
             base={solidBtnToken}
             hoverStyle={{
@@ -989,7 +920,7 @@ export default function Services() {
         />
       </div>
 
-      {/* Search Bar */}
+      {/* Search Bar & Popover */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
         <div style={searchBarToken}>
           <svg
@@ -1025,6 +956,335 @@ export default function Services() {
             >
               ✕
             </button>
+          )}
+        </div>
+
+        {/* ── Single Unified Filter Dropdown Box Popover ── */}
+        <div ref={filterBoxRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!filterBoxOpen) {
+                setDraftSortBy(filters.sort_by);
+                setDraftSortDir(filters.sort_dir);
+                setDraftStatus(filters.status);
+              }
+              setFilterBoxOpen((prev) => !prev);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 12,
+              border: hasActiveFilters
+                ? `1.5px solid ${brand.royal || '#2563eb'}`
+                : `1.5px solid ${brand.border}`,
+              background: filterBoxOpen ? '#f1f5f9' : '#fff',
+              color: hasActiveFilters ? brand.royal || '#2563eb' : '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+              boxShadow: filterBoxOpen
+                ? '0 4px 12px rgba(10,35,66,0.1)'
+                : '0 2px 6px rgba(10,35,66,0.02)',
+              whiteSpace: 'nowrap',
+            }}
+            onMouseEnter={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#f8fafc';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.borderColor = hasActiveFilters
+                  ? brand.royal || '#2563eb'
+                  : brand.border;
+                e.currentTarget.style.transform = 'translateY(0)';
+              }
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M3 4h18M7 8h10M10 12h4" />
+            </svg>
+            Sort & Filters
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              style={{
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: 'none',
+              }}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            {hasActiveFilters && (
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: brand.royal || '#2563eb',
+                }}
+              />
+            )}
+          </button>
+
+          {/* Popover Card */}
+          {filterBoxOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 0,
+                zIndex: 1050,
+                background: '#fff',
+                borderRadius: 18,
+                padding: '22px 24px',
+                width: 350,
+                maxWidth: '92vw',
+                boxShadow: '0 20px 50px rgba(10,35,66,0.22)',
+                border: `1.5px solid ${brand.border}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                animation: 'fadeIn 0.15s ease-out',
+                fontFamily: fonts.body,
+              }}
+            >
+              {/* Header (FILTERS & SORTING / Filter Options) */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    FILTERS & SORTING
+                  </div>
+                  <h4
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Filter Options
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterBoxOpen(false)}
+                  title="Close"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    borderRadius: '50%',
+                    width: 28,
+                    height: 28,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 13,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f1f5f9';
+                    e.currentTarget.style.color = '#64748b';
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 1. SORT BY ORDER */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  SORT BY ORDER
+                </label>
+                <CustomSelect
+                  value={draftSortDir}
+                  onChange={(val) => setDraftSortDir(val)}
+                  options={[
+                    { value: 'default', label: 'Default Order' },
+                    { value: 'asc', label: 'Ascending (Low → High / A → Z)' },
+                    { value: 'desc', label: 'Descending (High → Low / Z → A)' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 2. SORT BY FIELD */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  SORT BY FIELD
+                </label>
+                <CustomSelect
+                  value={draftSortBy}
+                  onChange={(val) => setDraftSortBy(val)}
+                  options={[
+                    { value: 'display_order', label: 'Display Order (Default)' },
+                    { value: 'base_price', label: 'Starting Rate (AED)' },
+                    { value: 'name', label: 'Service Name' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 3. FILTER BY STATUS */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  FILTER BY STATUS
+                </label>
+                <CustomSelect
+                  value={draftStatus}
+                  onChange={(val) => setDraftStatus(val)}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* Filter Box Action Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 4,
+                  paddingTop: 12,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftSortBy('display_order');
+                    setDraftSortDir('default');
+                    setDraftStatus('all');
+                    setFilters({
+                      sort_by: 'display_order',
+                      sort_dir: 'default',
+                      status: 'all',
+                    });
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...outlineBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                    e.currentTarget.style.borderColor = '#fca5a5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fff';
+                    e.currentTarget.style.color = '#334155';
+                    e.currentTarget.style.borderColor = brand.border;
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters({
+                      sort_by: draftSortBy,
+                      sort_dir: draftSortDir,
+                      status: draftStatus,
+                    });
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...solidBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </div>
@@ -1068,54 +1328,15 @@ export default function Services() {
 
       {/* Table Container */}
       <div style={{ ...card, overflow: 'hidden', minHeight: 440 }}>
-        {/* Reorder Hint */}
-        {reorderMode && (
-          <div
-            style={{
-              padding: '10px 18px',
-              background: '#f8fafc',
-              borderBottom: `1px solid ${brand.border}`,
-              fontSize: 12,
-              color: brand.navy,
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <svg
-                width="14"
-                height="14"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span>Reorder mode</span>
-            </div>
-            {reordering && <span style={{ color: '#64748b', fontSize: 11 }}>Saving order...</span>}
-          </div>
-        )}
-
         {/* Table Header */}
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
           <div style={{ minWidth: 680 }}>
             <div
               style={{
                 ...thRow,
-                gridTemplateColumns: reorderMode
-                  ? '28px 1.8fr 130px 110px 105px 54px'
-                  : '1.8fr 130px 110px 105px 54px',
+                gridTemplateColumns: '1.8fr 130px 110px 105px 120px',
               }}
             >
-              {reorderMode && <span />}
               <Th>SERVICE</Th>
               <Th>CATEGORY</Th>
               <Th>STARTING RATE</Th>
@@ -1138,74 +1359,106 @@ export default function Services() {
               </div>
             ) : (
               <div>
-                {/* 1. Active Services Group */}
-                {activeServices.map((svc, index) => {
-                  return (
+                {isDefaultGrouping ? (
+                  <>
+                    {/* 1. Active Services Group */}
+                    {activeServices.map((svc, index) => (
+                      <ServiceRow
+                        key={svc.id}
+                        svc={svc}
+                        index={index}
+                        onView={() => setViewModal(svc)}
+                        onEdit={() => openEdit(svc)}
+                        onDelete={() => setDeleteModal(svc)}
+                        onStatusClick={(e, s) => {
+                          e.stopPropagation();
+                          if (statusMenuAnchor?.id === s.id) {
+                            setStatusMenuAnchor(null);
+                          } else {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                          }
+                        }}
+                        isStatusOpen={statusMenuAnchor?.id === svc.id}
+                      />
+                    ))}
+
+                    {/* 2. Inactive Services Group (Cleanly sits at the bottom) */}
+                    {inactiveServices.length > 0 && (
+                      <div>
+                        <div
+                          style={{
+                            padding: '8px 18px',
+                            background: '#f8fafc',
+                            borderTop: `1px solid ${brand.border}`,
+                            borderBottom: `1px solid ${brand.border}`,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            color: '#94a3b8',
+                            letterSpacing: 0.8,
+                            textTransform: 'uppercase',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: '#94a3b8',
+                            }}
+                          />
+                          <span>Inactive Services</span>
+                        </div>
+                        {inactiveServices.map((svc, index) => {
+                          const actualIndex = activeServices.length + index;
+                          return (
+                            <ServiceRow
+                              key={svc.id}
+                              svc={svc}
+                              index={actualIndex}
+                              onView={() => setViewModal(svc)}
+                              onEdit={() => openEdit(svc)}
+                              onDelete={() => setDeleteModal(svc)}
+                              onStatusClick={(e, s) => {
+                                e.stopPropagation();
+                                if (statusMenuAnchor?.id === s.id) {
+                                  setStatusMenuAnchor(null);
+                                } else {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                                }
+                              }}
+                              isStatusOpen={statusMenuAnchor?.id === svc.id}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  filteredServices.map((svc, index) => (
                     <ServiceRow
                       key={svc.id}
                       svc={svc}
                       index={index}
-                      reorderMode={reorderMode}
-                      isDragging={dragState?.activeIndex === index}
-                      transform={getRowTransform(index)}
-                      onPointerDown={(e) => handlePointerDown(e, index)}
                       onView={() => setViewModal(svc)}
                       onEdit={() => openEdit(svc)}
                       onDelete={() => setDeleteModal(svc)}
-                      onToggle={() => handleToggle(svc)}
-                      onActionBlocked={() =>
-                        showToast("Please press 'Done Reordering' first.", 'info')
-                      }
-                    />
-                  );
-                })}
-
-                {/* 2. Inactive Services Group (Cleanly sits at the bottom) */}
-                {inactiveServices.length > 0 && (
-                  <div>
-                    <div
-                      style={{
-                        padding: '8px 18px',
-                        background: '#f8fafc',
-                        borderTop: `1px solid ${brand.border}`,
-                        borderBottom: `1px solid ${brand.border}`,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: '#94a3b8',
-                        letterSpacing: 0.8,
-                        textTransform: 'uppercase',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
+                      onStatusClick={(e, s) => {
+                        e.stopPropagation();
+                        if (statusMenuAnchor?.id === s.id) {
+                          setStatusMenuAnchor(null);
+                        } else {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                        }
                       }}
-                    >
-                      <span
-                        style={{ width: 6, height: 6, borderRadius: '50%', background: '#94a3b8' }}
-                      />
-                      <span>Inactive Services</span>
-                    </div>
-                    {inactiveServices.map((svc, index) => {
-                      const actualIndex = activeServices.length + index;
-                      return (
-                        <ServiceRow
-                          key={svc.id}
-                          svc={svc}
-                          index={actualIndex}
-                          reorderMode={reorderMode}
-                          isDragging={dragState?.activeIndex === actualIndex}
-                          transform={getRowTransform(actualIndex)}
-                          onPointerDown={(e) => handlePointerDown(e, actualIndex)}
-                          onView={() => setViewModal(svc)}
-                          onEdit={() => openEdit(svc)}
-                          onDelete={() => setDeleteModal(svc)}
-                          onToggle={() => handleToggle(svc)}
-                          onActionBlocked={() =>
-                            showToast("Please press 'Done Reordering' first.", 'info')
-                          }
-                        />
-                      );
-                    })}
-                  </div>
+                      isStatusOpen={statusMenuAnchor?.id === svc.id}
+                    />
+                  ))
                 )}
               </div>
             )}
@@ -1230,82 +1483,46 @@ export default function Services() {
           <span style={{ color: '#94a3b8' }}>Click any row to view full details</span>
         </div>
       </div>
+
+      {/* ── Status Dropdown Menu Portal ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <ServiceStatusMenu
+            svc={statusMenuAnchor.svc}
+            rect={statusMenuAnchor.rect}
+            onClose={() => setStatusMenuAnchor(null)}
+            onSelect={(newStatus) => {
+              handleStatusChange(statusMenuAnchor.svc, newStatus);
+              setStatusMenuAnchor(null);
+            }}
+          />,
+          document.body
+        )}
     </div>
   );
 }
 
 /* ── Minimal Table Row ─────────────────────────────────────────── */
-function ServiceRow({
-  svc,
-  index,
-  reorderMode,
-  isDragging,
-  transform,
-  onPointerDown,
-  onView,
-  onEdit,
-  onDelete,
-  onToggle,
-  onActionBlocked,
-}) {
+function ServiceRow({ svc, index, onView, onEdit, onDelete, onStatusClick, isStatusOpen }) {
   const isActive = svc.status === 'active';
-  const hasTransform =
-    reorderMode && transform && transform !== 'none' && transform !== 'translateY(0px)';
 
   return (
     <div
       data-service-row
-      onClick={() => !reorderMode && onView()}
-      onPointerDown={(e) => {
-        if (reorderMode && !e.target.closest('button')) {
-          onPointerDown(e);
-        }
-      }}
+      onClick={onView}
       style={{
         ...tdRow,
-        gridTemplateColumns: reorderMode
-          ? '28px 1.8fr 130px 110px 105px 54px'
-          : '1.8fr 130px 110px 105px 54px',
-        cursor: reorderMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
-        userSelect: reorderMode ? 'none' : 'auto',
-        touchAction: reorderMode ? 'none' : 'auto',
-        background: isDragging ? '#ffffff' : !isActive ? '#fafbfc' : '#fff',
-        opacity: 1,
-        border: isDragging ? '1.5px solid #2563eb' : undefined,
-        boxShadow: isDragging ? '0 12px 32px rgba(10,35,66,0.20)' : 'none',
-        borderRadius: isDragging ? 10 : 0,
-        transform: reorderMode ? transform : 'none',
-        transition: isDragging
-          ? 'none'
-          : hasTransform
-            ? 'transform 0.22s cubic-bezier(0.2, 0, 0, 1), background 0.15s'
-            : 'background 0.15s',
-        position: 'relative',
-        zIndex: isDragging ? 50 : 1,
-        boxSizing: 'border-box',
+        gridTemplateColumns: '1.8fr 130px 110px 105px 120px',
+        cursor: 'pointer',
+        background: !isActive ? '#fafbfc' : '#fff',
       }}
       onMouseEnter={(e) => {
-        if (!isDragging) e.currentTarget.style.background = !isActive ? '#f1f5f9' : '#f8fafc';
+        e.currentTarget.style.background = !isActive ? '#f1f5f9' : '#f8fafc';
       }}
       onMouseLeave={(e) => {
-        if (!isDragging) e.currentTarget.style.background = !isActive ? '#fafbfc' : '#fff';
+        e.currentTarget.style.background = !isActive ? '#fafbfc' : '#fff';
       }}
     >
-      {/* Reorder drag handle */}
-      {reorderMode && (
-        <div
-          style={{
-            color: isDragging ? '#0284c7' : '#94a3b8',
-            fontSize: 16,
-            cursor: isDragging ? 'grabbing' : 'grab',
-            userSelect: 'none',
-          }}
-          title="Drag to reorder"
-        >
-          ⠿
-        </div>
-      )}
-
       {/* Service Avatar + Name */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <ServiceLetterAvatar
@@ -1332,21 +1549,16 @@ function ServiceRow({
         AED {Number(svc.base_price || 0).toFixed(2)}
       </div>
 
-      {/* Status (Clickable Toggle) */}
+      {/* Status (Clickable Dropdown Pill) */}
       <div onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          onClick={() => {
-            if (reorderMode) {
-              onActionBlocked();
-              return;
-            }
-            onToggle();
-          }}
+          data-status-trigger={svc.id}
+          onClick={(e) => onStatusClick(e, svc)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 5,
             padding: '3px 8px',
             borderRadius: 9999,
             fontSize: 11,
@@ -1354,13 +1566,10 @@ function ServiceRow({
             border: `1px solid ${isActive ? '#dcfce7' : '#e2e8f0'}`,
             background: isActive ? '#f0fdf4' : '#f8fafc',
             color: isActive ? '#166534' : '#64748b',
-            cursor: reorderMode ? 'not-allowed' : 'pointer',
-            opacity: reorderMode ? 0.45 : 1,
+            cursor: 'pointer',
             transition: 'all 0.15s',
           }}
-          title={
-            reorderMode ? "Press 'Done Reordering' first" : 'Click to toggle active/inactive status'
-          }
+          title="Click to change status"
         >
           <span
             style={{
@@ -1371,88 +1580,236 @@ function ServiceRow({
             }}
           />
           {isActive ? 'Active' : 'Inactive'}
+          <svg
+            width="10"
+            height="10"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            style={{
+              transform: isStatusOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.15s',
+              marginLeft: 1,
+            }}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
         </button>
       </div>
 
-      {/* Actions */}
+      {/* Actions (Direct View, Edit, Delete) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
       >
-        <ActionMenu
-          title="Service Options"
-          disabled={reorderMode}
-          items={[
-            {
-              label: 'View Details',
-              icon: eyeIcon,
-              color: '#1e40af',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onView();
-              },
-            },
-            {
-              label: 'Edit Service',
-              icon: editIcon,
-              color: '#475569',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onEdit();
-              },
-            },
-            {
-              label: isActive ? 'Set to Inactive' : 'Set to Active',
-              icon: (
-                <svg
-                  width="15"
-                  height="15"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728M12 3v9"
-                  />
-                </svg>
-              ),
-              color: isActive ? '#64748b' : '#059669',
-              badge: isActive ? 'Active' : 'Inactive',
-              badgeBg: isActive ? '#ecfdf5' : '#f1f5f9',
-              badgeColor: isActive ? '#059669' : '#64748b',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onToggle();
-              },
-            },
-            {
-              label: 'Delete Service',
-              icon: trashIcon,
-              danger: true,
-              dividerBefore: true,
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onDelete();
-              },
-            },
-          ]}
-        />
+        {/* View Details ghost button */}
+        <button
+          type="button"
+          title="View Details"
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#2563eb',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'background 0.15s',
+          }}
+        >
+          {eyeIcon}
+        </button>
+
+        {/* Edit Service ghost button */}
+        <button
+          type="button"
+          title="Edit Service"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#475569',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'background 0.15s',
+          }}
+        >
+          {editIcon}
+        </button>
+
+        {/* Delete Service ghost button */}
+        <button
+          type="button"
+          title="Delete Service"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#fee2e2';
+            e.currentTarget.style.color = '#dc2626';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = '#dc2626';
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#dc2626',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'all 0.15s',
+          }}
+        >
+          {trashIcon}
+        </button>
       </div>
+    </div>
+  );
+}
+
+/* ── Interactive Service Status Change Dropdown Menu (Portal) ── */
+function ServiceStatusMenu({ svc, rect, onClose, onSelect }) {
+  const menuRef = useRef(null);
+  const statuses = [
+    { key: 'active', label: 'Active', dot: '#16a34a', bg: '#f0fdf4', color: '#166534' },
+    { key: 'inactive', label: 'Inactive', dot: '#94a3b8', bg: '#f8fafc', color: '#475569' },
+  ];
+  const menuHeight = statuses.length * 38 + 14;
+  const menuWidth = 130;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 10 && rect.top > menuHeight;
+  const top = openUp ? rect.top - menuHeight - 4 : rect.bottom + 4;
+  let left = rect.left;
+  if (left + menuWidth > window.innerWidth - 10) left = window.innerWidth - menuWidth - 10;
+  if (left < 10) left = 10;
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest && e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 5,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {statuses.map((item) => {
+        const isCurrent = svc.status === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(item.key);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 10px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? item.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? item.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: item.dot,
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
