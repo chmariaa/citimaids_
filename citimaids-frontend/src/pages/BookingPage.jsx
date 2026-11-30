@@ -439,7 +439,8 @@ export default function BookingPage() {
     if (step === 3) {
       const errs = {};
       if (!data.name.trim()) errs.name = 'Full name is required.';
-      if (!data.phone.trim()) errs.phone = 'Phone number is required.';
+      if (!data.phone.trim())
+        errs.phone = 'Phone number is required for building access and arrival updates.';
       else if (!/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) errs.phone = 'Enter a valid phone number.';
       if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
         errs.email = 'Enter a valid email address.';
@@ -1348,7 +1349,19 @@ export default function BookingPage() {
                 style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}
               >
                 <div>
-                  <span style={labelStyle}>Email</span>
+                  <span style={labelStyle}>
+                    Email{' '}
+                    <span
+                      style={{
+                        color: '#94a3b8',
+                        fontWeight: 400,
+                        textTransform: 'none',
+                        fontSize: 11,
+                      }}
+                    >
+                      (optional)
+                    </span>
+                  </span>
                   <input
                     type="email"
                     value={data.email}
