@@ -212,30 +212,39 @@ export default function Bookings() {
   const [statusModal, setStatusModal] = useState(null); // { booking, newStatus }
   const [statusUpdating, setStatusUpdating] = useState(false);
 
-  // Sort & Filters Dropdown state (inline dropdown like Billing & Transactions)
+  // Sort & Filters Dropdown state (inline dropdown matching Citimaids theme)
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
   const filterBoxRef = useRef(null);
   const [filters, setFilters] = useState({
     sort_by: 'created_at',
     sort_dir: 'desc',
-    payment_status: 'all',
+    status: 'all',
     service_id: 'all',
   });
   // Draft filter values inside dropdown
   const [draftSortBy, setDraftSortBy] = useState('created_at');
   const [draftSortDir, setDraftSortDir] = useState('desc');
-  const [draftPaymentStatus, setDraftPaymentStatus] = useState('all');
+  const [draftStatus, setDraftStatus] = useState('all');
   const [draftServiceId, setDraftServiceId] = useState('all');
 
-  // Close filter dropdown on click outside
+  // Close filter dropdown on click outside or escape key press
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
         setFilterBoxOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   /**
@@ -303,12 +312,12 @@ export default function Bookings() {
     setLoading(true);
     try {
       const params = { page };
-      if (activeTab !== 'all') params.status = activeTab;
+      const effectiveStatus = filters.status !== 'all' ? filters.status : (activeTab !== 'all' ? activeTab : null);
+      if (effectiveStatus) params.status = effectiveStatus;
       if (debouncedSearch) params.search = debouncedSearch;
       // Sort & Filter params
       if (filters.sort_by !== 'created_at') params.sort_by = filters.sort_by;
       if (filters.sort_dir !== 'desc') params.sort_dir = filters.sort_dir;
-      if (filters.payment_status !== 'all') params.payment_status = filters.payment_status;
       if (filters.service_id !== 'all') params.service_id = filters.service_id;
       const res = await api.get('/bookings', { params });
       setBookings(res.data.data || []);
@@ -625,7 +634,7 @@ export default function Bookings() {
   const hasActiveFilters =
     filters.sort_by !== 'created_at' ||
     filters.sort_dir !== 'desc' ||
-    filters.payment_status !== 'all' ||
+    filters.status !== 'all' ||
     filters.service_id !== 'all';
 
   return (
@@ -860,10 +869,10 @@ export default function Bookings() {
               if (!filterBoxOpen) {
                 setDraftSortBy(filters.sort_by);
                 setDraftSortDir(filters.sort_dir);
-                setDraftPaymentStatus(filters.payment_status);
+                setDraftStatus(filters.status !== 'all' ? filters.status : activeTab);
                 setDraftServiceId(filters.service_id);
               }
-              setFilterBoxOpen(!filterBoxOpen);
+              setFilterBoxOpen((prev) => !prev);
             }}
             style={{
               display: 'inline-flex',
@@ -923,8 +932,9 @@ export default function Bookings() {
               stroke="currentColor"
               strokeWidth="2.5"
               style={{
-                transform: filterBoxOpen ? 'rotate(180deg)' : 'none',
-                transition: 'transform 0.2s ease',
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: 'none',
               }}
             >
               <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
@@ -941,7 +951,7 @@ export default function Bookings() {
             )}
           </button>
 
-          {/* Unified Filter Dropdown Box Popup (Matches Billing & Transactions) */}
+          {/* Unified Filter Dropdown Box Popup (Matches Citimaids Theme) */}
           {filterBoxOpen && (
             <div
               style={{
@@ -1042,26 +1052,15 @@ export default function Bookings() {
                 >
                   Sort by Order
                 </label>
-                <select
+                <CustomSelect
                   value={draftSortDir}
-                  onChange={(e) => setDraftSortDir(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="desc">Newest First</option>
-                  <option value="asc">Oldest First</option>
-                </select>
+                  onChange={(val) => setDraftSortDir(val)}
+                  options={[
+                    { value: 'desc', label: 'Newest First' },
+                    { value: 'asc', label: 'Oldest First' },
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* 2. Sort by Field */}
@@ -1079,34 +1078,21 @@ export default function Bookings() {
                 >
                   Sort by Field
                 </label>
-                <select
+                <CustomSelect
                   value={draftSortBy}
-                  onChange={(e) => setDraftSortBy(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="created_at">Date Created (Default)</option>
-                  <option value="id">Booking ID</option>
-                  <option value="preferred_date">Preferred Date</option>
-                  <option value="client_name">Client Name</option>
-                  <option value="service_name">Service Name</option>
-                  <option value="total_amount">Total Amount</option>
-                  <option value="status">Status</option>
-                </select>
+                  onChange={(val) => setDraftSortBy(val)}
+                  options={[
+                    { value: 'created_at', label: 'Date Created (Default)' },
+                    { value: 'id', label: 'Booking ID' },
+                    { value: 'preferred_date', label: 'Preferred Date' },
+                    { value: 'total_amount', label: 'Total Amount' },
+                    { value: 'status', label: 'Status' },
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
-              {/* 3. Filter by Payment Status */}
+              {/* 3. Filter by Booking Status */}
               <div>
                 <label
                   style={{
@@ -1119,31 +1105,20 @@ export default function Bookings() {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Payment Status
+                  Filter by Booking Status
                 </label>
-                <select
-                  value={draftPaymentStatus}
-                  onChange={(e) => setDraftPaymentStatus(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Statuses</option>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="partial">Partial</option>
-                  <option value="paid">Paid</option>
-                  <option value="refunded">Refunded</option>
-                </select>
+                <CustomSelect
+                  value={draftStatus}
+                  onChange={(val) => setDraftStatus(val)}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'pending', label: 'Pending' },
+                    { value: 'confirmed', label: 'Confirmed' },
+                    { value: 'completed', label: 'Completed' },
+                    { value: 'cancelled', label: 'Cancelled' },
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* 4. Filter by Service Type */}
@@ -1161,30 +1136,18 @@ export default function Bookings() {
                 >
                   Filter by Service Type
                 </label>
-                <select
+                <CustomSelect
                   value={draftServiceId}
-                  onChange={(e) => setDraftServiceId(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Services</option>
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setDraftServiceId(val)}
+                  options={[
+                    { value: 'all', label: 'All Services' },
+                    ...services.map((svc) => ({
+                      value: String(svc.id),
+                      label: svc.name,
+                    })),
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* Filter Box Action Buttons */}
@@ -1202,14 +1165,15 @@ export default function Bookings() {
                   onClick={() => {
                     setDraftSortBy('created_at');
                     setDraftSortDir('desc');
-                    setDraftPaymentStatus('all');
+                    setDraftStatus('all');
                     setDraftServiceId('all');
                     setFilters({
                       sort_by: 'created_at',
                       sort_dir: 'desc',
-                      payment_status: 'all',
+                      status: 'all',
                       service_id: 'all',
                     });
+                    setActiveTab('all');
                     setPage(1);
                     setFilterBoxOpen(false);
                   }}
@@ -1242,9 +1206,14 @@ export default function Bookings() {
                     setFilters({
                       sort_by: draftSortBy,
                       sort_dir: draftSortDir,
-                      payment_status: draftPaymentStatus,
+                      status: draftStatus,
                       service_id: draftServiceId,
                     });
+                    if (draftStatus !== 'all') {
+                      setActiveTab(draftStatus);
+                    } else if (filters.status !== 'all' && draftStatus === 'all') {
+                      setActiveTab('all');
+                    }
                     setPage(1);
                     setFilterBoxOpen(false);
                   }}
@@ -1296,7 +1265,7 @@ export default function Bookings() {
               Filters Active:{' '}
               {[
                 filters.sort_dir !== 'desc' || filters.sort_by !== 'created_at' ? 'Sorted' : null,
-                filters.payment_status !== 'all' ? filters.payment_status.toUpperCase() : null,
+                filters.status !== 'all' ? filters.status.toUpperCase() : null,
                 filters.service_id !== 'all' ? 'Service Filtered' : null,
               ]
                 .filter(Boolean)
@@ -1307,14 +1276,15 @@ export default function Bookings() {
               onClick={() => {
                 setDraftSortBy('created_at');
                 setDraftSortDir('desc');
-                setDraftPaymentStatus('all');
+                setDraftStatus('all');
                 setDraftServiceId('all');
                 setFilters({
                   sort_by: 'created_at',
                   sort_dir: 'desc',
-                  payment_status: 'all',
+                  status: 'all',
                   service_id: 'all',
                 });
+                setActiveTab('all');
                 setPage(1);
               }}
               style={{
@@ -1354,6 +1324,8 @@ export default function Bookings() {
               type="button"
               onClick={() => {
                 setActiveTab(tab.key);
+                setFilters((prev) => ({ ...prev, status: tab.key }));
+                setDraftStatus(tab.key);
                 setPage(1);
               }}
               style={{
