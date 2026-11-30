@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import AdminToast from '../../components/AdminToast';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import {
   brand,
@@ -1119,44 +1120,8 @@ export default function Payments({ defaultTab = 'payments' }) {
 
   return (
     <div style={{ fontFamily: fonts.body, maxWidth: 1440, margin: '0 auto' }}>
-      {/* Action Feedback Banner */}
-      {actionMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 28,
-            zIndex: 9999,
-            background: actionMessage.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            padding: '12px 20px',
-            borderRadius: 12,
-            fontSize: 13.5,
-            fontWeight: 600,
-            boxShadow: '0 10px 30px rgba(0,0,0,0.15)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {actionMessage.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          <span>{actionMessage.text}</span>
-        </div>
-      )}
+      {/* Action Feedback Toast */}
+      <AdminToast toast={actionMessage} />
 
       {/* Top Header */}
       <div

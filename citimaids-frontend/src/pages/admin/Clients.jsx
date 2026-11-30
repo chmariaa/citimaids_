@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import AdminToast from '../../components/AdminToast';
 import {
   brand,
   fonts,
@@ -150,42 +151,7 @@ export default function Clients() {
   return (
     <div style={{ fontFamily: fonts.body }}>
       {/* Toast */}
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 9999,
-            padding: '14px 22px',
-            borderRadius: 14,
-            fontSize: 14,
-            fontWeight: 600,
-            background: toast.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-          }}
-        >
-          <svg
-            width="16"
-            height="16"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {toast.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          {toast.msg}
-        </div>
-      )}
+      <AdminToast toast={toast} />
 
       {/* Delete Modal */}
       {deleteModal && (

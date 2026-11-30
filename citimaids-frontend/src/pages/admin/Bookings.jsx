@@ -23,6 +23,7 @@ import {
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
 import ActionMenu from './ActionMenu';
+import AdminToast from '../../components/AdminToast';
 import { useSettings } from '../../hooks/useSettings';
 import {
   formatUAEPhone,
@@ -663,43 +664,7 @@ export default function Bookings() {
   return (
     <div style={{ fontFamily: fonts.body }}>
       {/* Toast Notification */}
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 9999,
-            padding: '14px 22px',
-            borderRadius: 14,
-            fontSize: 14,
-            fontWeight: 600,
-            background: toast.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {toast.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          <span>{toast.msg}</span>
-        </div>
-      )}
+      <AdminToast toast={toast} />
 
       {/* Header */}
       <div
