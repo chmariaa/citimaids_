@@ -367,34 +367,42 @@ export default function Dashboard() {
     {
       label: 'TOTAL BOOKINGS',
       value: totalBookings,
-      subtext: `${confirmedCount} confirmed · ${pendingCount} pending`,
-      accent: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)',
-      iconColor: '#2563eb',
-      iconBg: '#eff6ff',
-      badge: `${completedCount} completed`,
+      color: '#2563eb',
+      iconBg: '#dbeafe',
+      subtitle: `${confirmedCount} confirmed · ${pendingCount} pending`,
       icon: (
-        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
       ),
     },
     {
+      label: 'ACTIVE SERVICES',
+      value: stats?.active_services ?? 0,
+      color: '#059669',
+      iconBg: '#d1fae5',
+      subtitle: 'Live on customer booking',
+      icon: (
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+          />
+        </svg>
+      ),
+    },
+    {
       label: 'TOTAL CLIENTS',
       value: totalClients,
-      subtext: stats?.repeat_client_rate
+      color: '#64748b',
+      iconBg: '#f1f5f9',
+      subtitle: stats?.repeat_client_rate
         ? `${stats.repeat_client_rate}% repeat client rate`
-        : 'Registered clients in CRM',
-      accent: 'linear-gradient(135deg, #7c3aed 0%, #a855f7 100%)',
-      iconColor: '#7c3aed',
-      iconBg: '#f5f3ff',
-      badge: stats?.new_clients_month
-        ? `+${stats.new_clients_month} this mo`
-        : stats?.repeat_clients
-          ? `${stats.repeat_clients} repeat`
-          : 'Active',
+        : 'Registered CRM clients',
       icon: (
-        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
           <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
@@ -402,32 +410,16 @@ export default function Dashboard() {
       ),
     },
     {
-      label: 'ACTIVE SERVICES',
-      value: stats?.active_services ?? 0,
-      subtext: 'Residential & Commercial UAE',
-      accent: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
-      iconColor: '#d97706',
-      iconBg: '#fffbeb',
-      badge: (stats?.active_services ?? 0) > 0 ? '100% active' : 'No services',
-      icon: (
-        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-          <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />
-        </svg>
-      ),
-    },
-    {
       label: 'COLLECTED REVENUE',
       value: `AED ${realRevenue.toLocaleString()}`,
-      subtext:
+      color: '#7c3aed',
+      iconBg: '#ede9fe',
+      subtitle:
         pipelineRevenue > 0
           ? `AED ${pipelineRevenue.toLocaleString()} in pipeline`
           : 'From completed services',
-      accent: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-      iconColor: '#059669',
-      iconBg: '#ecfdf5',
-      badge: 'Live DB',
       icon: (
-        <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -699,40 +691,75 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ═══ Primary Executive KPI Row ═══ */}
+      {/* ═══ Primary Executive KPI Row (Matching Services.jsx clean card styling) ═══ */}
       <div className="dashboard-kpi-grid">
         {statCards.map((c, i) => (
           <div
             key={i}
-            style={{ ...card, padding: '24px', position: 'relative', overflow: 'hidden', transition: 'transform 0.2s, box-shadow 0.2s' }}
+            style={{
+              ...card,
+              padding: '18px 20px',
+              borderLeft: `4px solid ${c.color}`,
+              transition: 'transform 0.15s, box-shadow 0.15s',
+            }}
           >
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3.5, background: c.accent }} />
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', letterSpacing: 0.8 }}>{c.label}</span>
-              <div
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 8,
+              }}
+            >
+              <span
                 style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: 12,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#64748b',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                }}
+              >
+                {c.label}
+              </span>
+              <span
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 8,
                   background: c.iconBg,
-                  color: c.iconColor,
+                  color: c.color,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  flexShrink: 0,
                 }}
               >
                 {c.icon}
-              </div>
-            </div>
-            <div style={{ fontSize: 28, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading, letterSpacing: '-0.5px', marginBottom: 6 }}>
-              {c.value}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 500 }}>{c.subtext}</span>
-              <span style={{ padding: '2px 8px', borderRadius: 6, fontSize: 11, fontWeight: 700, color: '#059669', background: '#ecfdf5' }}>
-                {c.badge}
               </span>
             </div>
+            <div
+              style={{
+                fontSize: 22,
+                fontWeight: 800,
+                color: brand.navy,
+                fontFamily: fonts.heading,
+              }}
+            >
+              {c.value}
+            </div>
+            {c.subtitle && (
+              <div
+                style={{
+                  fontSize: 12,
+                  color: c.color,
+                  fontWeight: 600,
+                  marginTop: 4,
+                }}
+              >
+                {c.subtitle}
+              </div>
+            )}
           </div>
         ))}
       </div>
