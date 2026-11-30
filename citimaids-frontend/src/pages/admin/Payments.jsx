@@ -1952,8 +1952,6 @@ export default function Payments({ defaultTab = 'payments' }) {
             </div>
           )}
         </div>
-
-
       </div>
 
       {/* Navigation Tabs Header */}
