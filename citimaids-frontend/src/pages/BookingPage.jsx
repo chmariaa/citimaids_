@@ -452,8 +452,14 @@ export default function BookingPage() {
 
   const handleConfirm = async () => {
     setSubmitLoading(true);
-    const formattedAddress =
-      `${data.district ? data.district + ', ' : ''}${data.streetAddress}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`.trim();
+    const addressParts = [];
+    if (data.streetAddress?.trim()) addressParts.push(data.streetAddress.trim());
+    if (data.district?.trim()) addressParts.push(data.district.trim());
+    if (data.city?.trim()) addressParts.push(data.city.trim());
+    let formattedAddress = addressParts.join(', ');
+    if (data.zipCode?.trim()) {
+      formattedAddress += ` (Makani: ${data.zipCode.trim()})`;
+    }
     try {
       const payload = {
         // Client Details
@@ -1514,7 +1520,18 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'ADDRESS',
-                    value: `${data.district}${data.streetAddress ? ', ' + data.streetAddress : ''}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`,
+                    value: (() => {
+                      const parts = [];
+                      if (data.streetAddress?.trim()) parts.push(data.streetAddress.trim());
+                      if (data.district?.trim()) parts.push(data.district.trim());
+                      if (data.city?.trim()) parts.push(data.city.trim());
+                      let addr = parts.join(', ');
+                      if (data.zipCode?.trim()) {
+                        addr += ` (Makani: ${data.zipCode.trim()})`;
+                      }
+                      return addr || '—';
+                    })(),
+                    subValue: data.notes?.trim() ? data.notes.trim() : null,
                   },
                   {
                     icon: (
@@ -1541,15 +1558,17 @@ export default function BookingPage() {
                     key={row.label}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: row.subValue ? 'flex-start' : 'center',
                       gap: 14,
                       padding: '14px 20px',
                       background: i % 2 === 0 ? '#f8fafc' : '#fff',
                       borderBottom: i < 4 ? '1px solid #f1f5f9' : 'none',
                     }}
                   >
-                    <span style={{ fontSize: 14 }}>{row.icon}</span>
-                    <div>
+                    <span style={{ fontSize: 14, marginTop: row.subValue ? 2 : 0 }}>
+                      {row.icon}
+                    </span>
+                    <div style={{ flex: 1 }}>
                       <div
                         style={{
                           fontSize: 10,
@@ -1566,6 +1585,22 @@ export default function BookingPage() {
                       >
                         {row.value}
                       </div>
+                      {row.subValue && (
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: '#475569',
+                            marginTop: 4,
+                            background: '#f1f5f9',
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            display: 'inline-block',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, color: '#64748b' }}>Access Notes:</span>{' '}
+                          {row.subValue}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1630,19 +1665,34 @@ export default function BookingPage() {
                   borderTop: '2px solid #e2e8f0',
                 }}
               >
-                <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
-                  Total due on completion
-                </span>
-                <span
-                  style={{
-                    fontSize: 28,
-                    fontWeight: 900,
-                    color: '#0A2342',
-                    fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  }}
-                >
-                  AED {estimate.total}
-                </span>
+                <div>
+                  <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
+                    Total due on completion
+                  </span>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div
+                    style={{
+                      fontSize: 28,
+                      fontWeight: 900,
+                      color: '#0A2342',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    AED {estimate.total}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#059669',
+                      marginTop: 3,
+                    }}
+                  >
+                    Incl. 5% VAT
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1881,7 +1931,7 @@ export default function BookingPage() {
                 {
                   icon: PinSmallIcon,
                   label: 'Address',
-                  value: data.streetAddress ? `${data.district}, ${data.city}` : '—',
+                  value: data.streetAddress ? `${data.streetAddress}, ${data.district}` : '—',
                 },
               ].map((row) => (
                 <div
@@ -1939,15 +1989,21 @@ export default function BookingPage() {
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{estimate.hours}</div>
               </div>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 900,
-                  color: '#0A2342',
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
-                }}
-              >
-                AED {estimate.total}
+              <div style={{ textAlign: 'right' }}>
+                <div
+                  style={{
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: '#0A2342',
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  AED {estimate.total}
+                </div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#059669', marginTop: 2 }}>
+                  Incl. 5% VAT
+                </div>
               </div>
             </div>
           </div>
