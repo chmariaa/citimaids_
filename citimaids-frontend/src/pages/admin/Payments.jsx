@@ -2247,7 +2247,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '26%',
+                        width: '24%',
                       }}
                     >
                       Invoice / Reference
@@ -2260,7 +2260,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '38%',
+                        width: '36%',
                       }}
                     >
                       Client & Booking
@@ -2273,7 +2273,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '18%',
+                        width: '16%',
                       }}
                     >
                       Amount
@@ -2293,15 +2293,15 @@ export default function Payments({ defaultTab = 'payments' }) {
                     </th>
                     <th
                       style={{
-                        padding: '12px 8px',
+                        padding: '12px 18px',
                         fontSize: 11,
                         fontWeight: 700,
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: 60,
-                        minWidth: 60,
-                        textAlign: 'center',
+                        width: 120,
+                        minWidth: 120,
+                        textAlign: 'right',
                       }}
                     >
                       Actions
@@ -2609,39 +2609,114 @@ export default function Payments({ defaultTab = 'payments' }) {
                             <PaymentStatusBadge status={p.status} />
                           </td>
 
-                          {/* Actions: ActionMenu (WhatsApp | View | Edit | Delete) */}
+                          {/* Actions: (WhatsApp | View | ⋮ ActionMenu) */}
                           <td
-                            style={{ padding: '14px 8px', textAlign: 'center', width: 60 }}
+                            style={{
+                              padding: '14px 18px',
+                              textAlign: 'right',
+                              width: 120,
+                              minWidth: 120,
+                            }}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'center',
+                                justifyContent: 'flex-end',
+                                gap: 6,
                               }}
                             >
+                              {/* WhatsApp ghost button */}
+                              <button
+                                type="button"
+                                title="WhatsApp Client"
+                                onClick={() => {
+                                  const ph = formatWhatsAppPhone(
+                                    p.client?.contact_number || p.client?.phone
+                                  );
+                                  const clientName = p.client?.name || 'Valued Client';
+                                  const invoiceId = p.reference_number || `INV-${p.id}`;
+                                  const serviceName =
+                                    p.booking?.service?.name || 'Cleaning Service';
+                                  const bookingDate = p.booking?.preferred_date
+                                    ? new Date(p.booking.preferred_date).toLocaleDateString(
+                                        'en-AE',
+                                        { day: 'numeric', month: 'short', year: 'numeric' }
+                                      )
+                                    : 'your scheduled date';
+                                  const msg = `Hello ${clientName}, this is regarding your invoice ${invoiceId} for ${serviceName} scheduled on ${bookingDate}. Please let us know if you have any questions or require assistance!`;
+                                  window.open(
+                                    `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
+                                    '_blank'
+                                  );
+                                }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#16a34a',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                                </svg>
+                              </button>
+
+                              {/* View Details ghost button */}
+                              <button
+                                type="button"
+                                title="View Details"
+                                onClick={() => setSelectedPayment(p)}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#2563eb',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              </button>
+
+                              {/* Three-dot overflow menu — Edit Invoice, Delete Invoice */}
                               <ActionMenu
-                                title="Invoice Options"
+                                title="More Actions"
+                                ghost
                                 items={[
-                                  {
-                                    label: 'View Details',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                        <circle cx="12" cy="12" r="3" />
-                                      </svg>
-                                    ),
-                                    color: '#1d4ed8',
-                                    onClick: () => setSelectedPayment(p),
-                                  },
                                   {
                                     label: 'Edit Invoice',
                                     icon: (
@@ -2669,42 +2744,6 @@ export default function Payments({ defaultTab = 'payments' }) {
                                       setInvoiceEditNotes(p.notes || '');
                                       setInvoiceEditPaymentMethod(
                                         normalizePaymentMethodFormValue(p.payment_method)
-                                      );
-                                    },
-                                  },
-                                  {
-                                    label: 'WhatsApp Client',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                                      </svg>
-                                    ),
-                                    color: '#16a34a',
-                                    hoverBg: '#f0fdf4',
-                                    hoverColor: '#15803d',
-                                    onClick: () => {
-                                      const ph = formatWhatsAppPhone(
-                                        p.client?.contact_number || p.client?.phone
-                                      );
-                                      const clientName = p.client?.name || 'Valued Client';
-                                      const invoiceId = p.reference_number || `INV-${p.id}`;
-                                      const serviceName =
-                                        p.booking?.service?.name || 'Cleaning Service';
-                                      const bookingDate = p.booking?.preferred_date
-                                        ? new Date(p.booking.preferred_date).toLocaleDateString(
-                                            'en-AE',
-                                            { day: 'numeric', month: 'short', year: 'numeric' }
-                                          )
-                                        : 'your scheduled date';
-                                      const msg = `Hello ${clientName}, this is regarding your invoice ${invoiceId} for ${serviceName} scheduled on ${bookingDate}. Please let us know if you have any questions or require assistance!`;
-                                      window.open(
-                                        `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
-                                        '_blank'
                                       );
                                     },
                                   },
@@ -2843,7 +2882,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '24%',
+                        width: '22%',
                       }}
                     >
                       Parent Invoice & Booking
@@ -2856,7 +2895,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '22%',
+                        width: '20%',
                       }}
                     >
                       Client & Contact
@@ -2870,7 +2909,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '16%',
+                        width: '15%',
                       }}
                     >
                       Type & Gateway
@@ -2883,7 +2922,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: '13%',
+                        width: '12%',
                       }}
                     >
                       Amount
@@ -2903,15 +2942,15 @@ export default function Payments({ defaultTab = 'payments' }) {
                     </th>
                     <th
                       style={{
-                        padding: '13px 8px',
+                        padding: '13px 18px',
                         fontSize: 11,
                         fontWeight: 700,
                         color: '#64748b',
                         textTransform: 'uppercase',
                         letterSpacing: 0.6,
-                        width: 60,
-                        minWidth: 60,
-                        textAlign: 'center',
+                        width: 120,
+                        minWidth: 120,
+                        textAlign: 'right',
                       }}
                     >
                       Actions
@@ -3271,63 +3310,102 @@ export default function Payments({ defaultTab = 'payments' }) {
                             />
                           </td>
 
-                          {/* 8. ActionMenu: WhatsApp | View | Delete */}
+                          {/* 8. Actions: (WhatsApp | View | ⋮ ActionMenu) */}
                           <td
-                            style={{ padding: '14px 8px', textAlign: 'center', width: 60 }}
+                            style={{
+                              padding: '14px 18px',
+                              textAlign: 'right',
+                              width: 120,
+                              minWidth: 120,
+                            }}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'center',
+                                justifyContent: 'flex-end',
+                                gap: 6,
                               }}
                             >
+                              {/* WhatsApp ghost button */}
+                              <button
+                                type="button"
+                                title="WhatsApp Client"
+                                onClick={() => {
+                                  const ph = formatWhatsAppPhone(clientPhone);
+                                  const msg = `Hi ${clientName}, reaching out regarding your transaction for Invoice #${parentInvoiceRef} (${serviceName}) scheduled on ${bookingDate}.`;
+                                  window.open(
+                                    `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
+                                    '_blank'
+                                  );
+                                }}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#16a34a',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                                </svg>
+                              </button>
+
+                              {/* View Details ghost button */}
+                              <button
+                                type="button"
+                                title="View Details"
+                                onClick={() => setSelectedTransaction(tx)}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#2563eb',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
+                              </button>
+
+                              {/* Three-dot overflow menu — Delete Record */}
                               <ActionMenu
-                                title="Transaction Options"
+                                title="More Actions"
+                                ghost
                                 items={[
-                                  {
-                                    label: 'View Details',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                        <circle cx="12" cy="12" r="3" />
-                                      </svg>
-                                    ),
-                                    color: '#1d4ed8',
-                                    onClick: () => setSelectedTransaction(tx),
-                                  },
-                                  {
-                                    label: 'WhatsApp Client',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="currentColor"
-                                        viewBox="0 0 24 24"
-                                      >
-                                        <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                                      </svg>
-                                    ),
-                                    color: '#16a34a',
-                                    hoverBg: '#f0fdf4',
-                                    hoverColor: '#15803d',
-                                    onClick: () => {
-                                      const ph = formatWhatsAppPhone(clientPhone);
-                                      const msg = `Hi ${clientName}, reaching out regarding your transaction for Invoice #${parentInvoiceRef} (${serviceName}) scheduled on ${bookingDate}.`;
-                                      window.open(
-                                        `https://wa.me/${ph}?text=${encodeURIComponent(msg)}`,
-                                        '_blank'
-                                      );
-                                    },
-                                  },
                                   {
                                     label: 'Delete Record',
                                     icon: (
@@ -3353,7 +3431,6 @@ export default function Payments({ defaultTab = 'payments' }) {
                                       </svg>
                                     ),
                                     danger: true,
-                                    dividerBefore: true,
                                     onClick: () =>
                                       setDeleteTarget({ type: 'transaction', item: tx }),
                                   },
