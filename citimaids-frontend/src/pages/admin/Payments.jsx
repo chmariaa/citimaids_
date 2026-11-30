@@ -1788,31 +1788,22 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Sort by Order
+                  Sort By Order
                 </label>
-                <select
+                <CustomSelect
                   value={draftSortOrder}
-                  onChange={(e) => setDraftSortOrder(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="desc">Newest First</option>
-                  <option value="asc">Oldest First</option>
-                </select>
+                  onChange={(val) => setDraftSortOrder(val)}
+                  options={[
+                    { value: 'desc', label: 'Newest First' },
+                    { value: 'asc', label: 'Oldest First' },
+                    { value: 'amount_desc', label: 'Amount: Highest First (AED)' },
+                    { value: 'amount_asc', label: 'Amount: Lowest First (AED)' },
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
-              {/* 2. Filter by Transaction Status */}
+              {/* 2. Filter by Payment Status */}
               <div>
                 <label
                   style={{
@@ -1825,41 +1816,27 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Transaction Status
+                  Filter By Payment Status
                 </label>
-                <select
+                <CustomSelect
                   value={draftStatus}
-                  onChange={(e) => setDraftStatus(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Statuses</option>
-                  {activeTab === 'payments' ? (
-                    <>
-                      <option value="paid">Paid</option>
-                      <option value="pending">Pending</option>
-                      <option value="unpaid">Unpaid</option>
-                      <option value="refunded">Refunded</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="success">Success</option>
-                      <option value="pending">Pending</option>
-                      <option value="failed">Failed</option>
-                    </>
-                  )}
-                </select>
+                  onChange={(val) => setDraftStatus(val)}
+                  options={
+                    activeTab === 'payments'
+                      ? [
+                          { value: 'all', label: 'All Statuses' },
+                          { value: 'paid', label: 'Paid' },
+                          { value: 'unpaid', label: 'Unpaid' },
+                        ]
+                      : [
+                          { value: 'all', label: 'All Statuses' },
+                          { value: 'success', label: 'Success' },
+                          { value: 'pending', label: 'Pending' },
+                          { value: 'failed', label: 'Failed' },
+                        ]
+                  }
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* 3. Filter by Service Type */}
@@ -1875,32 +1852,22 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Service Type
+                  Filter By Service Type
                 </label>
-                <select
+                <CustomSelect
                   value={draftService}
-                  onChange={(e) => setDraftService(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Services</option>
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setDraftService(val)}
+                  options={[
+                    { value: 'all', label: 'All Services' },
+                    ...services
+                      .filter((s) => s.status === 'active')
+                      .map((svc) => ({
+                        value: String(svc.id),
+                        label: svc.name,
+                      })),
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* Action Buttons: Reset All and Apply Filters */}
