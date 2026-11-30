@@ -11,6 +11,24 @@ export function toYMD(date) {
 }
 
 /**
+ * Returns today's date string (YYYY-MM-DD) in Gulf Standard Time (GST, Asia/Dubai).
+ */
+export function getTodayGST() {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const parts = formatter.formatToParts(new Date());
+  const map = {};
+  for (const { type, value } of parts) {
+    map[type] = value;
+  }
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+/**
  * Format a YYYY-MM-DD string into a human-friendly format
  */
 export function formatFriendlyDate(dateStr) {

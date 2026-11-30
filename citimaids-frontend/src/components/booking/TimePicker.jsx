@@ -280,6 +280,10 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
     onChange(slot);
   };
 
+  const allQuickSlotsPassed = useMemo(() => {
+    return slots.length > 0 && slots.every((s) => isSlotPassedToday(selectedDate, s));
+  }, [slots, selectedDate]);
+
   return (
     <div style={{ marginTop: 24 }}>
       {/* ── Section Title (Clean, without top Selected text badge) ── */}
@@ -360,6 +364,44 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
           );
         })}
       </div>
+
+      {/* Same-day notice if all standard slots have concluded */}
+      {allQuickSlotsPassed && (
+        <div
+          style={{
+            marginTop: 10,
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            fontSize: 12,
+            color: '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <svg
+            width="15"
+            height="15"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="#64748b"
+            strokeWidth="2"
+            style={{ flexShrink: 0 }}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          <span>
+            Today's standard slots have concluded (2-hour lead buffer required). You can enter an
+            evening time below (up to 8:00 PM GST) or pick an upcoming date.
+          </span>
+        </div>
+      )}
 
       {/* ── "Choose a different time" Drop Button (Matching services accordion style) ── */}
       <div style={{ marginTop: 14 }}>
