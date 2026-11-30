@@ -26,8 +26,10 @@ class ReviewController extends Controller
             'whatsapp' => 'nullable|string|max:30',
             'location' => 'nullable|string|max:120',
             'stars' => 'required|integer|min:1|max:5',
-            'body' => 'required|string|min:10|max:1500',
+            'body' => 'required|string|min:2|max:1500',
         ]);
+
+        $validated['status'] = 'pending';
 
         $review = Review::create($validated);
 
@@ -57,7 +59,7 @@ class ReviewController extends Controller
             'whatsapp' => 'nullable|string|max:30',
             'location' => 'nullable|string|max:120',
             'stars' => 'required|integer|min:1|max:5',
-            'body' => 'required|string|min:5|max:1500',
+            'body' => 'required|string|min:2|max:1500',
             'status' => 'nullable|in:pending,approved,rejected',
         ]);
 
@@ -83,7 +85,7 @@ class ReviewController extends Controller
             'whatsapp' => 'nullable|string|max:30',
             'location' => 'nullable|string|max:120',
             'stars' => 'sometimes|required|integer|min:1|max:5',
-            'body' => 'sometimes|required|string|min:5|max:1500',
+            'body' => 'sometimes|required|string|min:2|max:1500',
             'status' => 'sometimes|required|in:pending,approved,rejected',
         ]);
 

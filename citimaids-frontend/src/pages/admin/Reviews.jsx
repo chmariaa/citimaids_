@@ -80,6 +80,16 @@ function initials(name = '') {
     .join('');
 }
 
+// ── Broadcast update helper for instant cross-component / cross-tab sync ─────
+export const broadcastReviewsUpdated = () => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('citimaids-reviews-updated'));
+    try {
+      localStorage.setItem('citimaids_reviews_updated_at', String(Date.now()));
+    } catch (e) {}
+  }
+};
+
 // ── Add New Review Modal ──────────────────────────────────────────────────────
 function AddReviewModal({ onClose, onSaved }) {
   const [name, setName] = useState('');
@@ -97,8 +107,8 @@ function AddReviewModal({ onClose, onSaved }) {
       setError('Please provide reviewer client name.');
       return;
     }
-    if (!body.trim() || body.trim().length < 5) {
-      setError('Review body must be at least 5 characters.');
+    if (!body.trim() || body.trim().length < 2) {
+      setError('Review body must be at least 2 characters.');
       return;
     }
     setSaving(true);
@@ -112,6 +122,8 @@ function AddReviewModal({ onClose, onSaved }) {
         body: body.trim(),
         status,
       });
+      broadcastReviewsUpdated();
+      broadcastReviewsUpdated();
       onSaved();
       onClose();
     } catch (err) {
@@ -829,6 +841,27 @@ export default function Reviews() {
   useEffect(() => {
     fetchReviews();
     fetchInquiriesCount();
+
+    const handleUpdate = () => {
+      fetchReviews();
+      fetchInquiriesCount();
+    };
+
+    const handleStorage = (e) => {
+      if (e.key === 'citimaids_reviews_updated_at') {
+        fetchReviews();
+      }
+    };
+
+    window.addEventListener('citimaids-reviews-updated', handleUpdate);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleUpdate);
+
+    return () => {
+      window.removeEventListener('citimaids-reviews-updated', handleUpdate);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleUpdate);
+    };
   }, []);
 
   // ── Counts per tab for Reviews ────────────────────────────────────────────
@@ -868,6 +901,7 @@ export default function Reviews() {
     try {
       await api.patch(`/reviews/${id}/status`, { status });
       fetchReviews();
+      broadcastReviewsUpdated();
     } catch {
       alert('Action failed. Please try again.');
     } finally {
@@ -882,6 +916,7 @@ export default function Reviews() {
     try {
       await api.delete(`/reviews/${id}`);
       setReviews((prev) => prev.filter((r) => r.id !== id));
+      broadcastReviewsUpdated();
     } catch {
       alert('Delete failed. Please try again.');
     } finally {
@@ -1423,44 +1458,32 @@ export default function Reviews() {
                                   color: '#2563eb',
                                   onClick: () => toggleExpand(r.id),
                                 },
-                                ...(r.status !== 'approved'
-                                  ? [
-                                      {
-                                        label: 'Approve Testimonial',
-                                        color: '#059669',
-                                        hoverBg: '#ecfdf5',
-                                        hoverColor: '#047857',
-                                        dividerBefore: true,
-                                        onClick: () => quickStatus(r.id, 'approved'),
-                                      },
-                                    ]
-                                  : []),
-                                ...(r.status !== 'rejected'
-                                  ? [
-                                      {
-                                        label: 'Reject Testimonial',
-                                        color: '#b91c1c',
-                                        hoverBg: '#fef2f2',
-                                        hoverColor: '#991b1b',
-                                        onClick: () => quickStatus(r.id, 'rejected'),
-                                      },
-                                    ]
-                                  : []),
-                                ...(r.status !== 'pending'
-                                  ? [
-                                      {
-                                        label: 'Mark Pending',
-                                        color: '#b45309',
-                                        hoverBg: '#fffbeb',
-                                        hoverColor: '#92400e',
-                                        onClick: () => quickStatus(r.id, 'pending'),
-                                      },
-                                    ]
-                                  : []),
+                                {
+                                  label: 'Approve Testimonial',
+                                  color: '#059669',
+                                  hoverBg: '#ecfdf5',
+                                  hoverColor: '#047857',
+                                  dividerBefore: true,
+                                  onClick: () => quickStatus(r.id, 'approved'),
+                                },
+                                {
+                                  label: 'Reject Testimonial',
+                                  color: '#b91c1c',
+                                  hoverBg: '#fef2f2',
+                                  hoverColor: '#991b1b',
+                                  onClick: () => quickStatus(r.id, 'rejected'),
+                                },
+                                {
+                                  label: 'Mark Pending',
+                                  color: '#b45309',
+                                  hoverBg: '#fffbeb',
+                                  hoverColor: '#92400e',
+                                  onClick: () => quickStatus(r.id, 'pending'),
+                                },
                                 {
                                   label: 'Edit & Moderate',
                                   color: '#1e40af',
-                                  dividerBefore: r.status === 'approved',
+                                  dividerBefore: true,
                                   onClick: () => setStatusTarget(r),
                                 },
                                 ...(r.whatsapp

@@ -497,7 +497,12 @@ export default function HomePage() {
                     setShowReviewModal(false);
                   }, 3000);
                 } catch (err) {
-                  setReviewError('Something went wrong. Please try again.');
+                  const errorMsg =
+                    err?.response?.data?.errors?.body?.[0] ||
+                    err?.response?.data?.errors?.name?.[0] ||
+                    err?.response?.data?.message ||
+                    'Something went wrong. Please try again.';
+                  setReviewError(errorMsg);
                 } finally {
                   setReviewSubmitting(false);
                 }
@@ -593,24 +598,26 @@ export default function HomePage() {
                     />
                   </div>
 
-                  <div className="flex gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowReviewModal(false)}
-                      className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 font-extrabold text-sm hover:bg-slate-50 transition-all"
-                    >
-                      Cancel
-                    </button>
+                  <div className="space-y-2 pt-2">
                     {reviewError && (
-                      <p className="text-red-600 text-xs text-center col-span-2">{reviewError}</p>
+                      <p className="text-red-600 text-xs text-center">{reviewError}</p>
                     )}
-                    <button
-                      type="submit"
-                      disabled={reviewSubmitting}
-                      className="flex-1 py-3 rounded-xl bg-blue-950 text-white font-extrabold text-sm hover:bg-blue-900 transition-all shadow-lg disabled:opacity-60"
-                    >
-                      {reviewSubmitting ? 'Submitting…' : 'Submit Review'}
-                    </button>
+                    <div className="flex gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowReviewModal(false)}
+                        className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-600 font-extrabold text-sm hover:bg-slate-50 transition-all"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={reviewSubmitting}
+                        className="flex-1 py-3 rounded-xl bg-blue-950 text-white font-extrabold text-sm hover:bg-blue-900 transition-all shadow-lg disabled:opacity-60"
+                      >
+                        {reviewSubmitting ? 'Submitting...' : 'Submit Review'}
+                      </button>
+                    </div>
                   </div>
                 </>
               )}
