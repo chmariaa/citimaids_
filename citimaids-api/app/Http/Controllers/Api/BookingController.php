@@ -31,6 +31,11 @@ class BookingController extends Controller
             $query->where('service_id', $request->service_id);
         }
 
+        if ($request->filled('emirate') && $request->emirate !== 'all') {
+            $emirate = $request->emirate;
+            $query->where('address', 'like', "%{$emirate}%");
+        }
+
         if ($request->filled('search')) {
             $search = trim($request->search);
 
