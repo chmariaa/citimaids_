@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
 import {
@@ -120,10 +120,7 @@ export default function Services() {
     status: 'active',
   });
   const [formLoading, setFormLoading] = useState(false);
-  const [reorderMode, setReorderMode] = useState(false);
-  const [reordering, setReordering] = useState(false);
-  const [dragState, setDragState] = useState(null);
-  const dragRef = useRef(null);
+  const [filterOpen, setFilterOpen] = useState(false);
 
   useEffect(() => {
     fetchServices();
@@ -245,111 +242,6 @@ export default function Services() {
       showToast('Failed to delete service.', 'error');
     }
   };
-
-  // ── Smooth Pointer-based Drag & Drop (No HTML5 Ghost, No Glitching) ──
-  const handlePointerDown = (e, index) => {
-    if (!reorderMode) return;
-    const rowEl = e.currentTarget.closest('[data-service-row]');
-    const rowHeight = rowEl ? rowEl.getBoundingClientRect().height : 58;
-
-    const state = {
-      activeIndex: index,
-      startY: e.clientY,
-      offsetY: 0,
-      targetIndex: index,
-      rowHeight,
-      maxIndex: sortedServices.length - 1,
-    };
-    dragRef.current = state;
-    setDragState(state);
-  };
-
-  useEffect(() => {
-    if (!dragState) return;
-
-    const onPointerMove = (e) => {
-      const current = dragRef.current;
-      if (!current) return;
-      const deltaY = e.clientY - current.startY;
-      const indexDiff = Math.round(deltaY / current.rowHeight);
-      const targetIndex = Math.max(0, Math.min(current.maxIndex, current.activeIndex + indexDiff));
-
-      const updated = {
-        ...current,
-        offsetY: deltaY,
-        targetIndex,
-      };
-      dragRef.current = updated;
-      setDragState(updated);
-    };
-
-    const onPointerUp = async () => {
-      const current = dragRef.current;
-      dragRef.current = null;
-      setDragState(null);
-
-      if (current && current.activeIndex !== current.targetIndex) {
-        const from = current.activeIndex;
-        const to = current.targetIndex;
-        const reordered = [...sortedServices];
-        const [moved] = reordered.splice(from, 1);
-        reordered.splice(to, 0, moved);
-        const withNewOrders = reordered.map((item, idx) => ({
-          ...item,
-          display_order: idx + 1,
-        }));
-        setServices(withNewOrders);
-        await persistReorder(withNewOrders);
-      }
-    };
-
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [dragState, sortedServices]);
-
-  const getRowTransform = (index) => {
-    if (!dragState) return 'translateY(0px)';
-    const { activeIndex, targetIndex, rowHeight, offsetY } = dragState;
-
-    if (index === activeIndex) {
-      return `translateY(${offsetY}px)`;
-    }
-
-    if (activeIndex === targetIndex) {
-      return 'translateY(0px)';
-    }
-    if (activeIndex < targetIndex) {
-      // Dragging down: rows between activeIndex and targetIndex shift UP
-      if (index > activeIndex && index <= targetIndex) {
-        return `translateY(-${rowHeight}px)`;
-      }
-    } else if (activeIndex > targetIndex) {
-      // Dragging up: rows between targetIndex and activeIndex shift DOWN
-      if (index >= targetIndex && index < activeIndex) {
-        return `translateY(${rowHeight}px)`;
-      }
-    }
-    return 'translateY(0px)';
-  };
-
-  async function persistReorder(reordered) {
-    setReordering(true);
-    try {
-      await api.post('/services/reorder', {
-        order: reordered.map((s) => ({ id: s.id })),
-      });
-      showToast('Order saved.', 'success');
-    } catch {
-      showToast('Failed to save order — please refresh.', 'error');
-      fetchServices();
-    } finally {
-      setReordering(false);
-    }
-  }
 
   function showToast(msg, type) {
     setToast({ msg, type });
@@ -829,44 +721,6 @@ export default function Services() {
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <HoverBtn
-            onClick={() => {
-              setReorderMode((v) => {
-                if (!v) {
-                  setCategoryFilter('all');
-                  setSearch('');
-                }
-                return !v;
-              });
-            }}
-            base={{
-              ...outlineBtnToken,
-              background: reorderMode ? '#f1f5f9' : '#fff',
-              borderColor: reorderMode ? brand.navy : brand.border,
-              color: brand.navy,
-            }}
-            hoverStyle={{
-              background: '#f8fafc',
-              borderColor: '#cbd5e1',
-              transform: 'translateY(-1px)',
-            }}
-            title="Reorder services"
-          >
-            <svg
-              width="14"
-              height="14"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-            {reorderMode ? 'Done Reordering' : 'Reorder Services'}
-            {reordering && (
-              <span style={{ marginLeft: 6, fontSize: 11, color: '#94a3b8' }}>Saving...</span>
-            )}
-          </HoverBtn>
-          <HoverBtn
             onClick={openAdd}
             base={solidBtnToken}
             hoverStyle={{
@@ -1027,6 +881,39 @@ export default function Services() {
             </button>
           )}
         </div>
+        <HoverBtn
+          onClick={() => setFilterOpen((v) => !v)}
+          base={{
+            ...outlineBtnToken,
+            background: '#fff',
+            borderColor: brand.border,
+            color: brand.navy,
+          }}
+          hoverStyle={{ background: '#f1f5f9', borderColor: '#cbd5e1', color: brand.navy }}
+        >
+          <svg
+            width="14"
+            height="14"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M3 4h18M7 8h10M10 12h4" />
+          </svg>
+          Sort &amp; Filters
+          <svg
+            width="12"
+            height="12"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            style={{ marginLeft: 2 }}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
+        </HoverBtn>
       </div>
 
       {/* Category Tabs (styled identical to Bookings page tabs, with jitter-free fixed dimensions) */}
@@ -1068,54 +955,15 @@ export default function Services() {
 
       {/* Table Container */}
       <div style={{ ...card, overflow: 'hidden', minHeight: 440 }}>
-        {/* Reorder Hint */}
-        {reorderMode && (
-          <div
-            style={{
-              padding: '10px 18px',
-              background: '#f8fafc',
-              borderBottom: `1px solid ${brand.border}`,
-              fontSize: 12,
-              color: brand.navy,
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <svg
-                width="14"
-                height="14"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span>Reorder mode</span>
-            </div>
-            {reordering && <span style={{ color: '#64748b', fontSize: 11 }}>Saving order...</span>}
-          </div>
-        )}
-
         {/* Table Header */}
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
           <div style={{ minWidth: 680 }}>
             <div
               style={{
                 ...thRow,
-                gridTemplateColumns: reorderMode
-                  ? '28px 1.8fr 130px 110px 105px 54px'
-                  : '1.8fr 130px 110px 105px 54px',
+                gridTemplateColumns: '1.8fr 130px 110px 105px 100px',
               }}
             >
-              {reorderMode && <span />}
               <Th>SERVICE</Th>
               <Th>CATEGORY</Th>
               <Th>STARTING RATE</Th>
@@ -1145,17 +993,10 @@ export default function Services() {
                       key={svc.id}
                       svc={svc}
                       index={index}
-                      reorderMode={reorderMode}
-                      isDragging={dragState?.activeIndex === index}
-                      transform={getRowTransform(index)}
-                      onPointerDown={(e) => handlePointerDown(e, index)}
                       onView={() => setViewModal(svc)}
                       onEdit={() => openEdit(svc)}
                       onDelete={() => setDeleteModal(svc)}
                       onToggle={() => handleToggle(svc)}
-                      onActionBlocked={() =>
-                        showToast("Please press 'Done Reordering' first.", 'info')
-                      }
                     />
                   );
                 })}
@@ -1191,17 +1032,10 @@ export default function Services() {
                           key={svc.id}
                           svc={svc}
                           index={actualIndex}
-                          reorderMode={reorderMode}
-                          isDragging={dragState?.activeIndex === actualIndex}
-                          transform={getRowTransform(actualIndex)}
-                          onPointerDown={(e) => handlePointerDown(e, actualIndex)}
                           onView={() => setViewModal(svc)}
                           onEdit={() => openEdit(svc)}
                           onDelete={() => setDeleteModal(svc)}
                           onToggle={() => handleToggle(svc)}
-                          onActionBlocked={() =>
-                            showToast("Please press 'Done Reordering' first.", 'info')
-                          }
                         />
                       );
                     })}
@@ -1235,77 +1069,26 @@ export default function Services() {
 }
 
 /* ── Minimal Table Row ─────────────────────────────────────────── */
-function ServiceRow({
-  svc,
-  index,
-  reorderMode,
-  isDragging,
-  transform,
-  onPointerDown,
-  onView,
-  onEdit,
-  onDelete,
-  onToggle,
-  onActionBlocked,
-}) {
+function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
   const isActive = svc.status === 'active';
-  const hasTransform =
-    reorderMode && transform && transform !== 'none' && transform !== 'translateY(0px)';
 
   return (
     <div
       data-service-row
-      onClick={() => !reorderMode && onView()}
-      onPointerDown={(e) => {
-        if (reorderMode && !e.target.closest('button')) {
-          onPointerDown(e);
-        }
-      }}
+      onClick={onView}
       style={{
         ...tdRow,
-        gridTemplateColumns: reorderMode
-          ? '28px 1.8fr 130px 110px 105px 54px'
-          : '1.8fr 130px 110px 105px 54px',
-        cursor: reorderMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
-        userSelect: reorderMode ? 'none' : 'auto',
-        touchAction: reorderMode ? 'none' : 'auto',
-        background: isDragging ? '#ffffff' : !isActive ? '#fafbfc' : '#fff',
-        opacity: 1,
-        border: isDragging ? '1.5px solid #2563eb' : undefined,
-        boxShadow: isDragging ? '0 12px 32px rgba(10,35,66,0.20)' : 'none',
-        borderRadius: isDragging ? 10 : 0,
-        transform: reorderMode ? transform : 'none',
-        transition: isDragging
-          ? 'none'
-          : hasTransform
-            ? 'transform 0.22s cubic-bezier(0.2, 0, 0, 1), background 0.15s'
-            : 'background 0.15s',
-        position: 'relative',
-        zIndex: isDragging ? 50 : 1,
-        boxSizing: 'border-box',
+        gridTemplateColumns: '1.8fr 130px 110px 105px 100px',
+        cursor: 'pointer',
+        background: !isActive ? '#fafbfc' : '#fff',
       }}
       onMouseEnter={(e) => {
-        if (!isDragging) e.currentTarget.style.background = !isActive ? '#f1f5f9' : '#f8fafc';
+        e.currentTarget.style.background = !isActive ? '#f1f5f9' : '#f8fafc';
       }}
       onMouseLeave={(e) => {
-        if (!isDragging) e.currentTarget.style.background = !isActive ? '#fafbfc' : '#fff';
+        e.currentTarget.style.background = !isActive ? '#fafbfc' : '#fff';
       }}
     >
-      {/* Reorder drag handle */}
-      {reorderMode && (
-        <div
-          style={{
-            color: isDragging ? '#0284c7' : '#94a3b8',
-            fontSize: 16,
-            cursor: isDragging ? 'grabbing' : 'grab',
-            userSelect: 'none',
-          }}
-          title="Drag to reorder"
-        >
-          ⠿
-        </div>
-      )}
-
       {/* Service Avatar + Name */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <ServiceLetterAvatar
@@ -1336,11 +1119,8 @@ function ServiceRow({
       <div onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          onClick={() => {
-            if (reorderMode) {
-              onActionBlocked();
-              return;
-            }
+          onClick={(e) => {
+            e.stopPropagation();
             onToggle();
           }}
           style={{
@@ -1354,13 +1134,10 @@ function ServiceRow({
             border: `1px solid ${isActive ? '#dcfce7' : '#e2e8f0'}`,
             background: isActive ? '#f0fdf4' : '#f8fafc',
             color: isActive ? '#166534' : '#64748b',
-            cursor: reorderMode ? 'not-allowed' : 'pointer',
-            opacity: reorderMode ? 0.45 : 1,
+            cursor: 'pointer',
             transition: 'all 0.15s',
           }}
-          title={
-            reorderMode ? "Press 'Done Reordering' first" : 'Click to toggle active/inactive status'
-          }
+          title="Click to toggle active/inactive status"
         >
           <span
             style={{
@@ -1377,78 +1154,47 @@ function ServiceRow({
       {/* Actions */}
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end' }}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
       >
+        {/* View ghost button */}
+        <button
+          type="button"
+          title="View Details"
+          onClick={(e) => {
+            e.stopPropagation();
+            onView();
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#475569',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'background 0.15s',
+          }}
+        >
+          {eyeIcon}
+        </button>
+        {/* Edit + Delete three-dot menu */}
         <ActionMenu
-          title="Service Options"
-          disabled={reorderMode}
+          title="More Actions"
+          ghost
           items={[
-            {
-              label: 'View Details',
-              icon: eyeIcon,
-              color: '#1e40af',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onView();
-              },
-            },
-            {
-              label: 'Edit Service',
-              icon: editIcon,
-              color: '#475569',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onEdit();
-              },
-            },
-            {
-              label: isActive ? 'Set to Inactive' : 'Set to Active',
-              icon: (
-                <svg
-                  width="15"
-                  height="15"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M5.636 18.364a9 9 0 010-12.728m12.728 0a9 9 0 010 12.728M12 3v9"
-                  />
-                </svg>
-              ),
-              color: isActive ? '#64748b' : '#059669',
-              badge: isActive ? 'Active' : 'Inactive',
-              badgeBg: isActive ? '#ecfdf5' : '#f1f5f9',
-              badgeColor: isActive ? '#059669' : '#64748b',
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onToggle();
-              },
-            },
+            { label: 'Edit Service', icon: editIcon, color: '#475569', onClick: onEdit },
             {
               label: 'Delete Service',
               icon: trashIcon,
               danger: true,
               dividerBefore: true,
-              onClick: () => {
-                if (reorderMode) {
-                  onActionBlocked();
-                  return;
-                }
-                onDelete();
-              },
+              onClick: onDelete,
             },
           ]}
         />
