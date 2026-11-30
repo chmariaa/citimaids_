@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../../api/axios';
-import ActionMenu from './ActionMenu';
 import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
@@ -121,6 +121,7 @@ export default function Services() {
     status: 'active',
   });
   const [formLoading, setFormLoading] = useState(false);
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null);
   const [filterBoxOpen, setFilterBoxOpen] = useState(false);
   const filterBoxRef = useRef(null);
   const [filters, setFilters] = useState({
@@ -283,6 +284,17 @@ export default function Services() {
       showToast(msg, 'error');
     } finally {
       setFormLoading(false);
+    }
+  };
+
+  const handleStatusChange = async (svc, newStatus) => {
+    if (svc.status === newStatus) return;
+    try {
+      await api.put(`/services/${svc.id}`, { ...svc, status: newStatus });
+      showToast(`Service marked as ${newStatus}.`, 'success');
+      fetchServices();
+    } catch {
+      showToast('Failed to update status.', 'error');
     }
   };
 
@@ -1322,7 +1334,7 @@ export default function Services() {
             <div
               style={{
                 ...thRow,
-                gridTemplateColumns: '1.8fr 130px 110px 105px 100px',
+                gridTemplateColumns: '1.8fr 130px 110px 105px 120px',
               }}
             >
               <Th>SERVICE</Th>
@@ -1358,7 +1370,16 @@ export default function Services() {
                         onView={() => setViewModal(svc)}
                         onEdit={() => openEdit(svc)}
                         onDelete={() => setDeleteModal(svc)}
-                        onToggle={() => handleToggle(svc)}
+                        onStatusClick={(e, s) => {
+                          e.stopPropagation();
+                          if (statusMenuAnchor?.id === s.id) {
+                            setStatusMenuAnchor(null);
+                          } else {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                          }
+                        }}
+                        isStatusOpen={statusMenuAnchor?.id === svc.id}
                       />
                     ))}
 
@@ -1401,7 +1422,16 @@ export default function Services() {
                               onView={() => setViewModal(svc)}
                               onEdit={() => openEdit(svc)}
                               onDelete={() => setDeleteModal(svc)}
-                              onToggle={() => handleToggle(svc)}
+                              onStatusClick={(e, s) => {
+                                e.stopPropagation();
+                                if (statusMenuAnchor?.id === s.id) {
+                                  setStatusMenuAnchor(null);
+                                } else {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                                }
+                              }}
+                              isStatusOpen={statusMenuAnchor?.id === svc.id}
                             />
                           );
                         })}
@@ -1417,7 +1447,16 @@ export default function Services() {
                       onView={() => setViewModal(svc)}
                       onEdit={() => openEdit(svc)}
                       onDelete={() => setDeleteModal(svc)}
-                      onToggle={() => handleToggle(svc)}
+                      onStatusClick={(e, s) => {
+                        e.stopPropagation();
+                        if (statusMenuAnchor?.id === s.id) {
+                          setStatusMenuAnchor(null);
+                        } else {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setStatusMenuAnchor({ id: s.id, svc: s, rect });
+                        }
+                      }}
+                      isStatusOpen={statusMenuAnchor?.id === svc.id}
                     />
                   ))
                 )}
@@ -1444,12 +1483,27 @@ export default function Services() {
           <span style={{ color: '#94a3b8' }}>Click any row to view full details</span>
         </div>
       </div>
+
+      {/* ── Status Dropdown Menu Portal ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <ServiceStatusMenu
+            svc={statusMenuAnchor.svc}
+            rect={statusMenuAnchor.rect}
+            onClose={() => setStatusMenuAnchor(null)}
+            onSelect={(newStatus) => {
+              handleStatusChange(statusMenuAnchor.svc, newStatus);
+              setStatusMenuAnchor(null);
+            }}
+          />,
+          document.body
+        )}
     </div>
   );
 }
 
 /* ── Minimal Table Row ─────────────────────────────────────────── */
-function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
+function ServiceRow({ svc, index, onView, onEdit, onDelete, onStatusClick, isStatusOpen }) {
   const isActive = svc.status === 'active';
 
   return (
@@ -1458,7 +1512,7 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
       onClick={onView}
       style={{
         ...tdRow,
-        gridTemplateColumns: '1.8fr 130px 110px 105px 100px',
+        gridTemplateColumns: '1.8fr 130px 110px 105px 120px',
         cursor: 'pointer',
         background: !isActive ? '#fafbfc' : '#fff',
       }}
@@ -1495,18 +1549,16 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
         AED {Number(svc.base_price || 0).toFixed(2)}
       </div>
 
-      {/* Status (Clickable Toggle) */}
+      {/* Status (Clickable Dropdown Pill) */}
       <div onClick={(e) => e.stopPropagation()}>
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggle();
-          }}
+          data-status-trigger={svc.id}
+          onClick={(e) => onStatusClick(e, svc)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 6,
+            gap: 5,
             padding: '3px 8px',
             borderRadius: 9999,
             fontSize: 11,
@@ -1517,7 +1569,7 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
             cursor: 'pointer',
             transition: 'all 0.15s',
           }}
-          title="Click to toggle active/inactive status"
+          title="Click to change status"
         >
           <span
             style={{
@@ -1528,21 +1580,64 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
             }}
           />
           {isActive ? 'Active' : 'Inactive'}
+          <svg
+            width="10"
+            height="10"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            style={{
+              transform: isStatusOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+              transition: 'transform 0.15s',
+              marginLeft: 1,
+            }}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
         </button>
       </div>
 
-      {/* Actions */}
+      {/* Actions (Direct View, Edit, Delete) */}
       <div
         onClick={(e) => e.stopPropagation()}
         style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}
       >
-        {/* View ghost button */}
+        {/* View Details ghost button */}
         <button
           type="button"
           title="View Details"
           onClick={(e) => {
             e.stopPropagation();
             onView();
+          }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#2563eb',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'background 0.15s',
+          }}
+        >
+          {eyeIcon}
+        </button>
+
+        {/* Edit Service ghost button */}
+        <button
+          type="button"
+          title="Edit Service"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
           }}
           onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -1561,24 +1656,160 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onToggle }) {
             transition: 'background 0.15s',
           }}
         >
-          {eyeIcon}
+          {editIcon}
         </button>
-        {/* Edit + Delete three-dot menu */}
-        <ActionMenu
-          title="More Actions"
-          ghost
-          items={[
-            { label: 'Edit Service', icon: editIcon, color: '#475569', onClick: onEdit },
-            {
-              label: 'Delete Service',
-              icon: trashIcon,
-              danger: true,
-              dividerBefore: true,
-              onClick: onDelete,
-            },
-          ]}
-        />
+
+        {/* Delete Service ghost button */}
+        <button
+          type="button"
+          title="Delete Service"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = '#fee2e2';
+            e.currentTarget.style.color = '#dc2626';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = 'transparent';
+            e.currentTarget.style.color = '#dc2626';
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: 'transparent',
+            color: '#dc2626',
+            border: 'none',
+            cursor: 'pointer',
+            flexShrink: 0,
+            transition: 'all 0.15s',
+          }}
+        >
+          {trashIcon}
+        </button>
       </div>
+    </div>
+  );
+}
+
+/* ── Interactive Service Status Change Dropdown Menu (Portal) ── */
+function ServiceStatusMenu({ svc, rect, onClose, onSelect }) {
+  const menuRef = useRef(null);
+  const statuses = [
+    { key: 'active', label: 'Active', dot: '#16a34a', bg: '#f0fdf4', color: '#166534' },
+    { key: 'inactive', label: 'Inactive', dot: '#94a3b8', bg: '#f8fafc', color: '#475569' },
+  ];
+  const menuHeight = statuses.length * 38 + 14;
+  const menuWidth = 130;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 10 && rect.top > menuHeight;
+  const top = openUp ? rect.top - menuHeight - 4 : rect.bottom + 4;
+  let left = rect.left;
+  if (left + menuWidth > window.innerWidth - 10) left = window.innerWidth - menuWidth - 10;
+  if (left < 10) left = 10;
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest && e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 5,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {statuses.map((item) => {
+        const isCurrent = svc.status === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(item.key);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 10px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? item.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? item.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: item.dot,
+                flexShrink: 0,
+              }}
+            />
+            <span style={{ flex: 1, textAlign: 'left' }}>{item.label}</span>
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
