@@ -33,7 +33,7 @@ class ClientController extends Controller
             $emirate = $request->emirate;
             $query->where(function ($q) use ($emirate) {
                 $q->where('clients.address', 'like', "%{$emirate}%")
-                    ->orWhereRaw("EXISTS (SELECT 1 FROM bookings WHERE bookings.client_id = clients.id AND bookings.address LIKE ?)", ["%{$emirate}%"]);
+                    ->orWhereRaw('EXISTS (SELECT 1 FROM bookings WHERE bookings.client_id = clients.id AND bookings.address LIKE ?)', ["%{$emirate}%"]);
             });
         }
 
