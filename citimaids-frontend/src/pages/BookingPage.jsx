@@ -29,6 +29,24 @@ const propertyTypes = [
 ];
 
 export const uaeDistricts = {
+  Dubai: [
+    'Dubai Marina',
+    'Downtown Dubai',
+    'Jumeirah Beach Residence (JBR)',
+    'Palm Jumeirah',
+    'Business Bay',
+    'Jumeirah Lakes Towers (JLT)',
+    'Dubai Hills Estate',
+    'Arabian Ranches',
+    'Damac Hills',
+    'Al Barsha',
+    'Jumeirah Village Circle (JVC)',
+    'Jumeirah Village Triangle (JVT)',
+    'Dubai Creek Harbour',
+    'Mirdif',
+    'Deira / Bur Dubai',
+    'Other Dubai Area',
+  ],
   'Abu Dhabi': [
     'Al Reem Island',
     'Al Maryah Island',
@@ -45,35 +63,6 @@ export const uaeDistricts = {
     'Mohammed Bin Zayed City',
     'Other Abu Dhabi Area',
   ],
-  'Al Ain': [
-    'Al Jimi',
-    'Al Jahili',
-    'Al Foah',
-    'Zakher',
-    'Al Muwaiji',
-    'Hili',
-    'Al Maqam',
-    'Al Towayya',
-    'Other Al Ain Area',
-  ],
-  Dubai: [
-    'Downtown Dubai',
-    'Dubai Marina',
-    'Jumeirah Beach Residence (JBR)',
-    'Palm Jumeirah',
-    'Business Bay',
-    'Jumeirah Lakes Towers (JLT)',
-    'Dubai Hills Estate',
-    'Arabian Ranches',
-    'Damac Hills',
-    'Al Barsha',
-    'Jumeirah Village Circle (JVC)',
-    'Jumeirah Village Triangle (JVT)',
-    'Dubai Creek Harbour',
-    'Mirdif',
-    'Deira / Bur Dubai',
-    'Other Dubai Area',
-  ],
   Sharjah: [
     'Al Majaz',
     'Al Nahda',
@@ -88,6 +77,17 @@ export const uaeDistricts = {
     'Al Suyoh',
     'Al Rahmaniya',
     'Other Sharjah Area',
+  ],
+  'Al Ain': [
+    'Al Jimi',
+    'Al Jahili',
+    'Al Foah',
+    'Zakher',
+    'Al Muwaiji',
+    'Hili',
+    'Al Maqam',
+    'Al Towayya',
+    'Other Al Ain Area',
   ],
   Ajman: [
     'Al Nuaimiya',
@@ -162,12 +162,22 @@ export default function BookingPage() {
   const { settings } = useSettings();
 
   const activeCities = useMemo(() => {
-    if (!settings?.active_cities) return Object.keys(uaeDistricts);
-    const parsed = settings.active_cities
-      .split(',')
-      .map((c) => c.trim())
-      .filter((c) => uaeDistricts[c]);
-    return parsed.length > 0 ? parsed : Object.keys(uaeDistricts);
+    const preferredOrder = ['Dubai', 'Abu Dhabi', 'Sharjah'];
+    const baseList = settings?.active_cities
+      ? settings.active_cities
+          .split(',')
+          .map((c) => c.trim())
+          .filter((c) => uaeDistricts[c])
+      : preferredOrder;
+    const list = baseList.length > 0 ? baseList : preferredOrder;
+    return [...list].sort((a, b) => {
+      const idxA = preferredOrder.indexOf(a);
+      const idxB = preferredOrder.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b);
+    });
   }, [settings?.active_cities]);
 
   const activeTimeSlots = useMemo(() => {
@@ -266,8 +276,8 @@ export default function BookingPage() {
     name: '',
     phone: '',
     email: '',
-    city: 'Abu Dhabi',
-    district: 'Al Reem Island',
+    city: 'Dubai',
+    district: 'Dubai Marina',
     streetAddress: '',
     zipCode: '',
     notes: '',
@@ -1186,10 +1196,10 @@ export default function BookingPage() {
                 Your address stays private — shared only with your assigned specialist.
               </p>
 
-              {/* City and District Selection */}
+              {/* Emirate and Area / Community Selection */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <span style={labelStyle}>City</span>
+                  <span style={labelStyle}>Emirate</span>
                   <select
                     value={data.city}
                     onChange={(e) => handleCityChange(e.target.value)}
@@ -1204,7 +1214,7 @@ export default function BookingPage() {
                 </div>
 
                 <div>
-                  <span style={labelStyle}>{data.city || 'UAE'} District</span>
+                  <span style={labelStyle}>Area / Community</span>
                   <select
                     value={data.district}
                     onChange={(e) => set('district', e.target.value)}
