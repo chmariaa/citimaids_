@@ -135,7 +135,14 @@ function ViewIcon({ onClick }) {
       onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
     >
-      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+      <svg
+        width="16"
+        height="16"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+        strokeWidth="2"
+      >
         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
         <circle cx="12" cy="12" r="3" />
       </svg>
@@ -150,14 +157,18 @@ function extractCommunity(address) {
   if (lower.includes('reem')) return 'Al Reem Island, Abu Dhabi';
   if (lower.includes('saadiyat')) return 'Saadiyat Island, Abu Dhabi';
   if (lower.includes('yas')) return 'Yas Island, Abu Dhabi';
-  if (lower.includes('khalidiya') || lower.includes('khalidiyah')) return 'Al Khalidiyah, Abu Dhabi';
+  if (lower.includes('khalidiya') || lower.includes('khalidiyah'))
+    return 'Al Khalidiyah, Abu Dhabi';
   if (lower.includes('marina')) return 'Dubai Marina, Dubai';
   if (lower.includes('downtown')) return 'Downtown Dubai';
   if (lower.includes('jbr') || lower.includes('jumeirah beach')) return 'JBR, Dubai';
   if (lower.includes('jumeirah')) return 'Jumeirah, Dubai';
   if (lower.includes('business bay')) return 'Business Bay, Dubai';
   if (lower.includes('sharjah') || lower.includes('nahda')) return 'Al Nahda, Sharjah';
-  const parts = address.split(',').map((p) => p.trim()).filter(Boolean);
+  const parts = address
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (parts.length >= 2) return `${parts[0]}, ${parts[1]}`;
   return address.length > 28 ? address.slice(0, 28) + '...' : address;
 }
@@ -253,11 +264,20 @@ export default function Dashboard() {
       setWeekTrend(trend);
 
       // ── Emirate coverage fallback if not from backend ──
-      if ((!dashData.emirate_coverage || dashData.emirate_coverage.length === 0) && Array.isArray(allBookings) && allBookings.length > 0) {
+      if (
+        (!dashData.emirate_coverage || dashData.emirate_coverage.length === 0) &&
+        Array.isArray(allBookings) &&
+        allBookings.length > 0
+      ) {
         const emirateCounts = { Dubai: 0, 'Abu Dhabi': 0, Sharjah: 0 };
         allBookings.forEach((b) => {
           const addr = (b.address || '').toLowerCase();
-          if (addr.includes('dubai') || addr.includes('marina') || addr.includes('jbr') || addr.includes('downtown')) {
+          if (
+            addr.includes('dubai') ||
+            addr.includes('marina') ||
+            addr.includes('jbr') ||
+            addr.includes('downtown')
+          ) {
             emirateCounts['Dubai']++;
           } else if (addr.includes('sharjah') || addr.includes('nahda')) {
             emirateCounts['Sharjah']++;
@@ -304,7 +324,9 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
+      <div
+        style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}
+      >
         <div
           style={{
             display: 'flex',
@@ -354,7 +376,14 @@ export default function Dashboard() {
       iconBg: '#dbeafe',
       subtitle: `${confirmedCount} confirmed · ${pendingCount} pending`,
       icon: (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg
+          width="16"
+          height="16"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <rect x="3" y="4" width="18" height="18" rx="2" />
           <path d="M16 2v4M8 2v4M3 10h18" />
         </svg>
@@ -367,7 +396,14 @@ export default function Dashboard() {
       iconBg: '#d1fae5',
       subtitle: 'Live on customer booking',
       icon: (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg
+          width="16"
+          height="16"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -385,7 +421,14 @@ export default function Dashboard() {
         ? `${stats.repeat_client_rate}% repeat client rate`
         : 'Registered CRM clients',
       icon: (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg
+          width="16"
+          height="16"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
@@ -402,7 +445,14 @@ export default function Dashboard() {
           ? `AED ${pipelineRevenue.toLocaleString()} in pipeline`
           : 'From completed services',
       icon: (
-        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+        <svg
+          width="16"
+          height="16"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -446,7 +496,7 @@ export default function Dashboard() {
         ? recent.filter((b) => b.status === 'confirmed')
         : recent.slice(0, 3);
 
-  // Pending action alerts (Crisp vector SVG icons, emoji-free)
+  // Pending action alerts
   const alerts = [
     pendingAlerts.unconfirmedCount > 0 && {
       icon: (
@@ -455,16 +505,27 @@ export default function Dashboard() {
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: 32,
-            height: 32,
-            borderRadius: 8,
+            width: 28,
+            height: 28,
+            borderRadius: '50%',
             background: '#fef3c7',
             color: '#d97706',
             flexShrink: 0,
           }}
         >
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          <svg
+            width="15"
+            height="15"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"
+            />
           </svg>
         </span>
       ),
@@ -481,17 +542,24 @@ export default function Dashboard() {
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: 32,
-            height: 32,
-            borderRadius: 8,
+            width: 28,
+            height: 28,
+            borderRadius: '50%',
             background: '#fee2e2',
             color: '#dc2626',
             flexShrink: 0,
           }}
         >
-          <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+          <svg
+            width="15"
+            height="15"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
             <rect x="2" y="5" width="20" height="14" rx="2" />
-            <path strokeLinecap="round" strokeLinejoin="round" d="M2 10h20M7 15h2m4 0h4" />
+            <line x1="2" y1="10" x2="22" y2="10" />
           </svg>
         </span>
       ),
@@ -634,8 +702,18 @@ export default function Dashboard() {
             >
               Operations Command Center
             </h1>
-            <p style={{ color: '#bfdbfe', fontSize: 14, margin: 0, fontWeight: 500, maxWidth: 520, lineHeight: 1.5 }}>
-              Real-time booking dispatch, field crew monitoring, and regional revenue metrics across Dubai, Abu Dhabi & Sharjah.
+            <p
+              style={{
+                color: '#bfdbfe',
+                fontSize: 14,
+                margin: 0,
+                fontWeight: 500,
+                maxWidth: 520,
+                lineHeight: 1.5,
+              }}
+            >
+              Real-time booking dispatch, field crew monitoring, and regional revenue metrics across
+              Dubai, Abu Dhabi & Sharjah.
             </p>
           </div>
 
@@ -654,7 +732,14 @@ export default function Dashboard() {
                 fontWeight: 600,
               }}
             >
-              <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="#60a5fa" strokeWidth="2">
+              <svg
+                width="15"
+                height="15"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="#60a5fa"
+                strokeWidth="2"
+              >
                 <rect x="3" y="4" width="18" height="18" rx="2" />
                 <path d="M16 2v4M8 2v4M3 10h18" />
               </svg>
@@ -678,7 +763,14 @@ export default function Dashboard() {
                 transition: 'all 0.15s',
               }}
             >
-              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+              <svg
+                width="14"
+                height="14"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
               New Booking
@@ -703,8 +795,19 @@ export default function Dashboard() {
               }}
             >
               <span>Live Site</span>
-              <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              <svg
+                width="13"
+                height="13"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
+                />
               </svg>
             </Link>
           </div>
@@ -808,7 +911,15 @@ export default function Dashboard() {
               {st.count}
             </div>
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#94a3b8',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.6,
+                }}
+              >
                 Step {i + 1}
               </div>
               <div style={{ fontSize: 13, fontWeight: 700, color: brand.navy }}>{st.label}</div>
@@ -819,10 +930,8 @@ export default function Dashboard() {
 
       {/* ═══ Two-Column Operations Layout ═══ */}
       <div className="dashboard-twocol-grid">
-
         {/* ── LEFT COLUMN ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
           {/* 1. Recent Booking Inquiries (with direct WhatsApp & View actions) */}
           <div style={{ ...card, padding: '26px 28px' }}>
             <div
@@ -836,7 +945,15 @@ export default function Dashboard() {
               }}
             >
               <div>
-                <h2 style={{ fontSize: 18, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+                <h2
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: 0,
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   Recent Booking Inquiries
                 </h2>
                 <p style={{ color: '#64748b', fontSize: 13, margin: '3px 0 0' }}>
@@ -845,7 +962,14 @@ export default function Dashboard() {
               </div>
               <button
                 onClick={() => navigate('/admin/bookings')}
-                style={{ ...outlineBtn, padding: '8px 16px', fontSize: 12.5, color: brand.royal, borderColor: '#bfdbfe', background: '#eff6ff' }}
+                style={{
+                  ...outlineBtn,
+                  padding: '8px 16px',
+                  fontSize: 12.5,
+                  color: brand.royal,
+                  borderColor: '#bfdbfe',
+                  background: '#eff6ff',
+                }}
               >
                 View All →
               </button>
@@ -855,22 +979,57 @@ export default function Dashboard() {
               <div style={{ textAlign: 'center', padding: '48px 20px' }}>
                 <div
                   style={{
-                    width: 56, height: 56, borderRadius: 16, background: '#eff6ff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    margin: '0 auto 16px', color: brand.royal,
+                    width: 56,
+                    height: 56,
+                    borderRadius: 16,
+                    background: '#eff6ff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    margin: '0 auto 16px',
+                    color: brand.royal,
                   }}
                 >
-                  <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" />
+                  <svg
+                    width="26"
+                    height="26"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
                   </svg>
                 </div>
-                <h3 style={{ fontSize: 16, fontWeight: 800, color: brand.navy, margin: '0 0 6px', fontFamily: fonts.heading }}>
+                <h3
+                  style={{
+                    fontSize: 16,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: '0 0 6px',
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   Operations Ready for Bookings
                 </h3>
-                <p style={{ color: '#64748b', fontSize: 13, maxWidth: 380, margin: '0 auto 20px', lineHeight: 1.5 }}>
+                <p
+                  style={{
+                    color: '#64748b',
+                    fontSize: 13,
+                    maxWidth: 380,
+                    margin: '0 auto 20px',
+                    lineHeight: 1.5,
+                  }}
+                >
                   When clients submit appointments, they appear here instantly.
                 </p>
-                <Link to="/book" target="_blank" rel="noopener noreferrer" style={{ ...solidBtn, padding: '9px 20px', fontSize: 12.5 }}>
+                <Link
+                  to="/book"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ ...solidBtn, padding: '9px 20px', fontSize: 12.5 }}
+                >
                   Test Public Booking Flow →
                 </Link>
               </div>
@@ -878,7 +1037,12 @@ export default function Dashboard() {
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {recent.map((b) => {
                   const initials = b.client?.name
-                    ? b.client.name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
+                    ? b.client.name
+                        .split(' ')
+                        .map((n) => n[0])
+                        .join('')
+                        .toUpperCase()
+                        .slice(0, 2)
                     : 'CM';
                   const avatarColor = getClientAvatarColor(b.client);
                   const phone = b.client?.contact_number || b.client?.phone || '';
@@ -892,8 +1056,9 @@ export default function Dashboard() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '14px 6px',
+                        padding: '14px 10px',
                         borderBottom: '1px solid #f1f5f9',
+                        borderRadius: 12,
                         cursor: 'pointer',
                         transition: 'background 0.15s',
                         gap: 10,
@@ -902,33 +1067,80 @@ export default function Dashboard() {
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
                       {/* Left: avatar + info */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          flex: 1,
+                          minWidth: 0,
+                        }}
+                      >
                         <div style={avatar(avatarColor, 40)}>{initials}</div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14, fontWeight: 700, color: brand.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div
+                            style={{
+                              fontSize: 14,
+                              fontWeight: 700,
+                              color: brand.navy,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
                             {b.client?.name || 'Client'}
                           </div>
-                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 5 }}>
-                            <span style={{ fontWeight: 600, color: brand.royal }}>{b.service?.name || 'Service'}</span>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: '#64748b',
+                              marginTop: 2,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 5,
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, color: brand.royal }}>
+                              {b.service?.name || 'Service'}
+                            </span>
                             <span>•</span>
                             <span>
-                              {new Date(b.preferred_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                              {new Date(b.preferred_date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                              })}
                             </span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right: amount + status + direct actions */}
+                      {/* Right: amount + status + 22px gap + borderless ghost action buttons */}
                       <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-                        <span style={{ fontSize: 13, fontWeight: 800, color: brand.navy, marginRight: 12 }}>
-                          AED {b.total_amount ? Number(b.total_amount).toLocaleString() : b.service?.base_price ? Number(b.service.base_price).toLocaleString() : '—'}
+                        <span style={{ fontSize: 13, fontWeight: 800, color: brand.navy }}>
+                          AED{' '}
+                          {b.total_amount
+                            ? Number(b.total_amount).toLocaleString()
+                            : b.service?.base_price
+                              ? Number(b.service.base_price).toLocaleString()
+                              : '—'}
                         </span>
-                        <span style={statusBadge(b.status)}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />
+                        <span style={{ ...statusBadge(b.status), marginLeft: 8 }}>
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: 'currentColor',
+                            }}
+                          />
                           {b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
                         </span>
-                        <span style={{ ...idBadge, marginLeft: 8, marginRight: 22 }}>#{String(b.id).padStart(4, '0')}</span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ ...idBadge, marginLeft: 8 }}>
+                          #{String(b.id).padStart(4, '0')}
+                        </span>
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 22 }}
+                        >
                           {phone && <WhatsAppIcon phone={phone} />}
                           <ViewIcon onClick={() => navigate(`/admin/bookings/${b.id}`)} />
                         </div>
@@ -978,7 +1190,9 @@ export default function Dashboard() {
                       fontWeight: 700,
                     }}
                   >
-                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }} />
+                    <span
+                      style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }}
+                    />
                     Field Crew Active
                   </span>
                 </div>
@@ -1002,7 +1216,14 @@ export default function Dashboard() {
             </div>
 
             {dispatchList.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '28px 16px', color: '#64748b', fontSize: 13 }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '28px 16px',
+                  color: '#64748b',
+                  fontSize: 13,
+                }}
+              >
                 No active jobs dispatched for today. Field specialists are on standby.
               </div>
             ) : (
@@ -1022,8 +1243,9 @@ export default function Dashboard() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '14px 6px',
+                        padding: '13px 8px',
                         borderBottom: '1px solid #f1f5f9',
+                        borderRadius: 8,
                         cursor: 'pointer',
                         transition: 'background 0.15s',
                         gap: 12,
@@ -1031,8 +1253,16 @@ export default function Dashboard() {
                       onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      {/* Left: Time & Community with secondary crew text */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
+                      {/* Left: Time & Community with Crew in clean secondary text */}
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          flex: 1,
+                          minWidth: 0,
+                        }}
+                      >
                         <div
                           style={{
                             padding: '6px 10px',
@@ -1049,7 +1279,14 @@ export default function Dashboard() {
                             flexShrink: 0,
                           }}
                         >
-                          <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                          <svg
+                            width="12"
+                            height="12"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                          >
                             <circle cx="12" cy="12" r="10" />
                             <path d="M12 6v6l4 2" />
                           </svg>
@@ -1057,26 +1294,55 @@ export default function Dashboard() {
                         </div>
 
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 13.5, fontWeight: 700, color: brand.navy, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              color: brand.navy,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
                             {community}
                           </div>
-                          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 600, color: '#0f172a' }}>{job.client?.name || 'Client'}</span>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: '#64748b',
+                              marginTop: 2,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                            }}
+                          >
+                            <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                              {job.client?.name || 'Client'}
+                            </span>
                             <span>•</span>
                             <span>{job.service?.name || 'Service'}</span>
                             <span>•</span>
-                            <span style={{ color: '#475569', fontWeight: 600 }}>{crew}</span>
+                            <span style={{ color: '#7c3aed', fontWeight: 600 }}>{crew}</span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Right: Status pill + 20px gap + borderless ghost action buttons */}
+                      {/* Right: Status pill + 22px gap + borderless ghost action buttons */}
                       <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                         <span style={statusBadge(job.status)}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: 'currentColor',
+                            }}
+                          />
                           {job.status?.charAt(0).toUpperCase() + job.status?.slice(1)}
                         </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 22 }}>
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 22 }}
+                        >
                           {phone && <WhatsAppIcon phone={phone} />}
                           <ViewIcon onClick={() => navigate(`/admin/bookings/${job.id}`)} />
                         </div>
@@ -1090,17 +1356,38 @@ export default function Dashboard() {
 
           {/* 3. 7-Day Booking & Revenue Trend */}
           <div style={{ ...card, padding: '24px 26px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 18,
+              }}
+            >
               <div>
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: 0,
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   7-Day Booking & Revenue Trend
                 </h3>
-                <p style={{ fontSize: 12, color: '#64748b', margin: '3px 0 0' }}>Daily reservation volume across the week</p>
+                <p style={{ fontSize: 12, color: '#64748b', margin: '3px 0 0' }}>
+                  Daily reservation volume across the week
+                </p>
               </div>
               <span
                 style={{
-                  fontSize: 11, fontWeight: 700, color: brand.royal,
-                  background: '#eff6ff', padding: '3px 10px', borderRadius: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: brand.royal,
+                  background: '#eff6ff',
+                  padding: '3px 10px',
+                  borderRadius: 6,
                 }}
               >
                 Live Weekly Trend
@@ -1109,11 +1396,30 @@ export default function Dashboard() {
             {weekTrend.length > 0 ? (
               <MiniBarChart bars={weekTrend} />
             ) : (
-              <div style={{ height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 13 }}>
+              <div
+                style={{
+                  height: 80,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#94a3b8',
+                  fontSize: 13,
+                }}
+              >
                 No reservation data this week
               </div>
             )}
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#64748b' }}>
+            <div
+              style={{
+                marginTop: 14,
+                paddingTop: 12,
+                borderTop: '1px solid #f1f5f9',
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: 12,
+                color: '#64748b',
+              }}
+            >
               <span>
                 Total this week:{' '}
                 <strong style={{ color: brand.navy }}>
@@ -1122,7 +1428,14 @@ export default function Dashboard() {
               </span>
               <button
                 onClick={() => navigate('/admin/bookings')}
-                style={{ background: 'none', border: 'none', color: brand.royal, fontWeight: 700, cursor: 'pointer', fontSize: 12 }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: brand.royal,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  fontSize: 12,
+                }}
               >
                 View Full Timeline →
               </button>
@@ -1132,30 +1445,69 @@ export default function Dashboard() {
 
         {/* ── RIGHT COLUMN ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
           {/* 1. Demand by Service (Real Booked Revenue & 100% distribution) */}
           <div style={{ ...card, padding: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 18,
+              }}
+            >
               <div>
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: 0,
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   Demand by Service
                 </h3>
-                <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Actual booked revenue by catalog service</p>
+                <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>
+                  Actual booked revenue by catalog service
+                </p>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#64748b',
+                  textTransform: 'uppercase',
+                }}
+              >
                 UAE Mix
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {demandDistribution.map((item) => (
                 <div key={item.name}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, fontSize: 12.5 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 6,
+                      fontSize: 12.5,
+                    }}
+                  >
                     <span style={{ fontWeight: 600, color: brand.navy }}>{item.name}</span>
                     <span style={{ fontWeight: 700, color: '#64748b' }}>
-                      {item.pct}% · <strong style={{ color: brand.navy }}>{item.displayRevenue}</strong>
+                      {item.pct}% ·{' '}
+                      <strong style={{ color: brand.navy }}>{item.displayRevenue}</strong>
                     </span>
                   </div>
-                  <div style={{ height: 6, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      height: 6,
+                      background: '#f1f5f9',
+                      borderRadius: 4,
+                      overflow: 'hidden',
+                    }}
+                  >
                     <div
                       style={{
                         height: '100%',
@@ -1173,14 +1525,40 @@ export default function Dashboard() {
 
           {/* 2. Emirate Coverage (Dubai, Abu Dhabi, Sharjah scope) */}
           <div style={{ ...card, padding: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 16,
+              }}
+            >
               <div>
-                <h3 style={{ fontSize: 15, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: 0,
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   Emirate Coverage
                 </h3>
-                <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>Dubai · Abu Dhabi · Sharjah Distribution</p>
+                <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0' }}>
+                  Dubai · Abu Dhabi · Sharjah Distribution
+                </p>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '2px 8px', borderRadius: 6 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#059669',
+                  background: '#ecfdf5',
+                  padding: '2px 8px',
+                  borderRadius: 6,
+                }}
+              >
                 Active Hubs
               </span>
             </div>
@@ -1188,17 +1566,44 @@ export default function Dashboard() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {emirateCoverage.map((e) => (
                   <div key={e.name}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 6,
+                      }}
+                    >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <div style={{ width: 8, height: 8, borderRadius: '50%', background: e.color }} />
-                        <span style={{ fontSize: 13, fontWeight: 600, color: brand.navy }}>{e.name}</span>
+                        <div
+                          style={{ width: 8, height: 8, borderRadius: '50%', background: e.color }}
+                        />
+                        <span style={{ fontSize: 13, fontWeight: 600, color: brand.navy }}>
+                          {e.name}
+                        </span>
                       </div>
                       <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>
-                        {e.count} booking{e.count !== 1 ? 's' : ''} · <strong style={{ color: brand.navy }}>{e.pct}%</strong>
+                        {e.count} booking{e.count !== 1 ? 's' : ''} ·{' '}
+                        <strong style={{ color: brand.navy }}>{e.pct}%</strong>
                       </span>
                     </div>
-                    <div style={{ height: 6, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${e.pct}%`, background: e.color, borderRadius: 4, transition: 'width 0.5s ease' }} />
+                    <div
+                      style={{
+                        height: 6,
+                        background: '#f1f5f9',
+                        borderRadius: 4,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${e.pct}%`,
+                          background: e.color,
+                          borderRadius: 4,
+                          transition: 'width 0.5s ease',
+                        }}
+                      />
                     </div>
                   </div>
                 ))}
@@ -1210,9 +1615,28 @@ export default function Dashboard() {
                   { name: 'Abu Dhabi', color: '#059669', bg: '#ecfdf5' },
                   { name: 'Sharjah', color: '#d97706', bg: '#fffbeb' },
                 ].map((e) => (
-                  <div key={e.name} style={{ padding: '12px 14px', borderRadius: 12, background: e.bg, border: `1px solid ${brand.border}` }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>{e.name}</div>
-                    <div style={{ fontSize: 16, fontWeight: 800, color: e.color, marginTop: 4 }}>Active</div>
+                  <div
+                    key={e.name}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 12,
+                      background: e.bg,
+                      border: `1px solid ${brand.border}`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: '#64748b',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {e.name}
+                    </div>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: e.color, marginTop: 4 }}>
+                      Active
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1222,16 +1646,42 @@ export default function Dashboard() {
           {/* 3. Operational Action Alerts & Live Quality (Replaces static SLA marketing) */}
           <div style={{ ...card, padding: '22px' }}>
             <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  color: '#64748b',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.8,
+                  marginBottom: 4,
+                }}
+              >
                 Operations Action Center
               </div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}>
+              <div
+                style={{
+                  fontSize: 15,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  fontFamily: fonts.heading,
+                }}
+              >
                 Pending Dispatch & Billing Alerts
               </div>
             </div>
 
             {alerts.length === 0 ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #bbf7d0' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '12px 14px',
+                  borderRadius: 10,
+                  background: '#ecfdf5',
+                  border: '1px solid #bbf7d0',
+                }}
+              >
                 <span
                   style={{
                     display: 'inline-flex',
@@ -1245,11 +1695,20 @@ export default function Dashboard() {
                     flexShrink: 0,
                   }}
                 >
-                  <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                  <svg
+                    width="15"
+                    height="15"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 </span>
-                <span style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>All clear — all bookings dispatched & verified</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#059669' }}>
+                  All clear — all bookings dispatched & verified
+                </span>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1260,7 +1719,7 @@ export default function Dashboard() {
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 12,
+                      gap: 10,
                       padding: '12px 14px',
                       borderRadius: 10,
                       background: a.bg,
@@ -1278,8 +1737,17 @@ export default function Dashboard() {
                     }}
                   >
                     <span style={{ flexShrink: 0 }}>{a.icon}</span>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: a.color, flex: 1 }}>{a.text}</span>
-                    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke={a.color} strokeWidth="2.5">
+                    <span style={{ fontSize: 13, fontWeight: 700, color: a.color, flex: 1 }}>
+                      {a.text}
+                    </span>
+                    <svg
+                      width="14"
+                      height="14"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke={a.color}
+                      strokeWidth="2.5"
+                    >
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                   </div>
@@ -1301,10 +1769,27 @@ export default function Dashboard() {
               }}
             >
               <div>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: '#64748b',
+                    textTransform: 'uppercase',
+                  }}
+                >
                   Live Client Satisfaction
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 800, color: brand.navy, marginTop: 2 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 14,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    marginTop: 2,
+                  }}
+                >
                   <svg width="16" height="16" fill="#f59e0b" viewBox="0 0 24 24">
                     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                   </svg>
@@ -1326,16 +1811,36 @@ export default function Dashboard() {
               </button>
             </div>
 
-            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #f1f5f9', display: 'flex', gap: 8 }}>
+            <div
+              style={{
+                marginTop: 14,
+                paddingTop: 14,
+                borderTop: '1px solid #f1f5f9',
+                display: 'flex',
+                gap: 8,
+              }}
+            >
               <button
                 onClick={() => navigate('/admin/bookings')}
-                style={{ ...outlineBtn, flex: 1, justifyContent: 'center', fontSize: 12, padding: '8px 12px' }}
+                style={{
+                  ...outlineBtn,
+                  flex: 1,
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  padding: '8px 12px',
+                }}
               >
                 All Bookings
               </button>
               <button
                 onClick={() => navigate('/admin/billing')}
-                style={{ ...outlineBtn, flex: 1, justifyContent: 'center', fontSize: 12, padding: '8px 12px' }}
+                style={{
+                  ...outlineBtn,
+                  flex: 1,
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  padding: '8px 12px',
+                }}
               >
                 Billing Hub
               </button>
