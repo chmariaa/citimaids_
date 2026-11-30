@@ -4,7 +4,11 @@ import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';
 import api from '../api/axios';
 import { formatUAEPhone } from '../utils/formatters';
-import DatePicker, { toYMD, formatFriendlyDate } from '../components/booking/DatePicker';
+import DatePicker, {
+  toYMD,
+  formatFriendlyDate,
+  getTodayGST,
+} from '../components/booking/DatePicker';
 import TimePicker, {
   isSlotPassedToday,
   isTimeWithinWorkingHours,
@@ -271,7 +275,7 @@ export default function BookingPage() {
     propertyType: 'Apartment',
     rooms: '2',
     bathrooms: '2',
-    date: toYMD(new Date()),
+    date: getTodayGST(),
     time: '',
     name: '',
     phone: '',
@@ -420,13 +424,13 @@ export default function BookingPage() {
       }
       if (!isTimeWithinWorkingHours(data.time)) {
         setTimeError(
-          'CitiMaids operating hours are 7:00 AM – 8:30 PM. We do not accept bookings outside working hours.'
+          'CitiMaids operating hours are 8:00 AM – 8:00 PM (GST). We do not accept bookings outside working hours.'
         );
         return;
       }
       if (isSlotPassedToday(data.date, data.time)) {
         setTimeError(
-          'The selected time has already passed for today. Please pick an upcoming time slot.'
+          'The selected time is unavailable for today (minimum 2-hour advance notice required). Please pick a later time slot or another date.'
         );
         return;
       }
@@ -1126,7 +1130,7 @@ export default function BookingPage() {
                   set('date', newDate);
                   setTimeError(null);
                 }}
-                minDate={toYMD(new Date())}
+                minDate={getTodayGST()}
                 label="Choose a Date"
               />
 
