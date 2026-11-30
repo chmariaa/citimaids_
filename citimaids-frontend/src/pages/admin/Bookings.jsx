@@ -1212,8 +1212,6 @@ export default function Bookings() {
             </div>
           )}
         </div>
-
-
       </div>
 
       {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
