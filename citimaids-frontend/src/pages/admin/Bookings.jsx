@@ -1213,73 +1213,7 @@ export default function Bookings() {
           )}
         </div>
 
-        {/* Active Filter Indicators Badge Pill */}
-        {hasActiveFilters && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#1d4ed8',
-            }}
-          >
-            <span>
-              Filters Active:{' '}
-              {[
-                filters.sort_dir !== 'desc' || filters.sort_by !== 'created_at' ? 'Sorted' : null,
-                filters.status !== 'all' ? filters.status.toUpperCase() : null,
-                filters.service_id !== 'all' ? 'Service Filtered' : null,
-              ]
-                .filter(Boolean)
-                .join(' • ')}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setDraftSort('created_at_desc');
-                setDraftStatus('all');
-                setDraftServiceId('all');
-                setDraftEmirate('all');
-                setFilters({
-                  sort_by: 'created_at',
-                  sort_dir: 'desc',
-                  status: 'all',
-                  service_id: 'all',
-                  emirate: 'all',
-                });
-                setActiveTab('all');
-                setPage(1);
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Clear all filters"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
+
       </div>
 
       {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
