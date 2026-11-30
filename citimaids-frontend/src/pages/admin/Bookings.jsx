@@ -1401,7 +1401,7 @@ export default function Bookings() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
@@ -1534,7 +1534,7 @@ export default function Bookings() {
                     key={booking.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
@@ -1642,7 +1642,7 @@ export default function Bookings() {
                     </div>
 
                     {/* Status (Clickable Dropdown Pill) */}
-                    <div onClick={(e) => e.stopPropagation()}>
+                    <div onClick={(e) => e.stopPropagation()} style={{ paddingRight: 28 }}>
                       {(() => {
                         const cfg =
                           BOOKING_STATUS_CONFIG[booking.status] || BOOKING_STATUS_CONFIG.pending;
@@ -1732,8 +1732,7 @@ export default function Bookings() {
                         display: 'flex',
                         justifyContent: 'flex-end',
                         alignItems: 'center',
-                        gap: 4,
-                        paddingLeft: 16,
+                        gap: 6,
                       }}
                       onClick={(e) => e.stopPropagation()}
                     >
@@ -1806,7 +1805,8 @@ export default function Bookings() {
 
                       {/* Three-dot overflow menu — Edit, Print Manifest, Delete */}
                       <ActionMenu
-                        title="More Options"
+                        title="More Actions"
+                        ghost
                         items={[
                           {
                             label: 'Edit Booking',
