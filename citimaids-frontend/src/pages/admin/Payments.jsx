@@ -1183,6 +1183,377 @@ export default function Payments({ defaultTab = 'payments' }) {
         </div>
       </div>
 
+      {/* ── Summary Metric Cards ── */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+          gap: 16,
+          marginBottom: 24,
+        }}
+      >
+        {/* 1. Collected Revenue */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter(paymentStatusFilter === 'paid' ? 'all' : 'paid');
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter(txStatusFilter === 'success' ? 'all' : 'success');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #059669',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Collected Revenue
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#d1fae5',
+                color: '#059669',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            AED{' '}
+            {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            {activeTab === 'payments' ? 'From settled invoices' : 'From successful charges'}
+          </div>
+        </div>
+
+        {/* 2. Pending Invoices */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter(
+                paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
+                  ? 'all'
+                  : 'pending'
+              );
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter(txStatusFilter === 'pending' ? 'all' : 'pending');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #d97706',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              {activeTab === 'payments' ? 'Pending Invoices' : 'Pending Transactions'}
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#fef3c7',
+                color: '#d97706',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            {activeTab === 'payments' ? pendingCount : txPendingCount}{' '}
+            <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
+              ({`AED ${(activeTab === 'payments' ? pendingTotal : txPendingTotal).toFixed(2)}`})
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            {activeTab === 'payments'
+              ? 'Awaiting customer checkout / cash'
+              : 'Pending checkout & gateway clearance'}
+          </div>
+        </div>
+
+        {/* 3. Total Records */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter('all');
+              setPaymentsPage(1);
+            } else {
+              setTxStatusFilter('all');
+              setTxTypeFilter('all');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #2563eb',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Total Records
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#dbeafe',
+                color: '#2563eb',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            {activeTab === 'payments'
+              ? (paymentsMeta.total ?? payments.length)
+              : (transactionsMeta.total ?? transactions.length)}{' '}
+            {activeTab === 'payments' ? 'Invoices' : 'Records'}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            All tracked bookings
+          </div>
+        </div>
+
+        {/* 4. Refunds & Reversals */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            if (activeTab === 'payments') {
+              setPaymentStatusFilter(paymentStatusFilter === 'refunded' ? 'all' : 'refunded');
+              setPaymentsPage(1);
+            } else {
+              setTxTypeFilter(txTypeFilter === 'refund' ? 'all' : 'refund');
+              setTransactionsPage(1);
+            }
+          }}
+          style={{
+            ...card,
+            padding: '18px 20px',
+            borderLeft: '4px solid #7c3aed',
+            cursor: 'pointer',
+            transition: 'box-shadow 0.18s ease-in-out',
+            userSelect: 'none',
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: 0.5,
+              }}
+            >
+              Refunds & Reversals
+            </span>
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: '#ede9fe',
+                color: '#7c3aed',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
+                />
+              </svg>
+            </span>
+          </div>
+          <div
+            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
+          >
+            AED{' '}
+            {(activeTab === 'payments' ? refundedTotal : txRefundedTotal).toLocaleString('en-US', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
+            Reversed transactions
+          </div>
+        </div>
+      </div>
+
       {/* ── Search Bar & Single Unified Filter Dropdown Box ── */}
       <div
         style={{
@@ -1198,7 +1569,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           style={{
             ...searchBar,
             flex: '1 1 300px',
-            maxWidth: 420,
+            maxWidth: 440,
             position: 'relative',
             borderColor: (activeTab === 'payments' ? paymentSearch : txSearch)
               ? brand.royal
@@ -1747,385 +2118,6 @@ export default function Payments({ defaultTab = 'payments' }) {
             </button>
           </div>
         )}
-      </div>
-
-      {/* ── Summary Metric Cards ── */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-          gap: 16,
-          marginBottom: 24,
-        }}
-      >
-        {/* 1. Collected Revenue */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'paid' ? 'all' : 'paid');
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter(txStatusFilter === 'success' ? 'all' : 'success');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #059669',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Collected Revenue
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#d1fae5',
-                color: '#059669',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            AED{' '}
-            {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div style={{ fontSize: 12, color: '#059669', fontWeight: 600, marginTop: 4 }}>
-            {activeTab === 'payments' ? 'From settled invoices' : 'From successful charges'}
-          </div>
-        </div>
-
-        {/* 2. Pending Invoices */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(
-                paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
-                  ? 'all'
-                  : 'pending'
-              );
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter(txStatusFilter === 'pending' ? 'all' : 'pending');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #d97706',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              {activeTab === 'payments' ? 'Pending Invoices' : 'Pending Transactions'}
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#fef3c7',
-                color: '#d97706',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            {activeTab === 'payments' ? pendingCount : txPendingCount}{' '}
-            <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
-              ({`AED ${(activeTab === 'payments' ? pendingTotal : txPendingTotal).toFixed(2)}`})
-            </span>
-          </div>
-          <div style={{ fontSize: 12, color: '#d97706', fontWeight: 600, marginTop: 4 }}>
-            {activeTab === 'payments'
-              ? 'Awaiting customer checkout / cash'
-              : 'Pending checkout & gateway clearance'}
-          </div>
-        </div>
-
-        {/* 3. Total Records */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter('all');
-              setPaymentsPage(1);
-            } else {
-              setTxStatusFilter('all');
-              setTxTypeFilter('all');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #2563eb',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Total Records
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#dbeafe',
-                color: '#2563eb',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            {activeTab === 'payments'
-              ? (paymentsMeta.total ?? payments.length)
-              : (transactionsMeta.total ?? transactions.length)}{' '}
-            {activeTab === 'payments' ? 'Invoices' : 'Records'}
-          </div>
-          <div style={{ fontSize: 12, color: '#2563eb', fontWeight: 600, marginTop: 4 }}>
-            All tracked bookings
-          </div>
-        </div>
-
-        {/* 4. Refunds & Reversals */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => {
-            if (activeTab === 'payments') {
-              setPaymentStatusFilter(paymentStatusFilter === 'refunded' ? 'all' : 'refunded');
-              setPaymentsPage(1);
-            } else {
-              setTxTypeFilter(txTypeFilter === 'refund' ? 'all' : 'refund');
-              setTransactionsPage(1);
-            }
-          }}
-          style={{
-            ...card,
-            padding: '20px 22px',
-            borderLeft: '4px solid #7c3aed',
-            cursor: 'pointer',
-            transition: 'all 0.18s ease-in-out',
-            userSelect: 'none',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.transform = 'translateY(-2px)';
-            e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.08)';
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 4px 20px rgba(10,35,66,0.03)';
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#64748b',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-              }}
-            >
-              Refunds & Reversals
-            </span>
-            <span
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: '#ede9fe',
-                color: '#7c3aed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"
-                />
-              </svg>
-            </span>
-          </div>
-          <div
-            style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
-          >
-            AED{' '}
-            {(activeTab === 'payments' ? refundedTotal : txRefundedTotal).toLocaleString('en-US', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}
-          </div>
-          <div style={{ fontSize: 12, color: '#7c3aed', fontWeight: 600, marginTop: 4 }}>
-            Reversed transactions
-          </div>
-        </div>
       </div>
 
       {/* Navigation Tabs Header */}
