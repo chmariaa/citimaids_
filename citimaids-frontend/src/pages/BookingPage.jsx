@@ -4,7 +4,11 @@ import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';
 import api from '../api/axios';
 import { formatUAEPhone } from '../utils/formatters';
-import DatePicker, { toYMD, formatFriendlyDate } from '../components/booking/DatePicker';
+import DatePicker, {
+  toYMD,
+  formatFriendlyDate,
+  getTodayGST,
+} from '../components/booking/DatePicker';
 import TimePicker, {
   isSlotPassedToday,
   isTimeWithinWorkingHours,
@@ -29,6 +33,24 @@ const propertyTypes = [
 ];
 
 export const uaeDistricts = {
+  Dubai: [
+    'Dubai Marina',
+    'Downtown Dubai',
+    'Jumeirah Beach Residence (JBR)',
+    'Palm Jumeirah',
+    'Business Bay',
+    'Jumeirah Lakes Towers (JLT)',
+    'Dubai Hills Estate',
+    'Arabian Ranches',
+    'Damac Hills',
+    'Al Barsha',
+    'Jumeirah Village Circle (JVC)',
+    'Jumeirah Village Triangle (JVT)',
+    'Dubai Creek Harbour',
+    'Mirdif',
+    'Deira / Bur Dubai',
+    'Other Dubai Area',
+  ],
   'Abu Dhabi': [
     'Al Reem Island',
     'Al Maryah Island',
@@ -45,35 +67,6 @@ export const uaeDistricts = {
     'Mohammed Bin Zayed City',
     'Other Abu Dhabi Area',
   ],
-  'Al Ain': [
-    'Al Jimi',
-    'Al Jahili',
-    'Al Foah',
-    'Zakher',
-    'Al Muwaiji',
-    'Hili',
-    'Al Maqam',
-    'Al Towayya',
-    'Other Al Ain Area',
-  ],
-  Dubai: [
-    'Downtown Dubai',
-    'Dubai Marina',
-    'Jumeirah Beach Residence (JBR)',
-    'Palm Jumeirah',
-    'Business Bay',
-    'Jumeirah Lakes Towers (JLT)',
-    'Dubai Hills Estate',
-    'Arabian Ranches',
-    'Damac Hills',
-    'Al Barsha',
-    'Jumeirah Village Circle (JVC)',
-    'Jumeirah Village Triangle (JVT)',
-    'Dubai Creek Harbour',
-    'Mirdif',
-    'Deira / Bur Dubai',
-    'Other Dubai Area',
-  ],
   Sharjah: [
     'Al Majaz',
     'Al Nahda',
@@ -88,6 +81,17 @@ export const uaeDistricts = {
     'Al Suyoh',
     'Al Rahmaniya',
     'Other Sharjah Area',
+  ],
+  'Al Ain': [
+    'Al Jimi',
+    'Al Jahili',
+    'Al Foah',
+    'Zakher',
+    'Al Muwaiji',
+    'Hili',
+    'Al Maqam',
+    'Al Towayya',
+    'Other Al Ain Area',
   ],
   Ajman: [
     'Al Nuaimiya',
@@ -162,12 +166,22 @@ export default function BookingPage() {
   const { settings } = useSettings();
 
   const activeCities = useMemo(() => {
-    if (!settings?.active_cities) return Object.keys(uaeDistricts);
-    const parsed = settings.active_cities
-      .split(',')
-      .map((c) => c.trim())
-      .filter((c) => uaeDistricts[c]);
-    return parsed.length > 0 ? parsed : Object.keys(uaeDistricts);
+    const preferredOrder = ['Dubai', 'Abu Dhabi', 'Sharjah'];
+    const baseList = settings?.active_cities
+      ? settings.active_cities
+          .split(',')
+          .map((c) => c.trim())
+          .filter((c) => uaeDistricts[c])
+      : preferredOrder;
+    const list = baseList.length > 0 ? baseList : preferredOrder;
+    return [...list].sort((a, b) => {
+      const idxA = preferredOrder.indexOf(a);
+      const idxB = preferredOrder.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.localeCompare(b);
+    });
   }, [settings?.active_cities]);
 
   const activeTimeSlots = useMemo(() => {
@@ -261,13 +275,13 @@ export default function BookingPage() {
     propertyType: 'Apartment',
     rooms: '2',
     bathrooms: '2',
-    date: toYMD(new Date()),
+    date: getTodayGST(),
     time: '',
     name: '',
     phone: '',
     email: '',
-    city: 'Abu Dhabi',
-    district: 'Al Reem Island',
+    city: 'Dubai',
+    district: 'Dubai Marina',
     streetAddress: '',
     zipCode: '',
     notes: '',
@@ -410,13 +424,13 @@ export default function BookingPage() {
       }
       if (!isTimeWithinWorkingHours(data.time)) {
         setTimeError(
-          'CitiMaids operating hours are 7:00 AM – 8:30 PM. We do not accept bookings outside working hours.'
+          'CitiMaids operating hours are 8:00 AM – 8:00 PM (GST). We do not accept bookings outside working hours.'
         );
         return;
       }
       if (isSlotPassedToday(data.date, data.time)) {
         setTimeError(
-          'The selected time has already passed for today. Please pick an upcoming time slot.'
+          'The selected time is unavailable for today (minimum 2-hour advance notice required). Please pick a later time slot or another date.'
         );
         return;
       }
@@ -425,7 +439,8 @@ export default function BookingPage() {
     if (step === 3) {
       const errs = {};
       if (!data.name.trim()) errs.name = 'Full name is required.';
-      if (!data.phone.trim()) errs.phone = 'Phone number is required.';
+      if (!data.phone.trim())
+        errs.phone = 'Phone number is required for building access and arrival updates.';
       else if (!/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) errs.phone = 'Enter a valid phone number.';
       if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
         errs.email = 'Enter a valid email address.';
@@ -437,8 +452,14 @@ export default function BookingPage() {
 
   const handleConfirm = async () => {
     setSubmitLoading(true);
-    const formattedAddress =
-      `${data.district ? data.district + ', ' : ''}${data.streetAddress}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`.trim();
+    const addressParts = [];
+    if (data.streetAddress?.trim()) addressParts.push(data.streetAddress.trim());
+    if (data.district?.trim()) addressParts.push(data.district.trim());
+    if (data.city?.trim()) addressParts.push(data.city.trim());
+    let formattedAddress = addressParts.join(', ');
+    if (data.zipCode?.trim()) {
+      formattedAddress += ` (Makani: ${data.zipCode.trim()})`;
+    }
     try {
       const payload = {
         // Client Details
@@ -469,7 +490,15 @@ export default function BookingPage() {
 
       setSubmitLoading(false);
       navigate('/booking-confirmation', {
-        state: { data, bookingId, service: selectedService, estimate },
+        state: {
+          data: {
+            ...data,
+            emirate: data.city || data.emirate,
+          },
+          bookingId,
+          service: selectedService,
+          estimate,
+        },
       });
     } catch (err) {
       console.error('Booking submission failed:', err);
@@ -1116,7 +1145,7 @@ export default function BookingPage() {
                   set('date', newDate);
                   setTimeError(null);
                 }}
-                minDate={toYMD(new Date())}
+                minDate={getTodayGST()}
                 label="Choose a Date"
               />
 
@@ -1186,10 +1215,10 @@ export default function BookingPage() {
                 Your address stays private — shared only with your assigned specialist.
               </p>
 
-              {/* City and District Selection */}
+              {/* Emirate and Area / Community Selection */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <span style={labelStyle}>City</span>
+                  <span style={labelStyle}>Emirate</span>
                   <select
                     value={data.city}
                     onChange={(e) => handleCityChange(e.target.value)}
@@ -1204,7 +1233,7 @@ export default function BookingPage() {
                 </div>
 
                 <div>
-                  <span style={labelStyle}>{data.city || 'UAE'} District</span>
+                  <span style={labelStyle}>Area / Community</span>
                   <select
                     value={data.district}
                     onChange={(e) => set('district', e.target.value)}
@@ -1237,10 +1266,10 @@ export default function BookingPage() {
                 />
               </div>
 
-              {/* Zip Code / Makani */}
+              {/* Makani Number / Location Code */}
               <div style={{ marginTop: 16 }}>
                 <span style={labelStyle}>
-                  Zip Code / Makani{' '}
+                  Makani Number / Location Code{' '}
                   <span
                     style={{
                       color: '#94a3b8',
@@ -1255,9 +1284,14 @@ export default function BookingPage() {
                 <input
                   type="text"
                   value={data.zipCode}
-                  onChange={(e) => set('zipCode', e.target.value)}
-                  placeholder="e.g. 6967"
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 15);
+                    set('zipCode', sanitized);
+                  }}
+                  maxLength={15}
+                  placeholder="e.g. 30284 95821 (10-digit Makani)"
                   style={inputStyle}
+                  aria-label="Makani Number or Location Code (optional)"
                 />
               </div>
 
@@ -1329,7 +1363,19 @@ export default function BookingPage() {
                 style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}
               >
                 <div>
-                  <span style={labelStyle}>Email</span>
+                  <span style={labelStyle}>
+                    Email{' '}
+                    <span
+                      style={{
+                        color: '#94a3b8',
+                        fontWeight: 400,
+                        textTransform: 'none',
+                        fontSize: 11,
+                      }}
+                    >
+                      (optional)
+                    </span>
+                  </span>
                   <input
                     type="email"
                     value={data.email}
@@ -1482,7 +1528,18 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'ADDRESS',
-                    value: `${data.district}${data.streetAddress ? ', ' + data.streetAddress : ''}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`,
+                    value: (() => {
+                      const parts = [];
+                      if (data.streetAddress?.trim()) parts.push(data.streetAddress.trim());
+                      if (data.district?.trim()) parts.push(data.district.trim());
+                      if (data.city?.trim()) parts.push(data.city.trim());
+                      let addr = parts.join(', ');
+                      if (data.zipCode?.trim()) {
+                        addr += ` (Makani: ${data.zipCode.trim()})`;
+                      }
+                      return addr || '—';
+                    })(),
+                    subValue: data.notes?.trim() ? data.notes.trim() : null,
                   },
                   {
                     icon: (
@@ -1509,15 +1566,17 @@ export default function BookingPage() {
                     key={row.label}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: row.subValue ? 'flex-start' : 'center',
                       gap: 14,
                       padding: '14px 20px',
                       background: i % 2 === 0 ? '#f8fafc' : '#fff',
                       borderBottom: i < 4 ? '1px solid #f1f5f9' : 'none',
                     }}
                   >
-                    <span style={{ fontSize: 14 }}>{row.icon}</span>
-                    <div>
+                    <span style={{ fontSize: 14, marginTop: row.subValue ? 2 : 0 }}>
+                      {row.icon}
+                    </span>
+                    <div style={{ flex: 1 }}>
                       <div
                         style={{
                           fontSize: 10,
@@ -1534,6 +1593,22 @@ export default function BookingPage() {
                       >
                         {row.value}
                       </div>
+                      {row.subValue && (
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: '#475569',
+                            marginTop: 4,
+                            background: '#f1f5f9',
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            display: 'inline-block',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, color: '#64748b' }}>Access Notes:</span>{' '}
+                          {row.subValue}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1598,19 +1673,34 @@ export default function BookingPage() {
                   borderTop: '2px solid #e2e8f0',
                 }}
               >
-                <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
-                  Total due on completion
-                </span>
-                <span
-                  style={{
-                    fontSize: 28,
-                    fontWeight: 900,
-                    color: '#0A2342',
-                    fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  }}
-                >
-                  AED {estimate.total}
-                </span>
+                <div>
+                  <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
+                    Total due on completion
+                  </span>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div
+                    style={{
+                      fontSize: 28,
+                      fontWeight: 900,
+                      color: '#0A2342',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    AED {estimate.total}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#059669',
+                      marginTop: 3,
+                    }}
+                  >
+                    Incl. 5% VAT
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -1849,7 +1939,7 @@ export default function BookingPage() {
                 {
                   icon: PinSmallIcon,
                   label: 'Address',
-                  value: data.streetAddress ? `${data.district}, ${data.city}` : '—',
+                  value: data.streetAddress ? `${data.streetAddress}, ${data.district}` : '—',
                 },
               ].map((row) => (
                 <div
@@ -1907,15 +1997,21 @@ export default function BookingPage() {
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{estimate.hours}</div>
               </div>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 900,
-                  color: '#0A2342',
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
-                }}
-              >
-                AED {estimate.total}
+              <div style={{ textAlign: 'right' }}>
+                <div
+                  style={{
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: '#0A2342',
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  AED {estimate.total}
+                </div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#059669', marginTop: 2 }}>
+                  Incl. 5% VAT
+                </div>
               </div>
             </div>
           </div>

@@ -11,6 +11,24 @@ export function toYMD(date) {
 }
 
 /**
+ * Returns today's date string (YYYY-MM-DD) in Gulf Standard Time (GST, Asia/Dubai).
+ */
+export function getTodayGST() {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const parts = formatter.formatToParts(new Date());
+  const map = {};
+  for (const { type, value } of parts) {
+    map[type] = value;
+  }
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+/**
  * Format a YYYY-MM-DD string into a human-friendly format
  */
 export function formatFriendlyDate(dateStr) {
@@ -49,7 +67,7 @@ const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 export default function DatePicker({
   value,
   onChange,
-  minDate = toYMD(new Date()),
+  minDate = getTodayGST(),
   label = 'Choose a Date',
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -157,10 +175,10 @@ export default function DatePicker({
 
   const handleJumpToToday = (e) => {
     e.stopPropagation();
-    const today = new Date();
-    const todayYMD = toYMD(today);
-    setViewYear(today.getFullYear());
-    setViewMonth(today.getMonth());
+    const todayYMD = getTodayGST();
+    const parts = todayYMD.split('-');
+    setViewYear(parseInt(parts[0], 10));
+    setViewMonth(parseInt(parts[1], 10) - 1);
     onChange(todayYMD);
     setIsOpen(false);
   };
@@ -172,7 +190,7 @@ export default function DatePicker({
     setIsOpen(false);
   };
 
-  const todayStr = toYMD(new Date());
+  const todayStr = getTodayGST();
 
   return (
     <div

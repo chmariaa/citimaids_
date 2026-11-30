@@ -1401,7 +1401,7 @@ export default function Bookings() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
@@ -1534,7 +1534,7 @@ export default function Bookings() {
                     key={booking.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
@@ -1642,7 +1642,7 @@ export default function Bookings() {
                     </div>
 
                     {/* Status (Clickable Dropdown Pill) */}
-                    <div onClick={(e) => e.stopPropagation()}>
+                    <div onClick={(e) => e.stopPropagation()} style={{ paddingRight: 28 }}>
                       {(() => {
                         const cfg =
                           BOOKING_STATUS_CONFIG[booking.status] || BOOKING_STATUS_CONFIG.pending;
@@ -1728,30 +1728,86 @@ export default function Bookings() {
 
                     {/* Actions */}
                     <div
-                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {/* WhatsApp ghost button */}
+                      <a
+                        href={getAdminDispatchWALink(
+                          booking,
+                          booking.status === 'completed' ? 'completed' : 'confirmed'
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="WhatsApp Client"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: 'transparent',
+                          color: '#16a34a',
+                          border: 'none',
+                          cursor: 'pointer',
+                          textDecoration: 'none',
+                          flexShrink: 0,
+                          transition: 'background 0.15s',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                        </svg>
+                      </a>
+
+                      {/* View Details ghost button */}
+                      <button
+                        type="button"
+                        title="View Details"
+                        onClick={() => navigate(`/admin/bookings/${booking.id}`)}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: 'transparent',
+                          color: '#2563eb',
+                          border: 'none',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          transition: 'background 0.15s',
+                        }}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+
+                      {/* Three-dot overflow menu — Edit, Print Manifest, Delete */}
                       <ActionMenu
-                        title="Booking Options"
+                        title="More Actions"
+                        ghost
                         items={[
-                          {
-                            label: 'View Details',
-                            icon: (
-                              <svg
-                                width="15"
-                                height="15"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            ),
-                            color: '#1d4ed8',
-                            onClick: () => navigate(`/admin/bookings/${booking.id}`),
-                          },
                           {
                             label: 'Edit Booking',
                             icon: (
@@ -1772,24 +1828,6 @@ export default function Bookings() {
                             ),
                             color: '#b45309',
                             onClick: () => openEditModal(booking),
-                          },
-                          {
-                            label: 'WhatsApp Client',
-                            icon: (
-                              <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                              </svg>
-                            ),
-                            color: '#16a34a',
-                            hoverBg: '#f0fdf4',
-                            hoverColor: '#15803d',
-                            onClick: () => {
-                              const url = getAdminDispatchWALink(
-                                booking,
-                                booking.status === 'completed' ? 'completed' : 'confirmed'
-                              );
-                              window.open(url, '_blank');
-                            },
                           },
                           {
                             label: 'Print Manifest',
