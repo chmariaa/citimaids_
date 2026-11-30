@@ -56,7 +56,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Bookings (admin)
     Route::get('/bookings', [BookingController::class, 'index']);
-    Route::post('/bookings', [BookingController::class, 'store']);
     Route::get('/bookings/{id}', [BookingController::class, 'show']);
     Route::put('/bookings/{id}', [BookingController::class, 'update']);
     Route::patch('/bookings/{id}/status', [BookingController::class, 'updateStatus']);
@@ -80,6 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Reviews (admin management)
     Route::get('/admin/reviews', [ReviewController::class, 'adminIndex']);
+    Route::post('/admin/reviews', [ReviewController::class, 'adminStore']);
     Route::put('/reviews/{id}', [ReviewController::class, 'update']);
     Route::patch('/reviews/{id}/status', [ReviewController::class, 'updateStatus']);
     Route::delete('/reviews/{id}', [ReviewController::class, 'destroy']);

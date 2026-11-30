@@ -22,6 +22,7 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
+<<<<<<< HEAD
 import { useSettings } from '../../hooks/useSettings';
 import {
   formatUAEPhone,
@@ -32,6 +33,9 @@ import {
   CustomSelect,
   CustomTimePicker,
 } from './BookingEditComponents';
+=======
+import ActionMenu from './ActionMenu';
+>>>>>>> origin/main
 
 /* Status tabs matching Services tab layout with counts (Blue brand palette only, matching Services section) */
 const STATUS_TABS = [
@@ -1409,8 +1413,12 @@ export default function Bookings() {
             <div
               style={{
                 display: 'grid',
+<<<<<<< HEAD
                 gridTemplateColumns:
                   '95px minmax(180px, 1.4fr) minmax(160px, 1.2fr) minmax(130px, 1fr) 115px 110px',
+=======
+                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+>>>>>>> origin/main
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
@@ -1542,8 +1550,12 @@ export default function Bookings() {
                     key={booking.id}
                     style={{
                       display: 'grid',
+<<<<<<< HEAD
                       gridTemplateColumns:
                         '95px minmax(180px, 1.4fr) minmax(160px, 1.2fr) minmax(130px, 1fr) 115px 110px',
+=======
+                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+>>>>>>> origin/main
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
@@ -1737,6 +1749,7 @@ export default function Bookings() {
 
                     {/* Actions */}
                     <div
+<<<<<<< HEAD
                       style={{
                         display: 'flex',
                         gap: 6,
@@ -1744,9 +1757,13 @@ export default function Bookings() {
                         justifyContent: 'flex-end',
                         position: 'relative',
                       }}
+=======
+                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+>>>>>>> origin/main
                       onClick={(e) => e.stopPropagation()}
                       data-menu-container
                     >
+<<<<<<< HEAD
                       {/* WhatsApp Client — Always Visible */}
                       <a
                         href={getAdminDispatchWALink(
@@ -1857,6 +1874,90 @@ export default function Bookings() {
                           <circle cx="12" cy="19" r="2" />
                         </svg>
                       </button>
+=======
+                      <ActionMenu
+                        title="Booking Options"
+                        items={[
+                          {
+                            label: 'View Details',
+                            icon: (
+                              <svg
+                                width="15"
+                                height="15"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            ),
+                            color: '#1d4ed8',
+                            onClick: () => navigate(`/admin/bookings/${booking.id}`),
+                          },
+                          {
+                            label: 'Edit Booking',
+                            icon: (
+                              <svg
+                                width="15"
+                                height="15"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                />
+                              </svg>
+                            ),
+                            color: '#b45309',
+                            onClick: () => openEditModal(booking),
+                          },
+                          {
+                            label: 'WhatsApp Client',
+                            icon: (
+                              <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                              </svg>
+                            ),
+                            color: '#16a34a',
+                            hoverBg: '#f0fdf4',
+                            hoverColor: '#15803d',
+                            onClick: () => {
+                              const url = getAdminDispatchWALink(
+                                booking,
+                                booking.status === 'completed' ? 'completed' : 'confirmed'
+                              );
+                              window.open(url, '_blank');
+                            },
+                          },
+                          {
+                            label: 'Delete Booking',
+                            icon: (
+                              <svg
+                                width="15"
+                                height="15"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6l-1 14H6L5 6" />
+                                <path d="M10 11v6M14 11v6M9 6V4h6v2" />
+                              </svg>
+                            ),
+                            danger: true,
+                            dividerBefore: true,
+                            onClick: () => setDeleteBooking(booking),
+                          },
+                        ]}
+                      />
+>>>>>>> origin/main
                     </div>
                   </div>
                 );
