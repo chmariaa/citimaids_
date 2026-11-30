@@ -1251,10 +1251,10 @@ export default function BookingPage() {
                 />
               </div>
 
-              {/* Makani / Onwani Code */}
+              {/* Makani Number / Location Code */}
               <div style={{ marginTop: 16 }}>
                 <span style={labelStyle}>
-                  Makani / Onwani Code{' '}
+                  Makani Number / Location Code{' '}
                   <span
                     style={{
                       color: '#94a3b8',
@@ -1269,9 +1269,14 @@ export default function BookingPage() {
                 <input
                   type="text"
                   value={data.zipCode}
-                  onChange={(e) => set('zipCode', e.target.value)}
-                  placeholder="e.g. 30284 95821"
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 15);
+                    set('zipCode', sanitized);
+                  }}
+                  maxLength={15}
+                  placeholder="e.g. 30284 95821 (10-digit Makani)"
                   style={inputStyle}
+                  aria-label="Makani Number or Location Code (optional)"
                 />
               </div>
 
