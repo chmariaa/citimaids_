@@ -11,6 +11,7 @@ import {
   outlineBtn as outlineBtnToken,
   inputStyle as inputStyleToken,
   avatar,
+  getClientAvatarColor,
 } from './adminStyles';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 
@@ -137,16 +138,7 @@ export default function ClientDetail() {
         .toUpperCase()
         .slice(0, 2)
     : 'CM';
-  const avatarColors = [
-    '#2563eb',
-    '#7c3aed',
-    '#ec4899',
-    '#d97706',
-    '#059669',
-    '#0891b2',
-    '#dc2626',
-  ];
-  const avatarColor = avatarColors[client.id % avatarColors.length];
+  const avatarColor = getClientAvatarColor(client);
 
   // Stats & Insights
   const totalBookings = client.bookings?.length || 0;

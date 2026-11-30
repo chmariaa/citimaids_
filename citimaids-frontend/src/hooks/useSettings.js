@@ -20,6 +20,7 @@ const DEFAULT_SETTINGS = {
   active_cities: 'Abu Dhabi, Dubai, Sharjah',
   timezone: 'Asia/Dubai',
   currency: 'AED',
+  time_format: '12h',
 };
 
 let globalSettings = DEFAULT_SETTINGS;

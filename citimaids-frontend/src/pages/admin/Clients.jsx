@@ -14,9 +14,8 @@ import {
   searchInput,
   avatar as avatarToken,
   inputStyle as inputStyleToken,
+  getClientAvatarColor,
 } from './adminStyles';
-
-const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2', '#dc2626'];
 
 export default function Clients() {
   const navigate = useNavigate();
@@ -686,7 +685,7 @@ export default function Clients() {
                   .join('')
                   .toUpperCase()
                   .slice(0, 2);
-                const color = avatarColors[idx % avatarColors.length];
+                const color = getClientAvatarColor(client);
                 const bookingCount = client.bookings_count ?? client.bookings?.length ?? 0;
                 const lastBooking = client.last_booking_date
                   ? new Date(client.last_booking_date).toLocaleDateString('en-US', {

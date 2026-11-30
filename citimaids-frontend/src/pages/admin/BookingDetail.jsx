@@ -12,12 +12,62 @@ import {
   statusBadge,
   idBadge,
   avatar,
+  getClientAvatarColor,
+  inputStyle,
+  selectStyle,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
+import {
+  formatUAEPhone,
+  autoCompleteGmail,
+  extractCustomerNote,
+  extractMetadataPrefix,
+  extractBookingTime,
+  CustomSelect,
+  CustomTimePicker,
+} from './BookingEditComponents';
+import { useSettings } from '../../hooks/useSettings';
 
 const statusFlow = ['pending', 'confirmed', 'completed', 'cancelled'];
-const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2'];
+
+const TIME_SLOTS = [
+  'Morning (08:00 - 12:00)',
+  'Afternoon (13:00 - 17:00)',
+  'Evening (17:00 - 21:00)',
+  'Custom Time',
+];
+
+const BOOKING_STATUS_CONFIG = {
+  pending: {
+    color: '#b45309',
+    bg: '#fef3c7',
+    border: '#fde68a',
+    dot: '#d97706',
+    label: 'Pending',
+  },
+  confirmed: {
+    color: '#1d4ed8',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+    dot: '#2563eb',
+    label: 'Confirmed',
+  },
+  completed: {
+    color: '#166534',
+    bg: '#f0fdf4',
+    border: '#dcfce7',
+    dot: '#16a34a',
+    label: 'Completed',
+  },
+  cancelled: {
+    color: '#991b1b',
+    bg: '#fef2f2',
+    border: '#fecaca',
+    dot: '#dc2626',
+    label: 'Cancelled',
+  },
+};
 
 const STATUS_THEMES = {
   pending: {
@@ -87,6 +137,8 @@ const STATUS_THEMES = {
 };
 
 export default function BookingDetail() {
+  const { settings } = useSettings();
+  const is12Hour = (settings?.time_format || '12h') !== '24h';
   const { id } = useParams();
   const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
@@ -98,6 +150,37 @@ export default function BookingDetail() {
   const [toast, setToast] = useState(null);
   const [showManifest, setShowManifest] = useState(false);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+
+  // Quick Status change confirmation state
+  const [statusModal, setStatusModal] = useState(null); // { newStatus }
+  const [statusUpdating, setStatusUpdating] = useState(false);
+
+  // Edit Booking Modal state
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    contactNumber: '',
+    email: '',
+    serviceId: '',
+    preferredDate: '',
+    preferredTime: '09:00 AM',
+    address: '',
+    totalAmount: '',
+    notes: '',
+  });
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [services, setServices] = useState([]);
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setIsScrolled(window.scrollY > 20);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const handleCreateInvoice = async () => {
     setInvoiceLoading(true);
@@ -166,28 +249,153 @@ export default function BookingDetail() {
     }
   };
 
-  const handleStatusUpdate = async () => {
-    if (!selectedStatus || selectedStatus === booking?.status) return;
+  const executeStatusChange = async (newStatus) => {
+    setStatusUpdating(true);
     setSaving(true);
     try {
-      const res = await api.patch(`/bookings/${id}/status`, { status: selectedStatus });
+      const res = await api.patch(`/bookings/${id}/status`, { status: newStatus });
       const updated = res.data?.booking;
       if (updated) {
         setBooking((prev) => ({
           ...prev,
           ...updated,
-          status: selectedStatus,
+          status: newStatus,
         }));
       } else {
-        setBooking((prev) => ({ ...prev, status: selectedStatus }));
+        setBooking((prev) => ({ ...prev, status: newStatus }));
       }
-      showToast('Booking status updated successfully!', 'success');
+      setSelectedStatus(newStatus);
+      setStatusModal(null);
+      const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
+      showToast(`Booking ${bookingIdStr} status updated to ${newLabel}.`, 'success');
     } catch (err) {
       console.error('Status update error:', err);
       const msg = err.response?.data?.message || 'Failed to update status.';
       showToast(msg, 'error');
     } finally {
+      setStatusUpdating(false);
       setSaving(false);
+    }
+  };
+
+  const handleStatusUpdate = async () => {
+    if (!selectedStatus || selectedStatus === booking?.status) return;
+    if (selectedStatus === 'completed' || selectedStatus === 'cancelled') {
+      setStatusModal({ newStatus: selectedStatus });
+      return;
+    }
+    await executeStatusChange(selectedStatus);
+  };
+
+  const openEditModal = async () => {
+    if (!booking) return;
+    if (services.length === 0) {
+      try {
+        const res = await api.get('/services');
+        setServices(res.data?.data || res.data || []);
+      } catch (err) {
+        console.error('Failed to load services:', err);
+      }
+    }
+
+    const initialTime = extractBookingTime(booking);
+    const customerNote = extractCustomerNote(booking.notes);
+
+    setEditForm({
+      name: booking.client?.name || '',
+      contactNumber: formatUAEPhone(booking.client?.contact_number || ''),
+      email: booking.client?.email || '',
+      serviceId: booking.service_id || booking.service?.id || '',
+      preferredDate: booking.preferred_date
+        ? booking.preferred_date.slice(0, 10)
+        : new Date().toISOString().split('T')[0],
+      preferredTime: initialTime,
+      address: booking.address || booking.client?.address || '',
+      totalAmount: booking.total_amount ? String(booking.total_amount) : '',
+      notes: customerNote,
+    });
+    setEditError('');
+    setEditModalOpen(true);
+  };
+
+  const handleUpdateBooking = async (e) => {
+    e.preventDefault();
+    setEditSubmitting(true);
+    setEditError('');
+
+    try {
+      let fullNotes = '';
+      const prefix = extractMetadataPrefix(booking.notes);
+      const timeStr = editForm.preferredTime ? `Time: ${editForm.preferredTime}` : '';
+      const userNote = editForm.notes.trim();
+
+      if (prefix) {
+        fullNotes = prefix;
+        if (timeStr) fullNotes += ` | ${timeStr}`;
+        if (userNote) fullNotes += ` | Notes: ${userNote}`;
+      } else {
+        if (timeStr && userNote) {
+          fullNotes = `${timeStr} | ${userNote}`;
+        } else if (timeStr) {
+          fullNotes = timeStr;
+        } else {
+          fullNotes = userNote;
+        }
+      }
+
+      const formattedEmail = editForm.email.trim() ? autoCompleteGmail(editForm.email.trim()) : '';
+
+      const payload = {
+        name: editForm.name.trim(),
+        contact_number: editForm.contactNumber.trim(),
+        service_id: Number(editForm.serviceId),
+        preferred_date: editForm.preferredDate,
+        preferred_time: editForm.preferredTime,
+        address: editForm.address.trim(),
+        total_amount: editForm.totalAmount ? Number(editForm.totalAmount) : undefined,
+        notes: fullNotes,
+      };
+
+      if (formattedEmail) {
+        payload.email = formattedEmail;
+      }
+
+      const res = await api.put(`/bookings/${id}`, payload);
+      const updated = res.data?.booking;
+      if (updated) {
+        setBooking((prev) => ({
+          ...prev,
+          ...updated,
+          client: updated.client || {
+            ...prev.client,
+            name: editForm.name,
+            contact_number: editForm.contactNumber,
+            email: editForm.email,
+            address: editForm.address,
+          },
+          service:
+            updated.service ||
+            services.find((s) => s.id === Number(editForm.serviceId)) ||
+            prev.service,
+        }));
+      } else {
+        fetchBooking();
+      }
+
+      showToast(`Booking ${bookingIdStr} updated successfully!`, 'success');
+      setEditModalOpen(false);
+    } catch (err) {
+      console.error('Error updating booking:', err);
+      const errData = err.response?.data;
+      let errMsg = 'Failed to update booking. Please check the inputs and try again.';
+      if (errData?.errors) {
+        errMsg = Object.values(errData.errors).flat().join(' ');
+      } else if (errData?.message) {
+        errMsg = errData.message;
+      }
+      setEditError(errMsg);
+    } finally {
+      setEditSubmitting(false);
     }
   };
 
@@ -229,7 +437,7 @@ export default function BookingDetail() {
         .toUpperCase()
         .slice(0, 2)
     : 'CM';
-  const avatarColor = avatarColors[booking.id % avatarColors.length];
+  const avatarColor = getClientAvatarColor(booking.client);
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
   const preferredDate = booking.preferred_date
     ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
@@ -256,8 +464,19 @@ export default function BookingDetail() {
                     .booking-detail-grid {
                         grid-template-columns: 1fr !important;
                     }
+                    .booking-detail-right-col {
+                        position: static !important;
+                        top: auto !important;
+                    }
                 }
                 @media (max-width: 640px) {
+                    .booking-detail-sticky-header {
+                        margin-left: -16px !important;
+                        margin-right: -16px !important;
+                        margin-top: -18px !important;
+                        padding-left: 16px !important;
+                        padding-right: 16px !important;
+                    }
                     .booking-detail-subgrid {
                         grid-template-columns: 1fr !important;
                     }
@@ -276,22 +495,31 @@ export default function BookingDetail() {
             position: 'fixed',
             top: 24,
             right: 24,
-            zIndex: 9999,
-            padding: '14px 22px',
-            borderRadius: 14,
+            zIndex: 99999,
+            padding: '13px 20px',
+            borderRadius: 16,
             fontSize: 14,
             fontWeight: 600,
-            background: toast.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+            background:
+              toast.type === 'success' ? 'rgba(5, 150, 105, 0.18)' : 'rgba(220, 38, 38, 0.18)',
+            color: toast.type === 'success' ? '#065f46' : '#991b1b',
+            border: `1px solid ${toast.type === 'success' ? 'rgba(5,150,105,0.35)' : 'rgba(220,38,38,0.35)'}`,
+            backdropFilter: 'blur(16px) saturate(180%)',
+            WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+            boxShadow:
+              toast.type === 'success'
+                ? '0 8px 32px rgba(5,150,105,0.18), 0 2px 8px rgba(0,0,0,0.06)'
+                : '0 8px 32px rgba(220,38,38,0.18), 0 2px 8px rgba(0,0,0,0.06)',
             display: 'flex',
             alignItems: 'center',
-            gap: 8,
+            gap: 10,
+            animation: 'fadeIn 0.2s ease-out',
+            minWidth: 260,
           }}
         >
           <svg
-            width="16"
-            height="16"
+            width="18"
+            height="18"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -303,113 +531,155 @@ export default function BookingDetail() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             )}
           </svg>
-          {toast.msg}
+          <span>{toast.msg}</span>
         </div>
       )}
 
-      {/* Header */}
+      {/* Sticky Top Header */}
       <div
+        className="booking-detail-sticky-header"
         style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 30,
+          background: isScrolled ? 'rgba(248, 250, 252, 0.95)' : '#f8fafc',
+          backdropFilter: isScrolled ? 'blur(10px) saturate(180%)' : 'none',
+          WebkitBackdropFilter: isScrolled ? 'blur(10px) saturate(180%)' : 'none',
+          borderBottom: isScrolled ? '1px solid #e2e8f0' : '1px solid transparent',
+          boxShadow: isScrolled ? '0 4px 20px -2px rgba(10, 35, 66, 0.06)' : 'none',
+          marginLeft: -36,
+          marginRight: -36,
+          marginTop: -32,
+          paddingLeft: 36,
+          paddingRight: 36,
+          paddingTop: isScrolled ? 14 : 26,
+          paddingBottom: isScrolled ? 14 : 20,
+          marginBottom: 20,
+          transition:
+            'padding 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: 28,
           flexWrap: 'wrap',
           gap: 16,
         }}
       >
         <div>
+          {!isScrolled && (
+            <button
+              onClick={() => navigate('/admin/bookings')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                color: '#64748b',
+                background: 'none',
+                border: 'none',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                padding: 0,
+                marginBottom: 6,
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              Back to Bookings
+            </button>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {isScrolled && (
+              <button
+                onClick={() => navigate('/admin/bookings')}
+                title="Back to Bookings"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: '#fff',
+                  border: `1px solid ${brand.border}`,
+                  color: '#64748b',
+                  cursor: 'pointer',
+                  padding: 0,
+                  transition: 'all 0.15s',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = '#f1f5f9';
+                  e.currentTarget.style.color = brand.navy;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = '#fff';
+                  e.currentTarget.style.color = '#64748b';
+                }}
+              >
+                <svg
+                  width="14"
+                  height="14"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+            )}
+
+            <h1
+              style={{
+                ...pageTitle,
+                fontSize: isScrolled ? 20 : 26,
+                margin: 0,
+                transition: 'font-size 0.15s ease',
+              }}
+            >
+              Booking {bookingIdStr}
+            </h1>
+          </div>
+
+          {!isScrolled && (
+            <p style={{ ...pageSubtitle, margin: '4px 0 0' }}>Submitted on {createdAt}</p>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', position: 'relative' }}>
+          {/* Primary: Edit Booking */}
           <button
-            onClick={() => navigate('/admin/bookings')}
+            type="button"
+            onClick={openEditModal}
             style={{
+              ...solidBtn,
+              transition: 'all 0.18s ease-in-out',
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              color: '#64748b',
-              background: 'none',
-              border: 'none',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: 0,
-              marginBottom: 8,
-            }}
-          >
-            <svg
-              width="14"
-              height="14"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth="2.5"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-            Back to Bookings
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h1 style={pageTitle}>Booking {bookingIdStr}</h1>
-            <span style={statusBadge(booking.status)}>
-              <span
-                style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }}
-              />
-              {booking.status?.charAt(0).toUpperCase() + booking.status?.slice(1)}
-            </span>
-          </div>
-          <p style={pageSubtitle}>Submitted on {createdAt}</p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          {/* Quick WhatsApp Dispatch Action */}
-          <a
-            href={getAdminDispatchWALink(
-              booking,
-              booking.status === 'completed' ? 'completed' : 'confirmed'
-            )}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              ...solidBtn,
-              background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
-              color: '#fff',
-              textDecoration: 'none',
-              boxShadow: '0 4px 14px rgba(22, 163, 74, 0.25)',
-              transition: 'all 0.18s ease-in-out',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.transform = 'translateY(-1px)';
-              e.currentTarget.style.boxShadow = '0 6px 18px rgba(22, 163, 74, 0.35)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 14px rgba(22, 163, 74, 0.25)';
-            }}
-          >
-            <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-            </svg>
-            WhatsApp Customer
-          </a>
-          <button
-            onClick={() => setShowManifest(true)}
-            style={{
-              ...outlineBtn,
-              transition: 'all 0.18s ease-in-out',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-1px)';
-              e.currentTarget.style.boxShadow = '0 4px 12px rgba(10, 35, 66, 0.08)';
-              e.currentTarget.style.background = '#f8fafc';
+              e.currentTarget.style.boxShadow = '0 6px 18px rgba(10, 35, 66, 0.28)';
+              e.currentTarget.style.opacity = '0.9';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.transform = 'translateY(0)';
               e.currentTarget.style.boxShadow = 'none';
-              e.currentTarget.style.background = '#fff';
+              e.currentTarget.style.opacity = '1';
             }}
           >
             <svg
-              width="15"
-              height="15"
+              width="13"
+              height="13"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -418,11 +688,205 @@ export default function BookingDetail() {
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
               />
             </svg>
-            Print Manifest
+            Edit Booking
           </button>
+
+          {/* Overflow ⋮ menu */}
+          <div style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setOverflowOpen((v) => !v)}
+              title="More actions"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 36,
+                height: 36,
+                borderRadius: 10,
+                background: '#fff',
+                border: `1.5px solid ${brand.border}`,
+                color: '#64748b',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                fontSize: 18,
+                fontWeight: 800,
+                letterSpacing: 1,
+                lineHeight: 1,
+                padding: 0,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = '#f1f5f9';
+                e.currentTarget.style.color = brand.navy;
+                e.currentTarget.style.borderColor = '#cbd5e1';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.color = '#64748b';
+                e.currentTarget.style.borderColor = brand.border;
+              }}
+            >
+              ⋮
+            </button>
+
+            {overflowOpen && (
+              <>
+                {/* Backdrop to close on outside click */}
+                <div
+                  style={{ position: 'fixed', inset: 0, zIndex: 39 }}
+                  onClick={() => setOverflowOpen(false)}
+                />
+                {/* Dropdown panel */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '110%',
+                    right: 0,
+                    zIndex: 40,
+                    background: '#fff',
+                    border: `1px solid ${brand.border}`,
+                    borderRadius: 14,
+                    boxShadow: '0 8px 30px rgba(10,35,66,0.12), 0 2px 8px rgba(10,35,66,0.06)',
+                    minWidth: 210,
+                    padding: '6px',
+                    animation: 'fadeIn 0.12s ease-out',
+                  }}
+                >
+                  {/* WhatsApp Customer */}
+                  <a
+                    href={getAdminDispatchWALink(
+                      booking,
+                      booking.status === 'completed' ? 'completed' : 'confirmed'
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOverflowOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#15803d',
+                      textDecoration: 'none',
+                      transition: 'background 0.12s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f0fdf4')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                    </svg>
+                    WhatsApp Customer
+                  </a>
+
+                  {/* Divider */}
+                  <div style={{ height: 1, background: '#f1f5f9', margin: '4px 6px' }} />
+
+                  {/* Print Manifest */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowManifest(true);
+                      setOverflowOpen(false);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#334155',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background 0.12s ease',
+                      fontFamily: 'inherit',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                      />
+                    </svg>
+                    Print Manifest
+                  </button>
+
+                  {/* Copy Tracking Link */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(
+                        `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
+                      );
+                      showToast('Tracking link copied!', 'success');
+                      setOverflowOpen(false);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      width: '100%',
+                      padding: '9px 12px',
+                      borderRadius: 9,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#334155',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'background 0.12s ease',
+                      fontFamily: 'inherit',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M14.828 14.828a4 4 0 015.656 0l4-4a4 4 0 01-5.656-5.656l-1.102 1.101"
+                      />
+                    </svg>
+                    Copy Tracking Link
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -640,42 +1104,188 @@ export default function BookingDetail() {
               />
             </div>
 
-            {booking.notes && (
-              <div
-                style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}
+            {(() => {
+              // Extract only the customer-typed access note from the structured notes string
+              // Format: "Property: ... | Time: ... | Est: AED ... | Notes: <customer text>"
+              const rawNotes = booking.notes || '';
+              const notesMatch = rawNotes.match(/\|\s*Notes:\s*(.+)$/i);
+              const accessNote = notesMatch ? notesMatch[1].trim() : '';
+              const isStructured =
+                rawNotes.startsWith('Property:') ||
+                rawNotes.startsWith('Slot:') ||
+                rawNotes.startsWith('Time:');
+              const displayNote = isStructured ? accessNote : rawNotes.trim();
+              return displayNote ? (
+                <div
+                  style={{ marginTop: 22, paddingTop: 18, borderTop: `1px solid ${brand.border}` }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: '#64748b',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.8,
+                      marginBottom: 8,
+                    }}
+                  >
+                    Access &amp; Instructions
+                  </div>
+                  <div
+                    style={{
+                      background: brand.softBg,
+                      border: `1px solid ${brand.border}`,
+                      borderRadius: 12,
+                      padding: '14px 16px',
+                      fontSize: 13.5,
+                      color: brand.navy,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {displayNote}
+                  </div>
+                </div>
+              ) : null;
+            })()}
+          </div>
+
+          {/* Client Tracking & Dispatch Card */}
+          <div className="booking-detail-card" style={{ ...card, padding: '26px 28px' }}>
+            <h3
+              style={{
+                fontSize: 16,
+                fontWeight: 800,
+                color: brand.navy,
+                margin: '0 0 16px',
+                fontFamily: fonts.heading,
+              }}
+            >
+              Client Tracking & Dispatch
+            </h3>
+
+            <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
+              Clients can track their status live on our portal with their reference code:
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '10px 14px',
+                background: '#f8fafc',
+                border: `1px solid ${brand.border}`,
+                borderRadius: 12,
+                marginBottom: 20,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 12,
+                  fontFamily: 'monospace',
+                  fontWeight: 700,
+                  color: brand.navy,
+                  flex: 1,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
               >
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: '#64748b',
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: 0.8,
-                    marginBottom: 8,
-                  }}
-                >
-                  Access & Instructions
-                </div>
-                <div
-                  style={{
-                    background: brand.softBg,
-                    border: `1px solid ${brand.border}`,
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    fontSize: 13.5,
-                    color: brand.navy,
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {booking.notes}
-                </div>
-              </div>
-            )}
+                {`${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
+                  );
+                  showToast('Tracking link copied to clipboard!', 'success');
+                }}
+                title="Copy tracking link"
+                style={{
+                  border: 'none',
+                  background: '#e2e8f0',
+                  color: brand.navy,
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: fonts.heading,
+                  cursor: 'pointer',
+                  transition: 'background 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#cbd5e1')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = '#e2e8f0')}
+              >
+                Copy
+              </button>
+              <a
+                href={`/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open tracking portal"
+                style={{
+                  border: 'none',
+                  background: '#dbeafe',
+                  color: '#1d4ed8',
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  fontFamily: fonts.heading,
+                  cursor: 'pointer',
+                  textDecoration: 'none',
+                  transition: 'background 0.15s ease',
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = '#bfdbfe')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = '#dbeafe')}
+              >
+                Open
+              </a>
+            </div>
+
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: '#94a3b8',
+                textTransform: 'uppercase',
+                letterSpacing: 0.6,
+                marginBottom: 10,
+              }}
+            >
+              Quick WhatsApp Message Templates
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'confirmed')}
+                label='Send "Confirmed & Scheduled"'
+              />
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'en_route')}
+                label='Send "Crew En Route" Alert'
+              />
+              <WhatsAppTemplateButton
+                href={getAdminDispatchWALink(booking, 'completed')}
+                label='Send "Service Completed & Review"'
+              />
+            </div>
           </div>
         </div>
 
-        {/* Right Column */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {/* Right Column (Sticky) */}
+        <div
+          className="booking-detail-right-col"
+          style={{
+            position: 'sticky',
+            top: 86,
+            alignSelf: 'start',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 24,
+          }}
+        >
           {/* Status Management Card */}
           <div style={{ ...card, padding: '26px' }}>
             <h3
@@ -798,40 +1408,6 @@ export default function BookingDetail() {
                         {theme.subtitle}
                       </div>
                     </div>
-
-                    {/* ONLY show badge on the currently CHOSEN button. The previous button loses its badge and has NO color */}
-                    {isSelected && (
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 800,
-                          color: '#ffffff',
-                          background: 'rgba(255, 255, 255, 0.24)',
-                          border: '1px solid rgba(255, 255, 255, 0.4)',
-                          padding: '3px 8px',
-                          borderRadius: 6,
-                          letterSpacing: 0.6,
-                          textTransform: 'uppercase',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          flexShrink: 0,
-                          backdropFilter: 'blur(4px)',
-                        }}
-                      >
-                        <svg
-                          width="10"
-                          height="10"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                        {s === booking?.status ? 'CURRENT' : 'CHOSEN'}
-                      </span>
-                    )}
                   </button>
                 );
               })}
@@ -933,84 +1509,72 @@ export default function BookingDetail() {
                 marginBottom: 16,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    background: '#eff6ff',
-                    color: brand.royal,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg
-                    width="16"
-                    height="16"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth="2"
+              <h3
+                style={{
+                  fontSize: 16,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  margin: 0,
+                  fontFamily: fonts.heading,
+                }}
+              >
+                Billing & Invoicing
+              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                {booking.payment || booking.payments?.[0] ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/admin/payments?tab=payments&search=${encodeURIComponent((booking.payment || booking.payments[0]).reference_number)}`
+                        )
+                      }
+                      style={{
+                        border: 'none',
+                        background: brand.softBg,
+                        color: brand.royal,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: 20,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontFamily: fonts.heading,
+                        transition: 'all 0.15s ease',
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#dbeafe';
+                        e.currentTarget.style.color = '#1d4ed8';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = brand.softBg;
+                        e.currentTarget.style.color = brand.royal;
+                      }}
+                    >
+                      View in Ledger
+                      <span style={{ fontSize: 12 }}>→</span>
+                    </button>
+                  </>
+                ) : (
+                  <span
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      border: '1px solid #fecaca',
+                    }}
                   >
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <path d="M2 10h20" />
-                  </svg>
-                </div>
-                <h3
-                  style={{
-                    fontSize: 15,
-                    fontWeight: 800,
-                    color: brand.navy,
-                    margin: 0,
-                    fontFamily: fonts.heading,
-                  }}
-                >
-                  Billing & Invoicing
-                </h3>
+                    NO INVOICE
+                  </span>
+                )}
               </div>
-              {booking.payment || booking.payments?.[0] ? (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    background:
-                      (booking.payment || booking.payments[0]).status === 'paid'
-                        ? '#ecfdf5'
-                        : (booking.payment || booking.payments[0]).status === 'unpaid'
-                          ? '#fffbeb'
-                          : '#eff6ff',
-                    color:
-                      (booking.payment || booking.payments[0]).status === 'paid'
-                        ? '#059669'
-                        : (booking.payment || booking.payments[0]).status === 'unpaid'
-                          ? '#d97706'
-                          : '#2563eb',
-                    border: `1px solid ${(booking.payment || booking.payments[0]).status === 'paid' ? '#a7f3d0' : (booking.payment || booking.payments[0]).status === 'unpaid' ? '#fde68a' : '#bfdbfe'}`,
-                  }}
-                >
-                  {(booking.payment || booking.payments[0]).status?.toUpperCase() || 'UNPAID'}
-                </span>
-              ) : (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    background: '#fef2f2',
-                    color: '#dc2626',
-                    border: '1px solid #fecaca',
-                  }}
-                >
-                  NO INVOICE
-                </span>
-              )}
             </div>
 
             {booking.payment || booking.payments?.[0] ? (
@@ -1060,35 +1624,6 @@ export default function BookingDetail() {
                           display: 'flex',
                           justifyContent: 'space-between',
                           alignItems: 'center',
-                          marginBottom: 8,
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: 11,
-                            color: '#64748b',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          Payment Method
-                        </span>
-                        <span
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 600,
-                            color: brand.navy,
-                            textTransform: 'capitalize',
-                          }}
-                        >
-                          {p.payment_method?.replace(/_/g, ' ') || 'Cash on Completion'}
-                        </span>
-                      </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
                           paddingTop: 8,
                           borderTop: '1px solid #e2e8f0',
                         }}
@@ -1109,73 +1644,58 @@ export default function BookingDetail() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {p.status !== 'paid' && (
                       <button
                         type="button"
-                        onClick={() =>
-                          navigate(
-                            `/admin/payments?tab=payments&search=${encodeURIComponent(p.reference_number)}`
-                          )
-                        }
+                        disabled={invoiceLoading}
+                        onClick={() => handleMarkPaid(p.id)}
                         style={{
-                          ...solidBtn,
-                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
                           justifyContent: 'center',
-                          padding: '10px 16px',
-                          fontSize: 12.5,
-                          background: 'linear-gradient(135deg, #0A2342 0%, #1d4ed8 100%)',
-                          color: '#fff',
-                          border: 'none',
-                          boxShadow: '0 4px 14px rgba(10, 35, 66, 0.18)',
+                          gap: 8,
+                          width: '100%',
+                          padding: '11px 16px',
+                          borderRadius: 12,
+                          fontSize: 13,
+                          fontWeight: 700,
+                          fontFamily: fonts.heading,
+                          background: '#f0fdf4',
+                          border: '1px solid #bbf7d0',
+                          color: '#15803d',
+                          cursor: invoiceLoading ? 'not-allowed' : 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!invoiceLoading) {
+                            e.currentTarget.style.background = '#dcfce7';
+                            e.currentTarget.style.borderColor = '#86efac';
+                            e.currentTarget.style.color = '#166534';
+                            e.currentTarget.style.transform = 'translateY(-1px)';
+                            e.currentTarget.style.boxShadow = '0 4px 14px rgba(22, 101, 52, 0.12)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = '#f0fdf4';
+                          e.currentTarget.style.borderColor = '#bbf7d0';
+                          e.currentTarget.style.color = '#15803d';
+                          e.currentTarget.style.transform = 'none';
+                          e.currentTarget.style.boxShadow = 'none';
                         }}
                       >
                         <svg
-                          width="14"
-                          height="14"
+                          width="15"
+                          height="15"
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
-                          strokeWidth="2"
+                          strokeWidth="2.5"
                         >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                          />
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                         </svg>
-                        View Invoice in Billing Ledger →
+                        {invoiceLoading ? 'Updating Payment...' : 'Mark Invoice as Paid'}
                       </button>
-
-                      {p.status !== 'paid' && (
-                        <button
-                          type="button"
-                          disabled={invoiceLoading}
-                          onClick={() => handleMarkPaid(p.id)}
-                          style={{
-                            ...outlineBtn,
-                            width: '100%',
-                            justifyContent: 'center',
-                            padding: '9px 16px',
-                            fontSize: 12.5,
-                            color: '#059669',
-                            borderColor: '#a7f3d0',
-                            background: '#ecfdf5',
-                          }}
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                          >
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          </svg>
-                          Mark Invoice as Paid
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
                 );
               })()
@@ -1281,194 +1801,6 @@ export default function BookingDetail() {
               </div>
             )}
           </div>
-
-          {/* Customer Tracking & WhatsApp Dispatch Card */}
-          <div style={{ ...card, padding: '24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-              <div
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
-                  background: '#f0fdf4',
-                  color: '#16a34a',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                </svg>
-              </div>
-              <h3
-                style={{
-                  fontSize: 15,
-                  fontWeight: 800,
-                  color: brand.navy,
-                  margin: 0,
-                  fontFamily: fonts.heading,
-                }}
-              >
-                Client Tracking & Dispatch
-              </h3>
-            </div>
-
-            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>
-              Clients can track their status live on our portal with their reference code:
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 12px',
-                background: '#f8fafc',
-                border: `1px solid ${brand.border}`,
-                borderRadius: 10,
-                marginBottom: 16,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  fontWeight: 700,
-                  color: brand.navy,
-                  flex: 1,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {`${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(
-                    `${window.location.origin}/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`
-                  );
-                  showToast('Tracking link copied to clipboard!', 'success');
-                }}
-                title="Copy tracking link"
-                style={{
-                  border: 'none',
-                  background: '#e2e8f0',
-                  color: brand.navy,
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Copy
-              </button>
-              <a
-                href={`/track-booking?ref=CM-${String(booking.id).padStart(5, '0')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open tracking portal"
-                style={{
-                  border: 'none',
-                  background: '#dbeafe',
-                  color: '#1d4ed8',
-                  padding: '5px 10px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textDecoration: 'none',
-                }}
-              >
-                Open
-              </a>
-            </div>
-
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: '#94a3b8',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-                marginBottom: 8,
-              }}
-            >
-              Quick WhatsApp Message Templates
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <a
-                href={getAdminDispatchWALink(booking, 'confirmed')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#f0fdf4',
-                  border: '1px solid #bbf7d0',
-                  color: '#15803d',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Confirmed & Scheduled"</span>
-                <span>➔</span>
-              </a>
-              <a
-                href={getAdminDispatchWALink(booking, 'en_route')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#fffbeb',
-                  border: '1px solid #fef3c7',
-                  color: '#b45309',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Crew En Route" Alert</span>
-                <span>➔</span>
-              </a>
-              <a
-                href={getAdminDispatchWALink(booking, 'completed')}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '10px 14px',
-                  borderRadius: 10,
-                  background: '#f5f3ff',
-                  border: '1px solid #ede9fe',
-                  color: '#6d28d9',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <span>Send "Service Completed & Review"</span>
-                <span>➔</span>
-              </a>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -1476,7 +1808,473 @@ export default function BookingDetail() {
       {showManifest && (
         <PrintManifestModal booking={booking} onClose={() => setShowManifest(false)} />
       )}
+
+      {/* ── QUICK STATUS CHANGE CONFIRMATION MODAL ── */}
+      {statusModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            background: 'rgba(10,35,66,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+          }}
+          onClick={() => !statusUpdating && setStatusModal(null)}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 20,
+              padding: '32px 28px',
+              maxWidth: 400,
+              width: '100%',
+              boxShadow: '0 20px 60px rgba(10,35,66,0.25)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const cfg =
+                BOOKING_STATUS_CONFIG[statusModal.newStatus] || BOOKING_STATUS_CONFIG.pending;
+              return (
+                <>
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: '50%',
+                      background: cfg.bg,
+                      border: `2px solid ${cfg.border}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 16px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+
+                  <h3
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      margin: '0 0 8px',
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Update Booking Status?
+                  </h3>
+                  <p style={{ color: '#64748b', fontSize: 14, margin: '0 0 10px' }}>
+                    Change booking <strong>{bookingIdStr}</strong> status to:
+                  </p>
+
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 14px',
+                      borderRadius: 9999,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      border: `1.5px solid ${cfg.border}`,
+                      background: cfg.bg,
+                      color: cfg.color,
+                      marginBottom: 24,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'inline-block',
+                      }}
+                    />
+                    {cfg.label}
+                  </span>
+
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setStatusModal(null)}
+                      disabled={statusUpdating}
+                      style={{
+                        ...outlineBtn,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.6 : 1,
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => executeStatusChange(statusModal.newStatus)}
+                      disabled={statusUpdating}
+                      style={{
+                        ...solidBtn,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        background: `linear-gradient(135deg, ${cfg.dot} 0%, ${cfg.color} 100%)`,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.7 : 1,
+                      }}
+                    >
+                      {statusUpdating ? 'Updating…' : `Set to ${cfg.label}`}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* ── EDIT BOOKING MODAL ── */}
+      {editModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99997,
+            background: 'rgba(10,35,66,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !editSubmitting) setEditModalOpen(false);
+          }}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 20,
+              maxWidth: 580,
+              width: '100%',
+              maxHeight: '90vh',
+              overflow: 'hidden',
+              boxShadow: '0 24px 70px rgba(10,35,66,0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              animation: 'fadeIn 0.2s ease-out',
+            }}
+          >
+            {/* Modal Header */}
+            <div
+              style={{
+                padding: '20px 26px',
+                borderBottom: `1px solid ${brand.border}`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: '#fff',
+              }}
+            >
+              <div>
+                <h3
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: brand.navy,
+                    margin: '0 0 2px',
+                    fontFamily: fonts.heading,
+                  }}
+                >
+                  Edit Booking {bookingIdStr}
+                </h3>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>
+                  Update appointment details and client assignment
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !editSubmitting && setEditModalOpen(false)}
+                style={{
+                  background: '#f1f5f9',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: 32,
+                  height: 32,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  color: '#64748b',
+                  transition: 'all 0.15s',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Modal Form */}
+            <form
+              onSubmit={handleUpdateBooking}
+              style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}
+            >
+              <div
+                style={{
+                  padding: '24px 26px',
+                  overflowY: 'auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                }}
+              >
+                {editError && (
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      background: '#fef2f2',
+                      border: '1px solid #fecaca',
+                      borderRadius: 12,
+                      color: '#b91c1c',
+                      fontSize: 13,
+                      fontWeight: 500,
+                    }}
+                  >
+                    {editError}
+                  </div>
+                )}
+
+                {/* Client Name & Phone */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div>
+                    <FormLabel required>Client Full Name</FormLabel>
+                    <input
+                      type="text"
+                      value={editForm.name}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
+                      placeholder="E.g., Sarah Al Mansoori"
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <FormLabel required>Contact Number</FormLabel>
+                    <input
+                      type="text"
+                      value={editForm.contactNumber}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          contactNumber: formatUAEPhone(e.target.value),
+                        }))
+                      }
+                      placeholder="+971 4 XXX XXXX or +971 50 XXX XXXX"
+                      style={inputStyle}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Email & Service */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div>
+                    <FormLabel>Client Email</FormLabel>
+                    <input
+                      type="text"
+                      value={editForm.email}
+                      onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
+                      onBlur={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          email: autoCompleteGmail(e.target.value),
+                        }))
+                      }
+                      placeholder="username@gmail.com"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <FormLabel required>Service Type</FormLabel>
+                    <CustomSelect
+                      value={editForm.serviceId}
+                      onChange={(val) => {
+                        const svc = services.find((s) => String(s.id) === String(val));
+                        setEditForm((prev) => ({
+                          ...prev,
+                          serviceId: val,
+                          totalAmount: svc?.base_price ? String(svc.base_price) : prev.totalAmount,
+                        }));
+                      }}
+                      options={services.map((svc) => ({
+                        value: svc.id,
+                        label: `${svc.name} ${svc.base_price ? `(AED ${svc.base_price})` : ''}`,
+                      }))}
+                      placeholder="Select a service..."
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Date & Time Slot (Custom Time Picker) */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                  <div>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}
+                    >
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Date
+                      </FormLabel>
+                    </div>
+                    <input
+                      type="date"
+                      value={editForm.preferredDate}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, preferredDate: e.target.value }))
+                      }
+                      style={{ ...inputStyle, height: 48 }}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        height: 20,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Time
+                      </FormLabel>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: '#94a3b8',
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.5,
+                          userSelect: 'none',
+                        }}
+                      >
+                        {is12Hour ? '12-Hour' : '24-Hour'}
+                      </span>
+                    </div>
+                    <CustomTimePicker
+                      value={editForm.preferredTime}
+                      is12Hour={is12Hour}
+                      onChange={(time) => setEditForm((prev) => ({ ...prev, preferredTime: time }))}
+                    />
+                  </div>
+                </div>
+                {/* Service Address */}
+                <div>
+                  <FormLabel required>Service Address</FormLabel>
+                  <input
+                    type="text"
+                    value={editForm.address}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, address: e.target.value }))}
+                    placeholder="Apartment, building, street, area, city"
+                    style={inputStyle}
+                    required
+                  />
+                </div>
+
+                {/* Total Amount */}
+                <div>
+                  <FormLabel>Total Amount (AED)</FormLabel>
+                  <input
+                    type="number"
+                    value={editForm.totalAmount}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, totalAmount: e.target.value }))
+                    }
+                    placeholder="350"
+                    style={inputStyle}
+                  />
+                </div>
+
+                {/* Notes */}
+                <div>
+                  <FormLabel>Special Instructions / Notes</FormLabel>
+                  <textarea
+                    rows={2}
+                    value={editForm.notes}
+                    onChange={(e) => setEditForm((prev) => ({ ...prev, notes: e.target.value }))}
+                    placeholder="Any specific instructions for cleaning crew..."
+                    style={{ ...inputStyle, minHeight: 65, resize: 'vertical' }}
+                  />
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div
+                style={{
+                  padding: '16px 26px',
+                  borderTop: `1px solid ${brand.border}`,
+                  background: '#f8fafc',
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: 10,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(false)}
+                  disabled={editSubmitting}
+                  style={outlineBtn}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSubmitting}
+                  style={{
+                    ...solidBtn,
+                    background: 'linear-gradient(135deg, #0A2342 0%, #1d4ed8 100%)',
+                    cursor: editSubmitting ? 'not-allowed' : 'pointer',
+                    opacity: editSubmitting ? 0.7 : 1,
+                  }}
+                >
+                  {editSubmitting ? 'Saving Changes...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+function FormLabel({ children, required }) {
+  return (
+    <label
+      style={{
+        display: 'block',
+        fontSize: 11.5,
+        fontWeight: 700,
+        color: '#475569',
+        marginBottom: 6,
+        textTransform: 'uppercase',
+        letterSpacing: 0.5,
+        fontFamily: fonts.heading,
+      }}
+    >
+      {children}
+      {required && <span style={{ color: '#dc2626', marginLeft: 4 }}>*</span>}
+    </label>
   );
 }
 
@@ -1501,5 +2299,49 @@ function FieldItem({ icon, label, value }) {
       </div>
       <div style={{ fontSize: 14, color: brand.navy, fontWeight: 600 }}>{value}</div>
     </div>
+  );
+}
+
+function WhatsAppTemplateButton({ href, label }) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        padding: '12px 16px',
+        borderRadius: 12,
+        background: hovered ? '#dcfce7' : '#f0fdf4',
+        border: `1px solid ${hovered ? '#86efac' : '#bbf7d0'}`,
+        color: hovered ? '#166534' : '#15803d',
+        fontSize: 13,
+        fontWeight: 700,
+        fontFamily: fonts.heading,
+        textDecoration: 'none',
+        transition: 'all 0.15s ease',
+        transform: hovered ? 'translateY(-1px)' : 'none',
+        boxShadow: hovered ? '0 4px 14px rgba(22, 101, 52, 0.12)' : 'none',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <svg
+          width="17"
+          height="17"
+          fill="currentColor"
+          viewBox="0 0 24 24"
+          style={{ flexShrink: 0 }}
+        >
+          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+        </svg>
+        <span>{label}</span>
+      </div>
+      <span style={{ fontSize: 13, opacity: 0.75 }}>➔</span>
+    </a>
   );
 }

@@ -46,7 +46,6 @@ export default function AdminLayout() {
         background: '#f8fafc',
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
         width: '100%',
-        overflowX: 'hidden',
       }}
     >
       <style>{`

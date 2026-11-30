@@ -457,7 +457,7 @@ export default function BookingPage() {
         rates: estimate.total,
         total_amount: estimate.total,
         status: 'pending',
-        notes: `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath | Time: ${data.time} | Est: AED ${estimate.total} | Notes: ${data.notes || 'None'}`,
+        notes: `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath | Time: ${data.time} | Est: AED ${estimate.total}${data.notes?.trim() ? ` | Notes: ${data.notes.trim()}` : ''}`,
       };
 
       const res = await api.post('/bookings', payload);
@@ -1680,6 +1680,16 @@ export default function BookingPage() {
                   cursor: isStepValid() ? 'pointer' : 'not-allowed',
                   boxShadow: isStepValid() ? '0 4px 14px rgba(10,35,66,0.25)' : 'none',
                   transition: 'all 0.15s',
+                }}
+                onMouseEnter={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '0.92';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '1';
+                  }
                 }}
               >
                 Continue

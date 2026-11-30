@@ -15,6 +15,7 @@ import {
   searchInput,
   selectStyle,
   inputStyle,
+  getClientAvatarColor,
 } from './adminStyles';
 
 const PAYMENT_STATUSES = [
@@ -31,8 +32,6 @@ const TX_TYPES = [
   { value: 'refund', label: 'Refund' },
   { value: 'void', label: 'Void' },
 ];
-
-const avatarColors = ['#1E3A8A', '#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2'];
 
 /**
  * Visual keyword highlighter component.
@@ -2463,7 +2462,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         .join('')
                         .slice(0, 2)
                         .toUpperCase();
-                      const color = avatarColors[idx % avatarColors.length];
+                      const color = getClientAvatarColor(p.client);
                       const isSelected = selectedPayment?.id === p.id;
                       const isHighlighted = highlightedInvoiceId === p.id;
 
@@ -3036,7 +3035,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                         .join('')
                         .slice(0, 2)
                         .toUpperCase();
-                      const color = avatarColors[idx % avatarColors.length];
+                      const color = getClientAvatarColor(tx.payment?.client);
                       const isSelected = selectedTransaction?.id === tx.id;
                       const isPendingOrFailed = tx.status === 'pending' || tx.status === 'failed';
 
