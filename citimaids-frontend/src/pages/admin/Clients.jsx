@@ -423,9 +423,7 @@ export default function Clients() {
       >
         <div>
           <h1 style={pageTitle}>Clients</h1>
-          <p style={pageSubtitle}>
-            Manage all clients — <strong>{meta.total || 0}</strong> total
-          </p>
+          <p style={pageSubtitle}>Manage all clients</p>
         </div>
         <HoverBtn
           onClick={() => {
@@ -580,20 +578,10 @@ export default function Clients() {
       {/* Table */}
       <div style={{ ...card, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <div style={{ minWidth: 880 }}>
+          <div style={{ minWidth: 920 }}>
             {/* Header */}
             <div style={tableHeaderStyle}>
-              <ColHead
-                style={{
-                  position: 'sticky',
-                  left: 0,
-                  background: brand.softBg,
-                  zIndex: 3,
-                  boxShadow: '3px 0 8px rgba(0,0,0,0.05)',
-                }}
-              >
-                CLIENT
-              </ColHead>
+              <ColHead>CLIENT</ColHead>
               <ColHead>CONTACT</ColHead>
               <ColHead>EMAIL</ColHead>
               <ColHead>TOTAL BOOKINGS</ColHead>
@@ -670,20 +658,25 @@ export default function Clients() {
                     {/* Client */}
                     <div
                       style={{
-                        position: 'sticky',
-                        left: 0,
-                        background: 'inherit',
-                        zIndex: 2,
-                        boxShadow: '3px 0 8px rgba(0,0,0,0.05)',
                         display: 'flex',
                         alignItems: 'center',
                         gap: 12,
-                        paddingRight: 8,
+                        minWidth: 0,
                       }}
                     >
-                      <div style={avatarToken(color, 38)}>{initials}</div>
-                      <div>
-                        <div style={{ fontSize: 14, fontWeight: 600, color: brand.navy }}>
+                      <div style={{ ...avatarToken(color, 38), flexShrink: 0 }}>{initials}</div>
+                      <div style={{ minWidth: 0, overflow: 'hidden' }}>
+                        <div
+                          style={{
+                            fontSize: 14,
+                            fontWeight: 600,
+                            color: brand.navy,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                          title={client.name}
+                        >
                           {client.name}
                         </div>
                         <div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 600 }}>
@@ -743,29 +736,87 @@ export default function Clients() {
                     <div style={{ fontSize: 13, color: '#64748b' }}>{lastBooking}</div>
                     {/* Actions */}
                     <div
-                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'flex-end',
+                        gap: 6,
+                      }}
+                      onClick={(e) => e.stopPropagation()}
                     >
+                      {/* WhatsApp ghost button */}
+                      {client.contact_number ? (
+                        <a
+                          href={`https://wa.me/${client.contact_number.replace(/\D/g, '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="WhatsApp Client"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: 32,
+                            height: 32,
+                            borderRadius: 8,
+                            background: 'transparent',
+                            color: '#16a34a',
+                            border: 'none',
+                            cursor: 'pointer',
+                            textDecoration: 'none',
+                            flexShrink: 0,
+                            transition: 'background 0.15s',
+                          }}
+                          onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                        >
+                          <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                          </svg>
+                        </a>
+                      ) : (
+                        <div style={{ width: 32, height: 32, flexShrink: 0 }} />
+                      )}
+
+                      {/* View Details ghost button */}
+                      <button
+                        type="button"
+                        title="View Details"
+                        onClick={() => navigate(`/admin/clients/${client.id}`)}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: 'transparent',
+                          color: '#2563eb',
+                          border: 'none',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          transition: 'background 0.15s',
+                        }}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+
+                      {/* Three-dot overflow menu */}
                       <ActionMenu
-                        title="Client Actions"
+                        title="More Actions"
+                        ghost
                         items={[
-                          {
-                            label: 'View Details',
-                            icon: (
-                              <svg
-                                width="15"
-                                height="15"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            ),
-                            color: '#1e40af',
-                            onClick: () => navigate(`/admin/clients/${client.id}`),
-                          },
                           {
                             label: 'Edit Client',
                             icon: (
@@ -793,30 +844,6 @@ export default function Clients() {
                               setEditModal(true);
                             },
                           },
-                          ...(client.contact_number
-                            ? [
-                                {
-                                  label: 'WhatsApp Client',
-                                  icon: (
-                                    <svg
-                                      width="15"
-                                      height="15"
-                                      fill="currentColor"
-                                      viewBox="0 0 24 24"
-                                    >
-                                      <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                                    </svg>
-                                  ),
-                                  color: '#16a34a',
-                                  hoverBg: '#f0fdf4',
-                                  hoverColor: '#15803d',
-                                  onClick: () => {
-                                    const phone = client.contact_number.replace(/\D/g, '');
-                                    window.open(`https://wa.me/${phone}`, '_blank');
-                                  },
-                                },
-                              ]
-                            : []),
                           {
                             label: 'Delete Client',
                             icon: (
@@ -1084,7 +1111,7 @@ function PageBtn({ label, active, disabled, onClick }) {
 const tableHeaderStyle = {
   display: 'grid',
   gridTemplateColumns:
-    'minmax(200px, 1.8fr) minmax(140px, 1.3fr) minmax(170px, 1.6fr) 120px 120px 60px',
+    'minmax(200px, 1.8fr) minmax(140px, 1.3fr) minmax(170px, 1.6fr) 120px 120px 120px',
   padding: '14px 24px',
   borderBottom: `1px solid ${brand.border}`,
   background: brand.softBg,
@@ -1095,7 +1122,7 @@ const tableHeaderStyle = {
 const tableRowStyle = {
   display: 'grid',
   gridTemplateColumns:
-    'minmax(200px, 1.8fr) minmax(140px, 1.3fr) minmax(170px, 1.6fr) 120px 120px 60px',
+    'minmax(200px, 1.8fr) minmax(140px, 1.3fr) minmax(170px, 1.6fr) 120px 120px 120px',
   padding: '16px 24px',
   borderBottom: '1px solid #f1f5f9',
   alignItems: 'center',
