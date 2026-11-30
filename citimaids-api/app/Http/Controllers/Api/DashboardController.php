@@ -34,13 +34,8 @@ class DashboardController extends Controller
         $today = Carbon::today()->toDateString();
         $dispatched = Booking::where('status', 'confirmed')
             ->where(function ($q) use ($today) {
-                $q->whereDate('preferred_date', '<=', $today)
-                    ->orWhereNull('preferred_date');
+                $q->whereDate('preferred_date', '<=', $today);
             })->count();
-
-        if ($dispatched === 0 && $confirmed > 0) {
-            $dispatched = $confirmed;
-        }
 
         // ── Live Revenue Calculations ──
         $paidPaymentsSum = (float) Payment::where('status', 'paid')->sum('amount');
@@ -61,65 +56,84 @@ class DashboardController extends Controller
             $pipeline_revenue = $confirmed * $avgBase;
         }
 
-        // ── Demand Breakdown by Service (Real DB) ──
-        $activeServicesList = Service::where('status', 'active')
-            ->withCount('bookings')
-            ->orderByDesc('bookings_count')
-            ->take(5)
+        // ── Demand Breakdown by Service (Real Booked Revenue) ──
+        $serviceBookings = Booking::with('service')
+            ->whereNotNull('service_id')
+            ->selectRaw('service_id, count(*) as count, sum(coalesce(total_amount, 0)) as total_rev')
+            ->groupBy('service_id')
+            ->orderByDesc('count')
             ->get();
 
+        $totalWithService = $serviceBookings->sum('count');
         $colors = ['#059669', '#7c3aed', '#dc2626', '#2563eb', '#d97706'];
-        $demand_distribution = $activeServicesList->map(function ($svc, $idx) use ($total, $colors) {
-            $pct = $total > 0 ? round(($svc->bookings_count / $total) * 100) : 0;
-            $rate = 'AED '.($svc->base_price ? number_format((float) $svc->base_price) : '35');
 
-            return [
-                'name' => $svc->name,
-                'count' => $svc->bookings_count,
-                'pct' => $pct,
-                'rate' => $rate,
-                'color' => $colors[$idx % count($colors)],
-            ];
-        })->values();
+        if ($serviceBookings->isNotEmpty() && $totalWithService > 0) {
+            $demand_distribution = $serviceBookings->map(function ($row, $idx) use ($totalWithService, $colors) {
+                $svc = $row->service;
+                $pct = round(($row->count / $totalWithService) * 100);
+                $revenue = (float) $row->total_rev;
+                if ($revenue == 0 && $svc && $svc->base_price) {
+                    $revenue = (float) $svc->base_price * $row->count;
+                }
+                $revStr = 'AED '.number_format($revenue, 0);
 
-        // ── Territory Coverage Breakdown (Real DB with UAE fallback) ──
-        $territoryCounts = [
-            'Al Reem Island' => 0,
-            'Saadiyat Island' => 0,
-            'Yas Island' => 0,
-            'Al Khalidiyah' => 0,
+                return [
+                    'name' => $svc ? $svc->name : 'General Service',
+                    'count' => (int) $row->count,
+                    'pct' => (int) $pct,
+                    'revenue' => $revStr,
+                    'rate' => $revStr,
+                    'color' => $colors[$idx % count($colors)],
+                ];
+            })->values();
+        } else {
+            $demand_distribution = Service::where('status', 'active')->take(4)->get()->map(function ($svc, $idx) use ($colors) {
+                return [
+                    'name' => $svc->name,
+                    'count' => 0,
+                    'pct' => 25,
+                    'revenue' => 'AED 0',
+                    'rate' => 'AED '.number_format((float) ($svc->base_price ?: 35), 0),
+                    'color' => $colors[$idx % count($colors)],
+                ];
+            })->values();
+        }
+
+        // ── Emirate Coverage Breakdown (Real DB with UAE scope) ──
+        $emirateCounts = [
+            'Dubai' => 0,
+            'Abu Dhabi' => 0,
+            'Sharjah' => 0,
         ];
 
         $allAddresses = Booking::pluck('address')->concat(Client::pluck('address'));
         foreach ($allAddresses as $addr) {
             $lower = strtolower((string) $addr);
-            if (str_contains($lower, 'reem')) {
-                $territoryCounts['Al Reem Island']++;
-            } elseif (str_contains($lower, 'saadiyat')) {
-                $territoryCounts['Saadiyat Island']++;
-            } elseif (str_contains($lower, 'yas')) {
-                $territoryCounts['Yas Island']++;
-            } elseif (str_contains($lower, 'khalidiya') || str_contains($lower, 'khalidiyah')) {
-                $territoryCounts['Al Khalidiyah']++;
+            if (str_contains($lower, 'dubai') || str_contains($lower, 'marina') || str_contains($lower, 'jbr') || str_contains($lower, 'downtown') || str_contains($lower, 'jumeirah') || str_contains($lower, 'deira') || str_contains($lower, 'business bay')) {
+                $emirateCounts['Dubai']++;
+            } elseif (str_contains($lower, 'sharjah') || str_contains($lower, 'nahda') || str_contains($lower, 'majaz') || str_contains($lower, 'qasimia')) {
+                $emirateCounts['Sharjah']++;
+            } elseif (str_contains($lower, 'abu dhabi') || str_contains($lower, 'reem') || str_contains($lower, 'saadiyat') || str_contains($lower, 'yas') || str_contains($lower, 'khalidiya') || str_contains($lower, 'khalidiyah')) {
+                $emirateCounts['Abu Dhabi']++;
+            } else {
+                $emirateCounts['Abu Dhabi']++;
             }
         }
 
-        $totalTerritoryHits = array_sum($territoryCounts);
-        $top_districts = [];
-        if ($totalTerritoryHits > 0) {
-            foreach ($territoryCounts as $name => $count) {
-                $pct = round(($count / $totalTerritoryHits) * 100);
-                $top_districts[] = [
-                    'name' => $name,
-                    'count' => "{$pct}%",
-                ];
-            }
-        } else {
-            $top_districts = [
-                ['name' => 'Al Reem Island', 'count' => '40%'],
-                ['name' => 'Saadiyat Island', 'count' => '25%'],
-                ['name' => 'Yas Island', 'count' => '20%'],
-                ['name' => 'Al Khalidiyah', 'count' => '15%'],
+        $totalEmirate = array_sum($emirateCounts);
+        $emirateColors = [
+            'Dubai' => '#2563eb',
+            'Abu Dhabi' => '#059669',
+            'Sharjah' => '#d97706',
+        ];
+        $emirate_coverage = [];
+        foreach ($emirateCounts as $name => $count) {
+            $pct = $totalEmirate > 0 ? round(($count / $totalEmirate) * 100) : 0;
+            $emirate_coverage[] = [
+                'name' => $name,
+                'count' => $count,
+                'pct' => $pct,
+                'color' => $emirateColors[$name],
             ];
         }
 
@@ -130,6 +144,16 @@ class DashboardController extends Controller
         // ── Recent 5 Bookings (Eager-loaded) ──
         $recent = Booking::with(['client', 'service'])
             ->latest()
+            ->take(5)
+            ->get();
+
+        // ── Today / Active Field Dispatch Schedule ──
+        $todayDispatch = Booking::with(['client', 'service'])
+            ->where(function ($q) use ($today) {
+                $q->whereDate('preferred_date', $today)
+                    ->orWhere('status', 'confirmed');
+            })
+            ->latest('preferred_date')
             ->take(5)
             ->get();
 
@@ -152,8 +176,10 @@ class DashboardController extends Controller
                 'customer_satisfaction' => $customer_satisfaction,
             ],
             'demand_distribution' => $demand_distribution,
-            'top_districts' => $top_districts,
+            'emirate_coverage' => $emirate_coverage,
+            'top_districts' => $emirate_coverage,
             'recent_bookings' => $recent,
+            'today_dispatch' => $todayDispatch,
         ]);
     }
 }
