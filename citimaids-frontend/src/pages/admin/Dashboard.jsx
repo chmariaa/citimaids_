@@ -184,13 +184,6 @@ function extractTimeSlot(b) {
   return '09:00 AM - 01:00 PM';
 }
 
-const CREW_NAMES = [
-  'Team Alpha (Fatima & Mary)',
-  'Team Beta (Rashid & Team)',
-  'Team Delta (Elena & Grace)',
-  'Specialist Crew #4',
-];
-
 export default function Dashboard() {
   const [stats, setStats] = useState(null);
   const [recent, setRecent] = useState([]);
@@ -1175,7 +1168,7 @@ export default function Dashboard() {
                       fontFamily: fonts.heading,
                     }}
                   >
-                    Today's Dispatch & Crew Schedule
+                    Today's Dispatch Schedule
                   </h3>
                   <span
                     style={{
@@ -1193,11 +1186,11 @@ export default function Dashboard() {
                     <span
                       style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981' }}
                     />
-                    Field Crew Active
+                    Today's Appointments
                   </span>
                 </div>
                 <p style={{ color: '#64748b', fontSize: 12.5, margin: '3px 0 0' }}>
-                  Real-time field assignments, scheduled time slots, and community dispatch
+                  Real-time scheduled appointments, time slots, and community dispatch
                 </p>
               </div>
               <button
@@ -1231,7 +1224,6 @@ export default function Dashboard() {
                 {dispatchList.map((job) => {
                   const community = extractCommunity(job.address || job.client?.address);
                   const timeSlot = extractTimeSlot(job);
-                  const crew = CREW_NAMES[job.id % CREW_NAMES.length];
                   const phone = job.client?.contact_number || job.client?.phone || '';
 
                   return (
@@ -1253,7 +1245,7 @@ export default function Dashboard() {
                       onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                       onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                     >
-                      {/* Left: Time & Community with Crew in clean secondary text */}
+                      {/* Left: Time & Community with Service in clean secondary text */}
                       <div
                         style={{
                           display: 'flex',
@@ -1321,8 +1313,6 @@ export default function Dashboard() {
                             </span>
                             <span>•</span>
                             <span>{job.service?.name || 'Service'}</span>
-                            <span>•</span>
-                            <span style={{ color: '#7c3aed', fontWeight: 600 }}>{crew}</span>
                           </div>
                         </div>
                       </div>
