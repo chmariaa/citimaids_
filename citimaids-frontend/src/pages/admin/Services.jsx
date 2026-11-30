@@ -1,6 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
   fonts,
@@ -120,7 +121,41 @@ export default function Services() {
     status: 'active',
   });
   const [formLoading, setFormLoading] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [filterBoxOpen, setFilterBoxOpen] = useState(false);
+  const filterBoxRef = useRef(null);
+  const [filters, setFilters] = useState({
+    sort_by: 'display_order',
+    sort_dir: 'default',
+    status: 'all',
+  });
+  const [draftSortBy, setDraftSortBy] = useState('display_order');
+  const [draftSortDir, setDraftSortDir] = useState('default');
+  const [draftStatus, setDraftStatus] = useState('all');
+
+  const hasActiveFilters =
+    filters.sort_by !== 'display_order' ||
+    filters.sort_dir !== 'default' ||
+    filters.status !== 'all';
+
+  // Close filter dropdown on click outside or escape key press
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
+        setFilterBoxOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     fetchServices();
@@ -138,28 +173,58 @@ export default function Services() {
     }
   }
 
-  // Sort: active on top (by display_order), inactive at the bottom
-  const sortedServices = useMemo(() => {
-    return [...services].sort((a, b) => {
-      const aActive = a.status === 'active' ? 0 : 1;
-      const bActive = b.status === 'active' ? 0 : 1;
-      if (aActive !== bActive) return aActive - bActive;
-      return (a.display_order || 0) - (b.display_order || 0);
-    });
-  }, [services]);
-
-  // Filter by search and category
+  // Filter and sort services
   const filteredServices = useMemo(() => {
-    return sortedServices.filter((s) => {
+    let list = services.filter((s) => {
       const matchSearch =
         !search ||
         s.name.toLowerCase().includes(search.toLowerCase()) ||
         (s.description && s.description.toLowerCase().includes(search.toLowerCase()));
       const matchCat =
         categoryFilter === 'all' || (s.category || 'residential').toLowerCase() === categoryFilter;
-      return matchSearch && matchCat;
+      const matchStatus =
+        filters.status === 'all' ||
+        (filters.status === 'active' ? s.status === 'active' : s.status !== 'active');
+      return matchSearch && matchCat && matchStatus;
     });
-  }, [sortedServices, search, categoryFilter]);
+
+    list = [...list].sort((a, b) => {
+      const dir = filters.sort_dir;
+      const by = filters.sort_by;
+
+      if (by === 'display_order') {
+        if (dir === 'desc') {
+          return (b.display_order || 0) - (a.display_order || 0);
+        } else if (dir === 'asc') {
+          return (a.display_order || 0) - (b.display_order || 0);
+        } else {
+          const aActive = a.status === 'active' ? 0 : 1;
+          const bActive = b.status === 'active' ? 0 : 1;
+          if (aActive !== bActive) return aActive - bActive;
+          return (a.display_order || 0) - (b.display_order || 0);
+        }
+      }
+
+      if (by === 'base_price') {
+        const pA = Number(a.base_price || 0);
+        const pB = Number(b.base_price || 0);
+        return dir === 'desc' ? pB - pA : pA - pB;
+      }
+
+      if (by === 'name') {
+        return dir === 'desc' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name);
+      }
+
+      return 0;
+    });
+
+    return list;
+  }, [services, search, categoryFilter, filters]);
+
+  const isDefaultGrouping =
+    filters.sort_by === 'display_order' &&
+    filters.sort_dir === 'default' &&
+    filters.status === 'all';
 
   // Active vs Inactive partitioning for clean visual grouping
   const activeServices = useMemo(
@@ -843,7 +908,7 @@ export default function Services() {
         />
       </div>
 
-      {/* Search Bar */}
+      {/* Search Bar & Popover */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
         <div style={searchBarToken}>
           <svg
@@ -881,39 +946,335 @@ export default function Services() {
             </button>
           )}
         </div>
-        <HoverBtn
-          onClick={() => setFilterOpen((v) => !v)}
-          base={{
-            ...outlineBtnToken,
-            background: '#fff',
-            borderColor: brand.border,
-            color: brand.navy,
-          }}
-          hoverStyle={{ background: '#f1f5f9', borderColor: '#cbd5e1', color: brand.navy }}
-        >
-          <svg
-            width="14"
-            height="14"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2"
+
+        {/* ── Single Unified Filter Dropdown Box Popover ── */}
+        <div ref={filterBoxRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!filterBoxOpen) {
+                setDraftSortBy(filters.sort_by);
+                setDraftSortDir(filters.sort_dir);
+                setDraftStatus(filters.status);
+              }
+              setFilterBoxOpen((prev) => !prev);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 12,
+              border: hasActiveFilters
+                ? `1.5px solid ${brand.royal || '#2563eb'}`
+                : `1.5px solid ${brand.border}`,
+              background: filterBoxOpen ? '#f1f5f9' : '#fff',
+              color: hasActiveFilters ? brand.royal || '#2563eb' : '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+              boxShadow: filterBoxOpen
+                ? '0 4px 12px rgba(10,35,66,0.1)'
+                : '0 2px 6px rgba(10,35,66,0.02)',
+              whiteSpace: 'nowrap',
+            }}
+            onMouseEnter={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#f8fafc';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.borderColor = hasActiveFilters
+                  ? brand.royal || '#2563eb'
+                  : brand.border;
+                e.currentTarget.style.transform = 'translateY(0)';
+              }
+            }}
           >
-            <path d="M3 4h18M7 8h10M10 12h4" />
-          </svg>
-          Sort &amp; Filters
-          <svg
-            width="12"
-            height="12"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            style={{ marginLeft: 2 }}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </HoverBtn>
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M3 4h18M7 8h10M10 12h4" />
+            </svg>
+            Sort & Filters
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              style={{
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: 'none',
+              }}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            {hasActiveFilters && (
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: brand.royal || '#2563eb',
+                }}
+              />
+            )}
+          </button>
+
+          {/* Popover Card */}
+          {filterBoxOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 0,
+                zIndex: 1050,
+                background: '#fff',
+                borderRadius: 18,
+                padding: '22px 24px',
+                width: 350,
+                maxWidth: '92vw',
+                boxShadow: '0 20px 50px rgba(10,35,66,0.22)',
+                border: `1.5px solid ${brand.border}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                animation: 'fadeIn 0.15s ease-out',
+                fontFamily: fonts.body,
+              }}
+            >
+              {/* Header (FILTERS & SORTING / Filter Options) */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    FILTERS & SORTING
+                  </div>
+                  <h4
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Filter Options
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterBoxOpen(false)}
+                  title="Close"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    borderRadius: '50%',
+                    width: 28,
+                    height: 28,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 13,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f1f5f9';
+                    e.currentTarget.style.color = '#64748b';
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* 1. SORT BY ORDER */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  SORT BY ORDER
+                </label>
+                <CustomSelect
+                  value={draftSortDir}
+                  onChange={(val) => setDraftSortDir(val)}
+                  options={[
+                    { value: 'default', label: 'Default Order' },
+                    { value: 'asc', label: 'Ascending (Low → High / A → Z)' },
+                    { value: 'desc', label: 'Descending (High → Low / Z → A)' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 2. SORT BY FIELD */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  SORT BY FIELD
+                </label>
+                <CustomSelect
+                  value={draftSortBy}
+                  onChange={(val) => setDraftSortBy(val)}
+                  options={[
+                    { value: 'display_order', label: 'Display Order (Default)' },
+                    { value: 'base_price', label: 'Starting Rate (AED)' },
+                    { value: 'name', label: 'Service Name' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 3. FILTER BY STATUS */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  FILTER BY STATUS
+                </label>
+                <CustomSelect
+                  value={draftStatus}
+                  onChange={(val) => setDraftStatus(val)}
+                  options={[
+                    { value: 'all', label: 'All Statuses' },
+                    { value: 'active', label: 'Active' },
+                    { value: 'inactive', label: 'Inactive' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* Filter Box Action Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 4,
+                  paddingTop: 12,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftSortBy('display_order');
+                    setDraftSortDir('default');
+                    setDraftStatus('all');
+                    setFilters({
+                      sort_by: 'display_order',
+                      sort_dir: 'default',
+                      status: 'all',
+                    });
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...outlineBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                    e.currentTarget.style.borderColor = '#fca5a5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fff';
+                    e.currentTarget.style.color = '#334155';
+                    e.currentTarget.style.borderColor = brand.border;
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilters({
+                      sort_by: draftSortBy,
+                      sort_dir: draftSortDir,
+                      status: draftStatus,
+                    });
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...solidBtnToken,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Category Tabs (styled identical to Bookings page tabs, with jitter-free fixed dimensions) */}
@@ -986,9 +1347,69 @@ export default function Services() {
               </div>
             ) : (
               <div>
-                {/* 1. Active Services Group */}
-                {activeServices.map((svc, index) => {
-                  return (
+                {isDefaultGrouping ? (
+                  <>
+                    {/* 1. Active Services Group */}
+                    {activeServices.map((svc, index) => (
+                      <ServiceRow
+                        key={svc.id}
+                        svc={svc}
+                        index={index}
+                        onView={() => setViewModal(svc)}
+                        onEdit={() => openEdit(svc)}
+                        onDelete={() => setDeleteModal(svc)}
+                        onToggle={() => handleToggle(svc)}
+                      />
+                    ))}
+
+                    {/* 2. Inactive Services Group (Cleanly sits at the bottom) */}
+                    {inactiveServices.length > 0 && (
+                      <div>
+                        <div
+                          style={{
+                            padding: '8px 18px',
+                            background: '#f8fafc',
+                            borderTop: `1px solid ${brand.border}`,
+                            borderBottom: `1px solid ${brand.border}`,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            color: '#94a3b8',
+                            letterSpacing: 0.8,
+                            textTransform: 'uppercase',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 6,
+                              height: 6,
+                              borderRadius: '50%',
+                              background: '#94a3b8',
+                            }}
+                          />
+                          <span>Inactive Services</span>
+                        </div>
+                        {inactiveServices.map((svc, index) => {
+                          const actualIndex = activeServices.length + index;
+                          return (
+                            <ServiceRow
+                              key={svc.id}
+                              svc={svc}
+                              index={actualIndex}
+                              onView={() => setViewModal(svc)}
+                              onEdit={() => openEdit(svc)}
+                              onDelete={() => setDeleteModal(svc)}
+                              onToggle={() => handleToggle(svc)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  filteredServices.map((svc, index) => (
                     <ServiceRow
                       key={svc.id}
                       svc={svc}
@@ -998,48 +1419,7 @@ export default function Services() {
                       onDelete={() => setDeleteModal(svc)}
                       onToggle={() => handleToggle(svc)}
                     />
-                  );
-                })}
-
-                {/* 2. Inactive Services Group (Cleanly sits at the bottom) */}
-                {inactiveServices.length > 0 && (
-                  <div>
-                    <div
-                      style={{
-                        padding: '8px 18px',
-                        background: '#f8fafc',
-                        borderTop: `1px solid ${brand.border}`,
-                        borderBottom: `1px solid ${brand.border}`,
-                        fontSize: 10,
-                        fontWeight: 700,
-                        color: '#94a3b8',
-                        letterSpacing: 0.8,
-                        textTransform: 'uppercase',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <span
-                        style={{ width: 6, height: 6, borderRadius: '50%', background: '#94a3b8' }}
-                      />
-                      <span>Inactive Services</span>
-                    </div>
-                    {inactiveServices.map((svc, index) => {
-                      const actualIndex = activeServices.length + index;
-                      return (
-                        <ServiceRow
-                          key={svc.id}
-                          svc={svc}
-                          index={actualIndex}
-                          onView={() => setViewModal(svc)}
-                          onEdit={() => openEdit(svc)}
-                          onDelete={() => setDeleteModal(svc)}
-                          onToggle={() => handleToggle(svc)}
-                        />
-                      );
-                    })}
-                  </div>
+                  ))
                 )}
               </div>
             )}
