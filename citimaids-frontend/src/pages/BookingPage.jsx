@@ -490,7 +490,15 @@ export default function BookingPage() {
 
       setSubmitLoading(false);
       navigate('/booking-confirmation', {
-        state: { data, bookingId, service: selectedService, estimate },
+        state: {
+          data: {
+            ...data,
+            emirate: data.city || data.emirate,
+          },
+          bookingId,
+          service: selectedService,
+          estimate,
+        },
       });
     } catch (err) {
       console.error('Booking submission failed:', err);
