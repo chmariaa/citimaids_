@@ -1732,11 +1732,12 @@ export default function Bookings() {
                         display: 'flex',
                         justifyContent: 'flex-end',
                         alignItems: 'center',
-                        gap: 6,
+                        gap: 4,
+                        paddingLeft: 16,
                       }}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {/* WhatsApp inline button */}
+                      {/* WhatsApp ghost button */}
                       <a
                         href={getAdminDispatchWALink(
                           booking,
@@ -1752,24 +1753,29 @@ export default function Bookings() {
                           width: 32,
                           height: 32,
                           borderRadius: 8,
-                          background: '#dcfce7',
+                          background: 'transparent',
                           color: '#16a34a',
                           border: 'none',
                           cursor: 'pointer',
                           textDecoration: 'none',
                           flexShrink: 0,
+                          transition: 'background 0.15s',
                         }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                       >
                         <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
                           <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
                         </svg>
                       </a>
 
-                      {/* View Details inline button */}
+                      {/* View Details ghost button */}
                       <button
                         type="button"
                         title="View Details"
                         onClick={() => navigate(`/admin/bookings/${booking.id}`)}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -1777,11 +1783,12 @@ export default function Bookings() {
                           width: 32,
                           height: 32,
                           borderRadius: 8,
-                          background: '#eff6ff',
+                          background: 'transparent',
                           color: '#2563eb',
                           border: 'none',
                           cursor: 'pointer',
                           flexShrink: 0,
+                          transition: 'background 0.15s',
                         }}
                       >
                         <svg
