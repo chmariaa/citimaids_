@@ -1215,9 +1215,9 @@ export default function Dashboard() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        padding: '13px 8px',
+                        padding: '14px 10px',
                         borderBottom: '1px solid #f1f5f9',
-                        borderRadius: 8,
+                        borderRadius: 10,
                         cursor: 'pointer',
                         transition: 'background 0.15s',
                         gap: 12,
@@ -1240,7 +1240,6 @@ export default function Dashboard() {
                             padding: '6px 10px',
                             borderRadius: 8,
                             background: '#eff6ff',
-                            border: '1px solid #bfdbfe',
                             color: brand.royal,
                             fontSize: 11.5,
                             fontWeight: 700,
@@ -1466,7 +1465,9 @@ export default function Dashboard() {
                   >
                     <span style={{ fontWeight: 600, color: brand.navy }}>{item.name}</span>
                     <span style={{ fontWeight: 700, color: '#64748b' }}>
-                      {item.pct}% ·{' '}
+                      {item.count
+                        ? `${item.count} job${item.count !== 1 ? 's' : ''} (${item.pct}%) · `
+                        : `${item.pct}% · `}
                       <strong style={{ color: brand.navy }}>{item.displayRevenue}</strong>
                     </span>
                   </div>

@@ -99,22 +99,21 @@ class DashboardController extends Controller
             })->values();
         }
 
-        // ── Emirate Coverage Breakdown (Real DB with UAE scope) ──
+        // ── Emirate Coverage Breakdown (Scoped directly to bookings) ──
         $emirateCounts = [
             'Dubai' => 0,
             'Abu Dhabi' => 0,
             'Sharjah' => 0,
         ];
 
-        $allAddresses = Booking::pluck('address')->concat(Client::pluck('address'));
-        foreach ($allAddresses as $addr) {
+        $allBookings = Booking::with('client')->get();
+        foreach ($allBookings as $b) {
+            $addr = $b->address ?: ($b->client ? $b->client->address : '');
             $lower = strtolower((string) $addr);
             if (str_contains($lower, 'dubai') || str_contains($lower, 'marina') || str_contains($lower, 'jbr') || str_contains($lower, 'downtown') || str_contains($lower, 'jumeirah') || str_contains($lower, 'deira') || str_contains($lower, 'business bay')) {
                 $emirateCounts['Dubai']++;
             } elseif (str_contains($lower, 'sharjah') || str_contains($lower, 'nahda') || str_contains($lower, 'majaz') || str_contains($lower, 'qasimia')) {
                 $emirateCounts['Sharjah']++;
-            } elseif (str_contains($lower, 'abu dhabi') || str_contains($lower, 'reem') || str_contains($lower, 'saadiyat') || str_contains($lower, 'yas') || str_contains($lower, 'khalidiya') || str_contains($lower, 'khalidiyah')) {
-                $emirateCounts['Abu Dhabi']++;
             } else {
                 $emirateCounts['Abu Dhabi']++;
             }
