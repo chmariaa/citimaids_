@@ -150,6 +150,36 @@ function ViewIcon({ onClick }) {
   );
 }
 
+// ── Hover button utility with consistent micro-interaction across admin ───────
+function HoverBtn({
+  children,
+  onClick,
+  base = {},
+  hoverStyle = {},
+  type = 'button',
+  disabled = false,
+  title,
+}) {
+  const [hovered, setHovered] = useState(false);
+  return (
+    <button
+      type={type}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        ...base,
+        ...(hovered && !disabled ? hoverStyle : {}),
+        transition: 'all 0.15s ease-in-out',
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
 // ── Helper to extract clean neighborhood / community from address ─────────────
 function extractCommunity(address) {
   if (!address) return 'UAE Metropolitan';
@@ -456,19 +486,6 @@ export default function Dashboard() {
     },
   ];
 
-  // Pipeline stepper numbers pull live, non-duplicated counts
-  const pipelineStages = [
-    { label: 'New Requests', count: pendingCount, color: '#d97706', bg: '#fffbeb' },
-    { label: 'Vetted & Confirmed', count: confirmedCount, color: '#2563eb', bg: '#eff6ff' },
-    {
-      label: 'Specialist Dispatched',
-      count: dispatchedCount,
-      color: '#7c3aed',
-      bg: '#f5f3ff',
-    },
-    { label: 'Completed & Signed', count: completedCount, color: '#059669', bg: '#ecfdf5' },
-  ];
-
   const fallbackDemand = [
     { name: 'Apartment Cleaning Services', pct: 25, revenue: 'AED 35', color: '#059669' },
     { name: 'Deep Cleaning Services', pct: 25, revenue: 'AED 420', color: '#7c3aed' },
@@ -576,20 +593,6 @@ export default function Dashboard() {
           gap: 18px;
           margin-bottom: 24px;
         }
-        .dashboard-pipeline-strip {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 16px;
-          align-items: center;
-        }
-        .dashboard-pipeline-item {
-          display: flex;
-          align-items: center;
-          gap: 14px;
-          border-right: 1px solid ${brand.border};
-          padding-right: 16px;
-        }
-        .dashboard-pipeline-item:last-child { border-right: none; }
         .dashboard-twocol-grid {
           display: grid;
           grid-template-columns: 1.8fr 1fr;
@@ -602,15 +605,12 @@ export default function Dashboard() {
         @media (max-width: 1024px) {
           .dashboard-header-card { padding: 22px 20px !important; }
           .dashboard-header-title { font-size: 24px !important; }
-          .dashboard-pipeline-strip { grid-template-columns: repeat(2, 1fr); gap: 14px; }
-          .dashboard-pipeline-item { border-right: none !important; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; }
           .dashboard-twocol-grid { grid-template-columns: 1fr; gap: 20px; }
         }
         @media (max-width: 600px) {
           .dashboard-header-card { padding: 18px 16px !important; }
           .dashboard-header-title { font-size: 20px !important; }
           .dashboard-kpi-grid { grid-template-columns: 1fr; gap: 12px; }
-          .dashboard-pipeline-strip { grid-template-columns: 1fr; gap: 10px; }
           .dashboard-recent-row { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
           .dashboard-dispatch-row { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
         }
@@ -738,9 +738,9 @@ export default function Dashboard() {
               </svg>
               {todayFormatted}
             </div>
-            <button
+            <HoverBtn
               onClick={() => navigate('/admin/bookings', { state: { openNewBooking: true } })}
-              style={{
+              base={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 8,
@@ -753,7 +753,11 @@ export default function Dashboard() {
                 fontWeight: 800,
                 cursor: 'pointer',
                 boxShadow: '0 4px 14px rgba(0,0,0,0.15)',
-                transition: 'all 0.15s',
+              }}
+              hoverStyle={{
+                opacity: 0.92,
+                transform: 'translateY(-1px)',
+                boxShadow: '0 8px 22px rgba(0,0,0,0.25)',
               }}
             >
               <svg
@@ -767,12 +771,10 @@ export default function Dashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
               New Booking
-            </button>
-            <Link
-              to="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
+            </HoverBtn>
+            <HoverBtn
+              onClick={() => window.open('/', '_blank', 'noopener,noreferrer')}
+              base={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
@@ -783,8 +785,12 @@ export default function Dashboard() {
                 color: '#fff',
                 fontSize: 12.5,
                 fontWeight: 700,
-                textDecoration: 'none',
-                transition: 'all 0.15s',
+                cursor: 'pointer',
+              }}
+              hoverStyle={{
+                background: 'rgba(255,255,255,0.22)',
+                transform: 'translateY(-1px)',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.20)',
               }}
             >
               <span>Live Site</span>
@@ -802,7 +808,7 @@ export default function Dashboard() {
                   d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
                 />
               </svg>
-            </Link>
+            </HoverBtn>
           </div>
         </div>
       </div>
@@ -880,47 +886,6 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* ═══ Operational Pipeline Status Strip ═══ */}
-      <div
-        className="dashboard-pipeline-strip"
-        style={{ ...card, padding: '16px 24px', marginBottom: 28, background: '#fff' }}
-      >
-        {pipelineStages.map((st, i) => (
-          <div key={st.label} className="dashboard-pipeline-item">
-            <div
-              style={{
-                width: 36,
-                height: 36,
-                borderRadius: 10,
-                background: st.bg,
-                color: st.color,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 14,
-                fontWeight: 800,
-              }}
-            >
-              {st.count}
-            </div>
-            <div>
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#94a3b8',
-                  textTransform: 'uppercase',
-                  letterSpacing: 0.6,
-                }}
-              >
-                Step {i + 1}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: brand.navy }}>{st.label}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-
       {/* ═══ Two-Column Operations Layout ═══ */}
       <div className="dashboard-twocol-grid">
         {/* ── LEFT COLUMN ── */}
@@ -953,9 +918,9 @@ export default function Dashboard() {
                   Customer appointments received through the online booking system
                 </p>
               </div>
-              <button
+              <HoverBtn
                 onClick={() => navigate('/admin/bookings')}
-                style={{
+                base={{
                   ...outlineBtn,
                   padding: '8px 16px',
                   fontSize: 12.5,
@@ -963,9 +928,15 @@ export default function Dashboard() {
                   borderColor: '#bfdbfe',
                   background: '#eff6ff',
                 }}
+                hoverStyle={{
+                  background: '#dbeafe',
+                  borderColor: '#93c5fd',
+                  transform: 'translateY(-1px)',
+                  boxShadow: '0 4px 14px rgba(37,99,235,0.18)',
+                }}
               >
                 View All →
-              </button>
+              </HoverBtn>
             </div>
 
             {recent.length === 0 ? (
@@ -1017,14 +988,17 @@ export default function Dashboard() {
                 >
                   When clients submit appointments, they appear here instantly.
                 </p>
-                <Link
-                  to="/book"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ ...solidBtn, padding: '9px 20px', fontSize: 12.5 }}
+                <HoverBtn
+                  onClick={() => window.open('/book', '_blank', 'noopener,noreferrer')}
+                  base={{ ...solidBtn, padding: '9px 20px', fontSize: 12.5 }}
+                  hoverStyle={{
+                    opacity: 0.88,
+                    transform: 'translateY(-1px)',
+                    boxShadow: '0 6px 20px rgba(10,35,66,0.30)',
+                  }}
                 >
                   Test Public Booking Flow →
-                </Link>
+                </HoverBtn>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -1193,9 +1167,9 @@ export default function Dashboard() {
                   Real-time scheduled appointments, time slots, and community dispatch
                 </p>
               </div>
-              <button
+              <HoverBtn
                 onClick={() => navigate('/admin/bookings')}
-                style={{
+                base={{
                   ...outlineBtn,
                   padding: '7px 14px',
                   fontSize: 12,
@@ -1203,9 +1177,15 @@ export default function Dashboard() {
                   borderColor: '#bfdbfe',
                   background: '#eff6ff',
                 }}
+                hoverStyle={{
+                  background: '#dbeafe',
+                  borderColor: '#93c5fd',
+                  transform: 'translateY(-1px)',
+                  boxShadow: '0 4px 14px rgba(37,99,235,0.18)',
+                }}
               >
                 Dispatch Hub →
-              </button>
+              </HoverBtn>
             </div>
 
             {dispatchList.length === 0 ? (
@@ -1786,19 +1766,25 @@ export default function Dashboard() {
                   <span>{stats?.customer_satisfaction || '4.9 / 5.0'} Verified</span>
                 </div>
               </div>
-              <button
+              <HoverBtn
                 onClick={() => navigate('/admin/reviews')}
-                style={{
+                base={{
                   background: 'none',
                   border: 'none',
                   color: brand.royal,
                   fontWeight: 700,
                   fontSize: 12,
                   cursor: 'pointer',
+                  padding: '4px 8px',
+                  borderRadius: 6,
+                }}
+                hoverStyle={{
+                  background: '#eff6ff',
+                  transform: 'translateY(-1px)',
                 }}
               >
                 Reviews →
-              </button>
+              </HoverBtn>
             </div>
 
             <div
@@ -1810,30 +1796,44 @@ export default function Dashboard() {
                 gap: 8,
               }}
             >
-              <button
+              <HoverBtn
                 onClick={() => navigate('/admin/bookings')}
-                style={{
+                base={{
                   ...outlineBtn,
                   flex: 1,
                   justifyContent: 'center',
                   fontSize: 12,
                   padding: '8px 12px',
+                }}
+                hoverStyle={{
+                  background: '#f1f5f9',
+                  borderColor: '#cbd5e1',
+                  color: brand.navy,
+                  transform: 'translateY(-1px)',
+                  boxShadow: '0 4px 12px rgba(10,35,66,0.08)',
                 }}
               >
                 All Bookings
-              </button>
-              <button
+              </HoverBtn>
+              <HoverBtn
                 onClick={() => navigate('/admin/billing')}
-                style={{
+                base={{
                   ...outlineBtn,
                   flex: 1,
                   justifyContent: 'center',
                   fontSize: 12,
                   padding: '8px 12px',
                 }}
+                hoverStyle={{
+                  background: '#f1f5f9',
+                  borderColor: '#cbd5e1',
+                  color: brand.navy,
+                  transform: 'translateY(-1px)',
+                  boxShadow: '0 4px 12px rgba(10,35,66,0.08)',
+                }}
               >
                 Billing Hub
-              </button>
+              </HoverBtn>
             </div>
           </div>
         </div>
