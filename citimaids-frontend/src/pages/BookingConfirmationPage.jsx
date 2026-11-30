@@ -83,7 +83,6 @@ export default function BookingConfirmationPage() {
             {[
               ['Service', service?.title || 'Cleaning'],
               ['Date & Time', `${formattedDate}${data.time ? ` at ${data.time}` : ''}`],
-              ['Property', `${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath`],
               [
                 'Location',
                 [data.district, data.emirate || data.city].filter(Boolean).join(', ') || '—',
