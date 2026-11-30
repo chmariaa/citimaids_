@@ -14,9 +14,18 @@ class TransactionController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $sortDir = strtolower($request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $query = Transaction::with(['payment.booking.service', 'payment.booking.processedBy', 'payment.booking.details.service', 'payment.client', 'processedBy'])
-            ->orderBy('created_at', $sortDir);
+        $sortDirRaw = strtolower($request->get('sort_dir', 'desc'));
+        if ($sortDirRaw === 'amount_desc') {
+            $query = Transaction::with(['payment.booking.service', 'payment.booking.processedBy', 'payment.booking.details.service', 'payment.client', 'processedBy'])
+                ->orderBy('amount', 'desc');
+        } elseif ($sortDirRaw === 'amount_asc') {
+            $query = Transaction::with(['payment.booking.service', 'payment.booking.processedBy', 'payment.booking.details.service', 'payment.client', 'processedBy'])
+                ->orderBy('amount', 'asc');
+        } else {
+            $sortDir = $sortDirRaw === 'asc' ? 'asc' : 'desc';
+            $query = Transaction::with(['payment.booking.service', 'payment.booking.processedBy', 'payment.booking.details.service', 'payment.client', 'processedBy'])
+                ->orderBy('created_at', $sortDir);
+        }
 
         if ($request->filled('service_id') && $request->service_id !== 'all') {
             $query->whereHas('payment.booking', fn ($bq) => $bq->where('service_id', $request->service_id));

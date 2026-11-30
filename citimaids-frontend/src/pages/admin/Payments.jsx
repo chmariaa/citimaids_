@@ -2,9 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
-import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
+import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
   fonts,
@@ -537,15 +537,24 @@ export default function Payments({ defaultTab = 'payments' }) {
   const [draftStatus, setDraftStatus] = useState('all');
   const [draftService, setDraftService] = useState('all');
 
-  // Close unified filter box on click outside
+  // Close unified filter box on click outside or escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
         setFilterBoxOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
   const paymentSearchTimerRef = useRef(null);
   const txSearchTimerRef = useRef(null);
@@ -683,6 +692,12 @@ export default function Payments({ defaultTab = 'payments' }) {
           return scoreB - scoreA; // Matching items moved to top
         }
       }
+      if (invoiceSortOrder === 'amount_desc') {
+        return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      }
+      if (invoiceSortOrder === 'amount_asc') {
+        return (Number(a.amount) || 0) - (Number(b.amount) || 0);
+      }
       const timeA = new Date(a.created_at || 0).getTime();
       const timeB = new Date(b.created_at || 0).getTime();
       return invoiceSortOrder === 'asc' ? timeA - timeB : timeB - timeA;
@@ -702,6 +717,12 @@ export default function Payments({ defaultTab = 'payments' }) {
         if (scoreB !== scoreA) {
           return scoreB - scoreA; // Matching items moved to top
         }
+      }
+      if (txSortOrder === 'amount_desc') {
+        return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+      }
+      if (txSortOrder === 'amount_asc') {
+        return (Number(a.amount) || 0) - (Number(b.amount) || 0);
       }
       const timeA = new Date(a.created_at || 0).getTime();
       const timeB = new Date(b.created_at || 0).getTime();
@@ -1767,31 +1788,22 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Sort by Order
+                  Sort By Order
                 </label>
-                <select
+                <CustomSelect
                   value={draftSortOrder}
-                  onChange={(e) => setDraftSortOrder(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="desc">Newest First</option>
-                  <option value="asc">Oldest First</option>
-                </select>
+                  onChange={(val) => setDraftSortOrder(val)}
+                  options={[
+                    { value: 'desc', label: 'Newest First' },
+                    { value: 'asc', label: 'Oldest First' },
+                    { value: 'amount_desc', label: 'Amount: Highest First (AED)' },
+                    { value: 'amount_asc', label: 'Amount: Lowest First (AED)' },
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
-              {/* 2. Filter by Transaction Status */}
+              {/* 2. Filter by Payment Status */}
               <div>
                 <label
                   style={{
@@ -1804,41 +1816,27 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Transaction Status
+                  Filter By Payment Status
                 </label>
-                <select
+                <CustomSelect
                   value={draftStatus}
-                  onChange={(e) => setDraftStatus(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Statuses</option>
-                  {activeTab === 'payments' ? (
-                    <>
-                      <option value="paid">Paid</option>
-                      <option value="pending">Pending</option>
-                      <option value="unpaid">Unpaid</option>
-                      <option value="refunded">Refunded</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="success">Success</option>
-                      <option value="pending">Pending</option>
-                      <option value="failed">Failed</option>
-                    </>
-                  )}
-                </select>
+                  onChange={(val) => setDraftStatus(val)}
+                  options={
+                    activeTab === 'payments'
+                      ? [
+                          { value: 'all', label: 'All Statuses' },
+                          { value: 'paid', label: 'Paid' },
+                          { value: 'unpaid', label: 'Unpaid' },
+                        ]
+                      : [
+                          { value: 'all', label: 'All Statuses' },
+                          { value: 'success', label: 'Success' },
+                          { value: 'pending', label: 'Pending' },
+                          { value: 'failed', label: 'Failed' },
+                        ]
+                  }
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* 3. Filter by Service Type */}
@@ -1854,32 +1852,22 @@ export default function Payments({ defaultTab = 'payments' }) {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Service Type
+                  Filter By Service Type
                 </label>
-                <select
+                <CustomSelect
                   value={draftService}
-                  onChange={(e) => setDraftService(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    border: `1.5px solid ${brand.border}`,
-                    background: '#f8fafc',
-                    color: brand.navy,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    outline: 'none',
-                    cursor: 'pointer',
-                    fontFamily: fonts.body,
-                  }}
-                >
-                  <option value="all">All Services</option>
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setDraftService(val)}
+                  options={[
+                    { value: 'all', label: 'All Services' },
+                    ...services
+                      .filter((s) => s.status === 'active')
+                      .map((svc) => ({
+                        value: String(svc.id),
+                        label: svc.name,
+                      })),
+                  ]}
+                  menuZIndex={1100}
+                />
               </div>
 
               {/* Action Buttons: Reset All and Apply Filters */}
@@ -1965,84 +1953,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           )}
         </div>
 
-        {/* Active Filter Indicators Badge Pill */}
-        {(paymentStatusFilter !== 'all' ||
-          serviceFilter !== 'all' ||
-          (activeTab === 'payments' ? invoiceSortOrder !== 'desc' : txSortOrder !== 'desc')) && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#1d4ed8',
-            }}
-          >
-            <span>
-              Filters Active:{' '}
-              {[
-                (activeTab === 'payments' ? invoiceSortOrder !== 'desc' : txSortOrder !== 'desc')
-                  ? 'Sorted'
-                  : null,
-                paymentStatusFilter !== 'all'
-                  ? activeTab === 'payments'
-                    ? paymentStatusFilter === 'pending' || paymentStatusFilter === 'unpaid'
-                      ? 'UNPAID'
-                      : paymentStatusFilter.toUpperCase()
-                    : txStatusFilter.toUpperCase()
-                  : null,
-                serviceFilter !== 'all' ? 'Service Filtered' : null,
-              ]
-                .filter(Boolean)
-                .join(' • ')}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setDraftSortOrder('desc');
-                setDraftStatus('all');
-                setDraftService('all');
-                if (activeTab === 'payments') {
-                  setInvoiceSortOrder('desc');
-                  setPaymentStatusFilter('all');
-                  setPaymentsPage(1);
-                } else {
-                  setTxSortOrder('desc');
-                  setTxStatusFilter('all');
-                  setTxTypeFilter('all');
-                  setTransactionsPage(1);
-                }
-                setServiceFilter('all');
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Reset all filters"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
+
       </div>
 
       {/* Navigation Tabs Header */}
@@ -2740,40 +2651,51 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 </svg>
                               </button>
 
-                              {/* Three-dot overflow menu — Delete Invoice */}
-                              <ActionMenu
-                                title="More Actions"
-                                ghost
-                                items={[
-                                  {
-                                    label: 'Delete Invoice',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <polyline points="3 6 5 6 21 6" />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M19 6l-1 14H6L5 6"
-                                        />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M10 11v6M14 11v6M9 6V4h6v2"
-                                        />
-                                      </svg>
-                                    ),
-                                    danger: true,
-                                    onClick: () => setDeleteTarget({ type: 'payment', item: p }),
-                                  },
-                                ]}
-                              />
+                              {/* Delete Invoice ghost button */}
+                              <button
+                                type="button"
+                                title="Delete Invoice"
+                                onClick={() => setDeleteTarget({ type: 'payment', item: p })}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#dc2626',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M19 6l-1 14H6L5 6"
+                                  />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M10 11v6M14 11v6M9 6V4h6v2"
+                                  />
+                                </svg>
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -3398,41 +3320,51 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 </svg>
                               </button>
 
-                              {/* Three-dot overflow menu — Delete Record */}
-                              <ActionMenu
-                                title="More Actions"
-                                ghost
-                                items={[
-                                  {
-                                    label: 'Delete Record',
-                                    icon: (
-                                      <svg
-                                        width="15"
-                                        height="15"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        stroke="currentColor"
-                                        strokeWidth="2"
-                                      >
-                                        <polyline points="3 6 5 6 21 6" />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M19 6l-1 14H6L5 6"
-                                        />
-                                        <path
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          d="M10 11v6M14 11v6M9 6V4h6v2"
-                                        />
-                                      </svg>
-                                    ),
-                                    danger: true,
-                                    onClick: () =>
-                                      setDeleteTarget({ type: 'transaction', item: tx }),
-                                  },
-                                ]}
-                              />
+                              {/* Delete Record ghost button */}
+                              <button
+                                type="button"
+                                title="Delete Record"
+                                onClick={() => setDeleteTarget({ type: 'transaction', item: tx })}
+                                onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')}
+                                onMouseLeave={(e) =>
+                                  (e.currentTarget.style.background = 'transparent')
+                                }
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  width: 32,
+                                  height: 32,
+                                  borderRadius: 8,
+                                  background: 'transparent',
+                                  color: '#dc2626',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  flexShrink: 0,
+                                  transition: 'background 0.15s',
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M19 6l-1 14H6L5 6"
+                                  />
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M10 11v6M14 11v6M9 6V4h6v2"
+                                  />
+                                </svg>
+                              </button>
                             </div>
                           </td>
                         </tr>

@@ -17,9 +17,18 @@ class PaymentController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $sortDir = strtolower($request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
-            ->orderBy('created_at', $sortDir);
+        $sortDirRaw = strtolower($request->get('sort_dir', 'desc'));
+        if ($sortDirRaw === 'amount_desc') {
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('amount', 'desc');
+        } elseif ($sortDirRaw === 'amount_asc') {
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('amount', 'asc');
+        } else {
+            $sortDir = $sortDirRaw === 'asc' ? 'asc' : 'desc';
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('created_at', $sortDir);
+        }
 
         // ── Filters ──
         if ($request->filled('service_id') && $request->service_id !== 'all') {
