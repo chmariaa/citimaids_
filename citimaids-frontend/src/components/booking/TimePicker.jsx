@@ -581,16 +581,12 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                     padding: '0 18px',
                     borderRadius: 10,
                     border: 'none',
-                    background: justApplied
-                      ? '#059669'
-                      : 'linear-gradient(135deg, #0A2342, #1E3A8A)',
+                    background: 'linear-gradient(135deg, #0A2342, #1E3A8A)',
                     color: '#ffffff',
                     fontSize: 13,
                     fontWeight: 700,
                     cursor: 'pointer',
-                    boxShadow: justApplied
-                      ? '0 2px 8px rgba(5,150,105,0.25)'
-                      : '0 2px 8px rgba(10,35,66,0.15)',
+                    boxShadow: '0 2px 8px rgba(10,35,66,0.15)',
                     transition: 'all 0.2s ease',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -604,82 +600,10 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                   }}
                   aria-label="Apply preferred time"
                 >
-                  {justApplied ? (
-                    <>
-                      <svg
-                        width="15"
-                        height="15"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                      <span>Applied ✓</span>
-                    </>
-                  ) : (
-                    <span>Apply Time</span>
-                  )}
+                  <span>Apply Time</span>
                 </button>
               </div>
             </div>
-
-            {/* Helper guidance: prompts user to tap Apply Time to reflect */}
-            {hourInput && minuteInput && !justApplied && (
-              <div
-                style={{
-                  marginTop: 10,
-                  fontSize: 11,
-                  color: '#2563eb',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  style={{ flexShrink: 0 }}
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3" />
-                </svg>
-                <span>Tap "Apply Time" to reflect this preferred time in your order summary.</span>
-              </div>
-            )}
-
-            {justApplied && (
-              <div
-                style={{
-                  marginTop: 10,
-                  fontSize: 11,
-                  color: '#059669',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  style={{ flexShrink: 0 }}
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>Preferred time applied and reflected in your order summary!</span>
-              </div>
-            )}
           </div>
         </div>
       </div>

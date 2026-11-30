@@ -133,6 +133,7 @@ export function CustomSelect({
   placeholder = 'Select an option...',
   style = {},
   required = false,
+  menuZIndex = 1100,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
@@ -240,7 +241,7 @@ export function CustomSelect({
             borderRadius: 12,
             border: `1px solid ${brand.border}`,
             boxShadow: '0 10px 25px -5px rgba(10, 35, 66, 0.12), 0 8px 10px -6px rgba(10, 35, 66, 0.08)',
-            zIndex: 1000,
+            zIndex: menuZIndex,
             maxHeight: 220,
             overflowY: 'auto',
             padding: 4,

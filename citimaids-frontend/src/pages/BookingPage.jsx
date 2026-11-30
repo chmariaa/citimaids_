@@ -1681,6 +1681,16 @@ export default function BookingPage() {
                   boxShadow: isStepValid() ? '0 4px 14px rgba(10,35,66,0.25)' : 'none',
                   transition: 'all 0.15s',
                 }}
+                onMouseEnter={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '0.92';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '1';
+                  }
+                }}
               >
                 Continue
                 <svg

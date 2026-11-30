@@ -22,7 +22,7 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import PrintManifestModal from './PrintManifestModal';
-<<<<<<< HEAD
+import ActionMenu from './ActionMenu';
 import { useSettings } from '../../hooks/useSettings';
 import {
   formatUAEPhone,
@@ -33,9 +33,6 @@ import {
   CustomSelect,
   CustomTimePicker,
 } from './BookingEditComponents';
-=======
-import ActionMenu from './ActionMenu';
->>>>>>> origin/main
 
 /* Status tabs matching Services tab layout with counts (Blue brand palette only, matching Services section) */
 const STATUS_TABS = [
@@ -1413,12 +1410,7 @@ export default function Bookings() {
             <div
               style={{
                 display: 'grid',
-<<<<<<< HEAD
-                gridTemplateColumns:
-                  '95px minmax(180px, 1.4fr) minmax(160px, 1.2fr) minmax(130px, 1fr) 115px 110px',
-=======
-                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
->>>>>>> origin/main
+gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
@@ -1550,12 +1542,7 @@ export default function Bookings() {
                     key={booking.id}
                     style={{
                       display: 'grid',
-<<<<<<< HEAD
-                      gridTemplateColumns:
-                        '95px minmax(180px, 1.4fr) minmax(160px, 1.2fr) minmax(130px, 1fr) 115px 110px',
-=======
-                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
->>>>>>> origin/main
+gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
@@ -1747,134 +1734,11 @@ export default function Bookings() {
                       })()}
                     </div>
 
-                    {/* Actions */}
+                                        {/* Actions */}
                     <div
-<<<<<<< HEAD
-                      style={{
-                        display: 'flex',
-                        gap: 6,
-                        alignItems: 'center',
-                        justifyContent: 'flex-end',
-                        position: 'relative',
-                      }}
-=======
                       style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
->>>>>>> origin/main
                       onClick={(e) => e.stopPropagation()}
-                      data-menu-container
                     >
-<<<<<<< HEAD
-                      {/* WhatsApp Client — Always Visible */}
-                      <a
-                        href={getAdminDispatchWALink(
-                          booking,
-                          booking.status === 'completed' ? 'completed' : 'confirmed'
-                        )}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="WhatsApp Client"
-                        style={{
-                          ...actionBtn,
-                          textDecoration: 'none',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'translateY(-1px)';
-                          e.currentTarget.style.background = '#f0fdf4';
-                          e.currentTarget.style.borderColor = '#bbf7d0';
-                          e.currentTarget.style.color = '#16a34a';
-                          e.currentTarget.style.boxShadow = '0 4px 10px rgba(22, 163, 74, 0.12)';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'none';
-                          e.currentTarget.style.background = '#fff';
-                          e.currentTarget.style.borderColor = brand.border;
-                          e.currentTarget.style.color = '#64748b';
-                          e.currentTarget.style.boxShadow = 'none';
-                        }}
-                      >
-                        <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
-                        </svg>
-                      </a>
-
-                      {/* View Details — Always Visible */}
-                      <button
-                        type="button"
-                        title="View Details"
-                        onClick={() => navigate(`/admin/bookings/${booking.id}`)}
-                        style={actionBtn}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'translateY(-1px)';
-                          e.currentTarget.style.background = '#eff6ff';
-                          e.currentTarget.style.borderColor = '#bfdbfe';
-                          e.currentTarget.style.color = '#2563eb';
-                          e.currentTarget.style.boxShadow = '0 4px 10px rgba(37, 99, 235, 0.12)';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.transform = 'none';
-                          e.currentTarget.style.background = '#fff';
-                          e.currentTarget.style.borderColor = brand.border;
-                          e.currentTarget.style.color = '#64748b';
-                          e.currentTarget.style.boxShadow = 'none';
-                        }}
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                          <circle cx="12" cy="12" r="3" />
-                        </svg>
-                      </button>
-
-                      {/* Dropdown Overflow (⋮) Menu Button (Portal-triggered) */}
-                      <button
-                        type="button"
-                        data-action-trigger={booking.id}
-                        title="More options"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (menuAnchor?.id === booking.id) {
-                            setMenuAnchor(null);
-                          } else {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setMenuAnchor({ id: booking.id, booking, rect });
-                          }
-                        }}
-                        style={{
-                          ...actionBtn,
-                          background: menuAnchor?.id === booking.id ? '#f1f5f9' : '#fff',
-                          borderColor: menuAnchor?.id === booking.id ? '#cbd5e1' : brand.border,
-                          color: menuAnchor?.id === booking.id ? brand.navy : '#64748b',
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.transform = 'translateY(-1px)';
-                          e.currentTarget.style.background = '#f1f5f9';
-                          e.currentTarget.style.borderColor = '#cbd5e1';
-                          e.currentTarget.style.color = brand.navy;
-                          e.currentTarget.style.boxShadow = '0 4px 10px rgba(10, 35, 66, 0.08)';
-                        }}
-                        onMouseLeave={(e) => {
-                          if (menuAnchor?.id !== booking.id) {
-                            e.currentTarget.style.transform = 'none';
-                            e.currentTarget.style.background = '#fff';
-                            e.currentTarget.style.borderColor = brand.border;
-                            e.currentTarget.style.color = '#64748b';
-                            e.currentTarget.style.boxShadow = 'none';
-                          }
-                        }}
-                      >
-                        <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                          <circle cx="12" cy="5" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="12" cy="19" r="2" />
-                        </svg>
-                      </button>
-=======
                       <ActionMenu
                         title="Booking Options"
                         items={[
@@ -1936,6 +1800,27 @@ export default function Bookings() {
                             },
                           },
                           {
+                            label: 'Print Manifest',
+                            icon: (
+                              <svg
+                                width="15"
+                                height="15"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                                />
+                              </svg>
+                            ),
+                            color: '#0A2342',
+                            onClick: () => setPrintManifestBooking(booking),
+                          },
+                          {
                             label: 'Delete Booking',
                             icon: (
                               <svg
@@ -1957,7 +1842,6 @@ export default function Bookings() {
                           },
                         ]}
                       />
->>>>>>> origin/main
                     </div>
                   </div>
                 );
