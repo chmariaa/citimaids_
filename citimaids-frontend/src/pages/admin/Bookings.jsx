@@ -245,12 +245,14 @@ export default function Bookings() {
     sort_dir: 'desc',
     status: 'all',
     service_id: 'all',
+    emirate: 'all',
   });
   // Draft filter values inside dropdown
-  const [draftSortBy, setDraftSortBy] = useState('created_at');
-  const [draftSortDir, setDraftSortDir] = useState('desc');
+  // draftSort encodes both field + direction as a single value, e.g. 'preferred_date_asc'
+  const [draftSort, setDraftSort] = useState('created_at_desc');
   const [draftStatus, setDraftStatus] = useState('all');
   const [draftServiceId, setDraftServiceId] = useState('all');
+  const [draftEmirate, setDraftEmirate] = useState('all');
 
   // Close filter dropdown on click outside or escape key press
   useEffect(() => {
@@ -345,6 +347,7 @@ export default function Bookings() {
       if (filters.sort_by !== 'created_at') params.sort_by = filters.sort_by;
       if (filters.sort_dir !== 'desc') params.sort_dir = filters.sort_dir;
       if (filters.service_id !== 'all') params.service_id = filters.service_id;
+      if (filters.emirate !== 'all') params.emirate = filters.emirate;
       const res = await api.get('/bookings', { params });
       setBookings(res.data.data || []);
       setMeta(res.data);
@@ -659,7 +662,8 @@ export default function Bookings() {
     filters.sort_by !== 'created_at' ||
     filters.sort_dir !== 'desc' ||
     filters.status !== 'all' ||
-    filters.service_id !== 'all';
+    filters.service_id !== 'all' ||
+    filters.emirate !== 'all';
 
   return (
     <div style={{ fontFamily: fonts.body }}>
@@ -855,10 +859,10 @@ export default function Bookings() {
             type="button"
             onClick={() => {
               if (!filterBoxOpen) {
-                setDraftSortBy(filters.sort_by);
-                setDraftSortDir(filters.sort_dir);
+                setDraftSort(`${filters.sort_by}_${filters.sort_dir}`);
                 setDraftStatus(filters.status !== 'all' ? filters.status : activeTab);
                 setDraftServiceId(filters.service_id);
+                setDraftEmirate(filters.emirate);
               }
               setFilterBoxOpen((prev) => !prev);
             }}
@@ -1021,7 +1025,7 @@ export default function Bookings() {
                 </button>
               </div>
 
-              {/* 1. Sort by Order */}
+              {/* 1. Sort By (combined field + direction) */}
               <div>
                 <label
                   style={{
@@ -1034,20 +1038,22 @@ export default function Bookings() {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Sort by Order
+                  Sort By
                 </label>
                 <CustomSelect
-                  value={draftSortDir}
-                  onChange={(val) => setDraftSortDir(val)}
+                  value={draftSort}
+                  onChange={(val) => setDraftSort(val)}
                   options={[
-                    { value: 'desc', label: 'Newest First' },
-                    { value: 'asc', label: 'Oldest First' },
+                    { value: 'preferred_date_asc', label: 'Preferred Date: Earliest First' },
+                    { value: 'preferred_date_desc', label: 'Preferred Date: Latest First' },
+                    { value: 'created_at_desc', label: 'Date Created: Newest First' },
+                    { value: 'created_at_asc', label: 'Date Created: Oldest First' },
                   ]}
                   menuZIndex={1100}
                 />
               </div>
 
-              {/* 2. Sort by Field */}
+              {/* 2. Filter by Emirate */}
               <div>
                 <label
                   style={{
@@ -1060,23 +1066,22 @@ export default function Bookings() {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Sort by Field
+                  Filter By Emirate
                 </label>
                 <CustomSelect
-                  value={draftSortBy}
-                  onChange={(val) => setDraftSortBy(val)}
+                  value={draftEmirate}
+                  onChange={(val) => setDraftEmirate(val)}
                   options={[
-                    { value: 'created_at', label: 'Date Created (Default)' },
-                    { value: 'id', label: 'Booking ID' },
-                    { value: 'preferred_date', label: 'Preferred Date' },
-                    { value: 'total_amount', label: 'Total Amount' },
-                    { value: 'status', label: 'Status' },
+                    { value: 'all', label: 'All Emirates' },
+                    { value: 'Dubai', label: 'Dubai' },
+                    { value: 'Abu Dhabi', label: 'Abu Dhabi' },
+                    { value: 'Sharjah', label: 'Sharjah' },
                   ]}
                   menuZIndex={1100}
                 />
               </div>
 
-              {/* 3. Filter by Booking Status */}
+              {/* 3. Filter by Service Type */}
               <div>
                 <label
                   style={{
@@ -1089,46 +1094,19 @@ export default function Bookings() {
                     letterSpacing: 0.5,
                   }}
                 >
-                  Filter by Booking Status
-                </label>
-                <CustomSelect
-                  value={draftStatus}
-                  onChange={(val) => setDraftStatus(val)}
-                  options={[
-                    { value: 'all', label: 'All Statuses' },
-                    { value: 'pending', label: 'Pending' },
-                    { value: 'confirmed', label: 'Confirmed' },
-                    { value: 'completed', label: 'Completed' },
-                    { value: 'cancelled', label: 'Cancelled' },
-                  ]}
-                  menuZIndex={1100}
-                />
-              </div>
-
-              {/* 4. Filter by Service Type */}
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    color: '#475569',
-                    textTransform: 'uppercase',
-                    marginBottom: 6,
-                    letterSpacing: 0.5,
-                  }}
-                >
-                  Filter by Service Type
+                  Filter By Service Type
                 </label>
                 <CustomSelect
                   value={draftServiceId}
                   onChange={(val) => setDraftServiceId(val)}
                   options={[
                     { value: 'all', label: 'All Services' },
-                    ...services.map((svc) => ({
-                      value: String(svc.id),
-                      label: svc.name,
-                    })),
+                    ...services
+                      .filter((s) => s.status === 'active')
+                      .map((svc) => ({
+                        value: String(svc.id),
+                        label: svc.name,
+                      })),
                   ]}
                   menuZIndex={1100}
                 />
@@ -1147,15 +1125,16 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftSortBy('created_at');
-                    setDraftSortDir('desc');
+                    setDraftSort('created_at_desc');
                     setDraftStatus('all');
                     setDraftServiceId('all');
+                    setDraftEmirate('all');
                     setFilters({
                       sort_by: 'created_at',
                       sort_dir: 'desc',
                       status: 'all',
                       service_id: 'all',
+                      emirate: 'all',
                     });
                     setActiveTab('all');
                     setPage(1);
@@ -1187,11 +1166,16 @@ export default function Bookings() {
                 <button
                   type="button"
                   onClick={() => {
+                    // Parse combined sort value back into sort_by + sort_dir
+                    const lastUnderscore = draftSort.lastIndexOf('_');
+                    const sortBy = draftSort.slice(0, lastUnderscore);
+                    const sortDir = draftSort.slice(lastUnderscore + 1);
                     setFilters({
-                      sort_by: draftSortBy,
-                      sort_dir: draftSortDir,
+                      sort_by: sortBy,
+                      sort_dir: sortDir,
                       status: draftStatus,
                       service_id: draftServiceId,
+                      emirate: draftEmirate,
                     });
                     if (draftStatus !== 'all') {
                       setActiveTab(draftStatus);
@@ -1228,73 +1212,6 @@ export default function Bookings() {
             </div>
           )}
         </div>
-
-        {/* Active Filter Indicators Badge Pill */}
-        {hasActiveFilters && (
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#1d4ed8',
-            }}
-          >
-            <span>
-              Filters Active:{' '}
-              {[
-                filters.sort_dir !== 'desc' || filters.sort_by !== 'created_at' ? 'Sorted' : null,
-                filters.status !== 'all' ? filters.status.toUpperCase() : null,
-                filters.service_id !== 'all' ? 'Service Filtered' : null,
-              ]
-                .filter(Boolean)
-                .join(' • ')}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setDraftSortBy('created_at');
-                setDraftSortDir('desc');
-                setDraftStatus('all');
-                setDraftServiceId('all');
-                setFilters({
-                  sort_by: 'created_at',
-                  sort_dir: 'desc',
-                  status: 'all',
-                  service_id: 'all',
-                });
-                setActiveTab('all');
-                setPage(1);
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Clear all filters"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
       </div>
 
       {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
