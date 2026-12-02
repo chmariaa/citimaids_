@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
 
 /**
  * Redesigned Print Manifest Modal & Printable Sheet
@@ -12,6 +14,12 @@ import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
  *   5. Verification: Client/Staff signature lines and completion timestamp
  */
 export default function PrintManifestModal({ booking, onClose }) {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+
   if (!booking) return null;
 
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
@@ -32,13 +40,11 @@ export default function PrintManifestModal({ booking, onClose }) {
     day: 'numeric',
   });
 
-  const statusConfig = {
-    pending: { label: 'PENDING', color: '#b45309', bg: '#fef3c7', border: '#fcd34d' },
-    confirmed: { label: 'CONFIRMED', color: '#1d4ed8', bg: '#dbeafe', border: '#93c5fd' },
-    completed: { label: 'COMPLETED', color: '#047857', bg: '#d1fae5', border: '#86efac' },
-    cancelled: { label: 'CANCELLED', color: '#b91c1c', bg: '#fee2e2', border: '#fca5a5' },
+  const baseStatus = statusMap[booking.status] || statusMap.pending;
+  const currentStatus = {
+    ...baseStatus,
+    label: String(baseStatus.label || booking.status || 'PENDING').toUpperCase(),
   };
-  const currentStatus = statusConfig[booking.status] || statusConfig.pending;
 
   const basePrice = booking.total_amount
     ? Number(booking.total_amount)

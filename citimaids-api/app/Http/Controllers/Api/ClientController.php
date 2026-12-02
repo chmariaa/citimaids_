@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
@@ -61,7 +62,7 @@ class ClientController extends Controller
             return response()->json($query->get());
         }
 
-        $perPage = min((int) $request->get('per_page', 15), 100);
+        $perPage = Setting::resolvePerPage($request, 15);
 
         return response()->json($query->paginate($perPage));
     }

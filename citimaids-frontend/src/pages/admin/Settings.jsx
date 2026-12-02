@@ -1,9 +1,25 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { clearSettingsCache } from '../../hooks/useSettings';
+import { clearSettingsCache, useSettings } from '../../hooks/useSettings';
 import api from '../../api/axios';
-import { formatUAEPhone } from '../../utils/formatters';
+import {
+  formatSystemDateTime,
+  formatUAEPhone,
+  getCurrencyMeta,
+  isSettingEnabled,
+} from '../../utils/formatters';
+import {
+  DEFAULT_BOOKING_STATUSES,
+  buildStatusPalette,
+  parseBookingStatuses,
+} from '../../utils/bookingStatuses';
+import {
+  DEFAULT_ACTIVE_CITIES,
+  DEFAULT_BOOKING_FORM_FIELDS,
+  parseActiveCities,
+  parseBookingFormFields,
+} from '../../utils/bookingForm';
 import AdminToast from '../../components/AdminToast';
 import {
   brand,
@@ -434,24 +450,36 @@ export default function Settings() {
 /* ─────────────────────────────────────────────── */
 /* TAB 1: General Settings                          */
 /* ─────────────────────────────────────────────── */
+const DEFAULT_GENERAL_FORM = {
+  business_name: 'CitiMaids Cleaning Services LLC',
+  contact_number: '+971 50 000 0000',
+  additional_number: '',
+  business_email: 'operations@citimaids.ae',
+  additional_email: '',
+  business_address: 'Al Reem Island, Abu Dhabi, United Arab Emirates',
+  description: 'Luxury residential and commercial cleaning services tailored across Abu Dhabi.',
+  operating_hours_weekdays: 'Monday – Saturday: 7:00 AM – 9:00 PM',
+  operating_hours_sunday: 'Sunday: 8:00 AM – 6:00 PM',
+  response_time: 'under 15 minutes',
+  homes_cleaned_base: '500',
+  timezone: 'Asia/Dubai',
+  date_format: 'MMM DD, YYYY',
+  time_format: '12h',
+  items_per_page: '10',
+};
+
+function pickGeneralFields(source) {
+  const next = { ...DEFAULT_GENERAL_FORM };
+  for (const key of Object.keys(DEFAULT_GENERAL_FORM)) {
+    if (source[key] !== undefined && source[key] !== null) {
+      next[key] = String(source[key]);
+    }
+  }
+  return next;
+}
+
 function GeneralSettings({ showToast }) {
-  const [form, setForm] = useState({
-    business_name: 'CitiMaids Cleaning Services LLC',
-    contact_number: '+971 50 000 0000',
-    additional_number: '',
-    business_email: 'operations@citimaids.ae',
-    additional_email: '',
-    business_address: 'Al Reem Island, Abu Dhabi, United Arab Emirates',
-    description: 'Luxury residential and commercial cleaning services tailored across Abu Dhabi.',
-    operating_hours_weekdays: 'Monday – Saturday: 7:00 AM – 9:00 PM',
-    operating_hours_sunday: 'Sunday: 8:00 AM – 6:00 PM',
-    response_time: 'under 15 minutes',
-    homes_cleaned_base: '500',
-    timezone: 'Asia/Dubai',
-    date_format: 'MMM DD, YYYY',
-    time_format: '12h',
-    items_per_page: '10',
-  });
+  const [form, setForm] = useState(DEFAULT_GENERAL_FORM);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -459,8 +487,7 @@ function GeneralSettings({ showToast }) {
       .get('/settings')
       .then((res) => {
         if (res.data) {
-          const s = res.data;
-          setForm((prev) => ({ ...prev, ...s }));
+          setForm(pickGeneralFields(res.data));
         }
       })
       .catch(() => {});
@@ -470,7 +497,7 @@ function GeneralSettings({ showToast }) {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.put('/settings', form);
+      await api.put('/settings', pickGeneralFields(form));
       clearSettingsCache();
       showToast('Settings saved successfully!');
     } catch {
@@ -492,9 +519,10 @@ function GeneralSettings({ showToast }) {
           className="settings-form-row-2"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}
         >
-          <Field label="Business Name">
+          <Field label="Business Name" htmlFor="gen-business-name">
             <IconInput icon={<BuildingIcon />}>
               <input
+                id="gen-business-name"
                 value={form.business_name}
                 onChange={(e) => setForm({ ...form, business_name: e.target.value })}
                 style={iconInputStyle}
@@ -672,7 +700,7 @@ function GeneralSettings({ showToast }) {
               onChange={(e) => setForm({ ...form, items_per_page: e.target.value })}
               style={{ ...inputStyle, cursor: 'pointer' }}
             >
-              {['10', '25', '50', '100'].map((v) => (
+              {['5', '10', '25', '50', '100'].map((v) => (
                 <option key={v} value={v}>
                   {v}
                 </option>
@@ -849,25 +877,25 @@ function ProfileSettings({ showToast }) {
             <div style={{ fontSize: 16, fontWeight: 700, color: '#0A2342' }}>
               {form.name || 'Administrator'}
             </div>
-            <div style={{ fontSize: 13, color: '#64748b', textTransform: 'capitalize' }}>
-              {role || 'Staff Member'}
-            </div>
+            <div style={{ fontSize: 13, color: '#64748b' }}>{formatRoleLabel(role || 'staff')}</div>
           </div>
         </div>
         <div
           className="settings-form-row-2"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}
         >
-          <Field label="Full Name">
+          <Field label="Full Name" htmlFor="profile-name">
             <input
+              id="profile-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               style={inputStyle}
               required
             />
           </Field>
-          <Field label="Email Address">
+          <Field label="Email Address" htmlFor="profile-email">
             <input
+              id="profile-email"
               type="email"
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -882,8 +910,9 @@ function ProfileSettings({ showToast }) {
           className="settings-form-row-3"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 8 }}
         >
-          <Field label="Current Password">
+          <Field label="Current Password" htmlFor="profile-current-password">
             <input
+              id="profile-current-password"
               type="password"
               placeholder="••••••••"
               value={form.current_password}
@@ -891,8 +920,9 @@ function ProfileSettings({ showToast }) {
               style={inputStyle}
             />
           </Field>
-          <Field label="New Password">
+          <Field label="New Password" htmlFor="profile-new-password">
             <input
+              id="profile-new-password"
               type="password"
               placeholder="••••••••"
               value={form.new_password}
@@ -900,8 +930,9 @@ function ProfileSettings({ showToast }) {
               style={inputStyle}
             />
           </Field>
-          <Field label="Confirm New Password">
+          <Field label="Confirm New Password" htmlFor="profile-confirm-password">
             <input
+              id="profile-confirm-password"
               type="password"
               placeholder="••••••••"
               value={form.confirm_password}
@@ -927,45 +958,229 @@ function ProfileSettings({ showToast }) {
 /* ─────────────────────────────────────────────── */
 /* TAB 3: Admin Accounts                            */
 /* ─────────────────────────────────────────────── */
-function AdminAccounts({ showToast }) {
-  const [admins] = useState([
-    {
-      id: 1,
-      name: 'Admin User',
-      email: 'admin@citimaids.com',
-      role: 'Super Admin',
-      last_login: 'Sep 2, 2026, 09:10 AM',
-      status: 'active',
-    },
-    {
-      id: 2,
-      name: 'Support Staff',
-      email: 'support@citimaids.com',
-      role: 'Admin',
-      last_login: 'Sep 1, 2026, 03:45 PM',
-      status: 'active',
-    },
-  ]);
-  const [addModal, setAddModal] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', role: 'Admin', password: '' });
+const ROLE_OPTIONS = [
+  { value: 'super_admin', label: 'Super Admin' },
+  { value: 'admin', label: 'Admin' },
+  { value: 'staff', label: 'Staff Member' },
+];
 
-  const handleAdd = (e) => {
+function formatRoleLabel(role) {
+  const found = ROLE_OPTIONS.find((r) => r.value === role);
+  if (found) return found.label;
+  if (!role) return 'Admin';
+  return String(role)
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function getRoleBadgeStyle(role) {
+  if (role === 'super_admin') {
+    return { color: '#1d4ed8', background: '#eff6ff', border: '1px solid #bfdbfe' };
+  }
+  if (role === 'staff') {
+    return { color: '#0f766e', background: '#f0fdfa', border: '1px solid #99f6e4' };
+  }
+  return { color: '#4338ca', background: '#eef2ff', border: '1px solid #c7d2fe' };
+}
+
+function formatLastLogin(timestamp, settings) {
+  if (!timestamp) return 'Never logged in';
+  const dt = new Date(timestamp);
+  if (Number.isNaN(dt.getTime())) return 'Never logged in';
+  if (settings) {
+    return formatSystemDateTime(timestamp, settings);
+  }
+  return dt.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function extractApiError(err, fallback) {
+  const errors = err?.response?.data?.errors;
+  if (errors && typeof errors === 'object') {
+    const firstKey = Object.keys(errors)[0];
+    if (firstKey && Array.isArray(errors[firstKey]) && errors[firstKey][0]) {
+      return errors[firstKey][0];
+    }
+  }
+  return err?.response?.data?.message || fallback;
+}
+
+function AdminAccounts({ showToast }) {
+  const { user: currentUser, updateUser } = useAuth();
+  const { settings } = useSettings();
+  const [admins, setAdmins] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [addModal, setAddModal] = useState(false);
+  const [addForm, setAddForm] = useState({
+    name: '',
+    email: '',
+    role: 'admin',
+    status: 'active',
+    password: '',
+  });
+  const [addSaving, setAddSaving] = useState(false);
+
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    email: '',
+    role: 'admin',
+    status: 'active',
+    password: '',
+  });
+  const [editSaving, setEditSaving] = useState(false);
+
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const fetchAdmins = async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const res = await api.get('/admin/users');
+      setAdmins(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      setLoadError(extractApiError(err, 'Failed to load admin accounts.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/admin/users')
+      .then((res) => {
+        if (!active) return;
+        setAdmins(Array.isArray(res.data) ? res.data : []);
+        setLoadError('');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(extractApiError(err, 'Failed to load admin accounts.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAdd = async (e) => {
     e.preventDefault();
-    setAddModal(false);
-    setForm({ name: '', email: '', role: 'Admin', password: '' });
-    showToast('Admin account created successfully!');
+    if (!addForm.name.trim() || !addForm.email.trim()) {
+      showToast('Name and email are required.', 'error');
+      return;
+    }
+    if (addForm.password.length < 6) {
+      showToast('Password must be at least 6 characters.', 'error');
+      return;
+    }
+
+    setAddSaving(true);
+    try {
+      const res = await api.post('/admin/users', {
+        name: addForm.name.trim(),
+        email: addForm.email.trim(),
+        role: addForm.role,
+        status: addForm.status,
+        password: addForm.password,
+      });
+      setAdmins((prev) => [...prev, res.data]);
+      setAddModal(false);
+      setAddForm({ name: '', email: '', role: 'admin', status: 'active', password: '' });
+      showToast('Admin account created successfully!');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to create admin account.'), 'error');
+    } finally {
+      setAddSaving(false);
+    }
+  };
+
+  const openEdit = (admin) => {
+    setEditTarget(admin);
+    setEditForm({
+      name: admin.name || '',
+      email: admin.email || '',
+      role: admin.role || 'admin',
+      status: admin.status || 'active',
+      password: '',
+    });
+  };
+
+  const handleEdit = async (e) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    if (!editForm.name.trim() || !editForm.email.trim()) {
+      showToast('Name and email are required.', 'error');
+      return;
+    }
+    if (editForm.password && editForm.password.length < 6) {
+      showToast('New password must be at least 6 characters.', 'error');
+      return;
+    }
+
+    const payload = {
+      name: editForm.name.trim(),
+      email: editForm.email.trim(),
+      role: editForm.role,
+      status: editForm.status,
+    };
+    if (editForm.password) {
+      payload.password = editForm.password;
+    }
+
+    setEditSaving(true);
+    try {
+      const res = await api.put(`/admin/users/${editTarget.id}`, payload);
+      const updated = res.data;
+      setAdmins((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+      if (currentUser?.id === updated.id && updateUser) {
+        updateUser(updated);
+      }
+      setEditTarget(null);
+      showToast('Admin account updated successfully!');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to update admin account.'), 'error');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/admin/users/${deleteTarget.id}`);
+      setAdmins((prev) => prev.filter((a) => a.id !== deleteTarget.id));
+      setDeleteTarget(null);
+      showToast('Admin account deleted.');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to delete admin account.'), 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
     <div>
       {addModal && (
-        <Overlay onClose={() => setAddModal(false)} title="Add Admin Account">
+        <Overlay onClose={() => !addSaving && setAddModal(false)} title="Add Admin Account">
           <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <Field label="Full Name" required>
               <input
                 required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
+                value={addForm.name}
+                onChange={(e) => setAddForm({ ...addForm, name: e.target.value })}
+                placeholder="e.g. Support Staff"
                 style={inputStyle}
               />
             </Field>
@@ -973,33 +1188,55 @@ function AdminAccounts({ showToast }) {
               <input
                 required
                 type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                value={addForm.email}
+                onChange={(e) => setAddForm({ ...addForm, email: e.target.value })}
+                placeholder="e.g. staff@citimaids.com"
                 style={inputStyle}
               />
             </Field>
-            <Field label="Role">
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-                style={{ ...inputStyle, cursor: 'pointer' }}
-              >
-                <option>Admin</option>
-                <option>Super Admin</option>
-              </select>
-            </Field>
+            <div
+              className="settings-form-row-2"
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
+            >
+              <Field label="Role">
+                <select
+                  value={addForm.role}
+                  onChange={(e) => setAddForm({ ...addForm, role: e.target.value })}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Status">
+                <select
+                  value={addForm.status}
+                  onChange={(e) => setAddForm({ ...addForm, status: e.target.value })}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </Field>
+            </div>
             <Field label="Password" required>
               <input
                 required
                 type="password"
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                minLength={6}
+                value={addForm.password}
+                onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
+                placeholder="Minimum 6 characters"
                 style={inputStyle}
               />
             </Field>
             <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
               <button
                 type="button"
+                disabled={addSaving}
                 onClick={() => setAddModal(false)}
                 className="settings-btn-outline"
                 style={{ ...outlineBtn, flex: 1 }}
@@ -1008,13 +1245,167 @@ function AdminAccounts({ showToast }) {
               </button>
               <button
                 type="submit"
+                disabled={addSaving}
                 className="settings-btn-primary"
-                style={{ ...saveBtn, flex: 1 }}
+                style={{ ...saveBtn, flex: 1, opacity: addSaving ? 0.7 : 1 }}
               >
-                Add Account
+                {addSaving ? 'Creating...' : 'Add Account'}
               </button>
             </div>
           </form>
+        </Overlay>
+      )}
+
+      {editTarget && (
+        <Overlay onClose={() => !editSaving && setEditTarget(null)} title="Edit Admin Account">
+          <form onSubmit={handleEdit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <Field label="Full Name" required>
+              <input
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                style={inputStyle}
+              />
+            </Field>
+            <Field label="Email" required>
+              <input
+                required
+                type="email"
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                style={inputStyle}
+              />
+            </Field>
+            <div
+              className="settings-form-row-2"
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}
+            >
+              <Field label="Role">
+                <select
+                  value={editForm.role}
+                  onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Status">
+                <select
+                  value={editForm.status}
+                  disabled={currentUser?.id === editTarget.id}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
+                  style={{
+                    ...inputStyle,
+                    cursor: currentUser?.id === editTarget.id ? 'not-allowed' : 'pointer',
+                    opacity: currentUser?.id === editTarget.id ? 0.65 : 1,
+                  }}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </Field>
+            </div>
+            {currentUser?.id === editTarget.id && (
+              <div style={{ fontSize: 11.5, color: '#64748b', marginTop: -6 }}>
+                You cannot deactivate your currently signed-in account.
+              </div>
+            )}
+            <Field label="New Password (Optional)">
+              <input
+                type="password"
+                minLength={6}
+                value={editForm.password}
+                onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
+                placeholder="Leave blank to keep current password"
+                style={inputStyle}
+              />
+            </Field>
+            <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => setEditTarget(null)}
+                className="settings-btn-outline"
+                style={{ ...outlineBtn, flex: 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="settings-btn-primary"
+                style={{ ...saveBtn, flex: 1, opacity: editSaving ? 0.7 : 1 }}
+              >
+                {editSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </Overlay>
+      )}
+
+      {deleteTarget && (
+        <Overlay onClose={() => !deleting && setDeleteTarget(null)} title="Delete Admin Account?">
+          <div style={{ textAlign: 'center' }}>
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 12,
+                background: '#fee2e2',
+                color: '#dc2626',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 14px',
+              }}
+            >
+              <svg
+                width="20"
+                height="20"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14H6L5 6" />
+                <path d="M10 11v6M14 11v6M9 6V4h6v2" />
+              </svg>
+            </div>
+            <p style={{ fontSize: 13.5, color: '#475569', margin: '0 0 20px', lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong>{deleteTarget.name}</strong> (
+              {deleteTarget.email})? All active sessions for this account will be revoked.
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="settings-btn-outline"
+                style={{ ...outlineBtn, flex: 1 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDelete}
+                style={{
+                  ...saveBtn,
+                  flex: 1,
+                  background: '#dc2626',
+                  boxShadow: '0 4px 14px rgba(220,38,38,0.25)',
+                  opacity: deleting ? 0.7 : 1,
+                }}
+              >
+                {deleting ? 'Deleting...' : 'Delete Account'}
+              </button>
+            </div>
+          </div>
         </Overlay>
       )}
 
@@ -1023,8 +1414,23 @@ function AdminAccounts({ showToast }) {
         title="Admin Accounts"
         subtitle="Manage administrator accounts and roles."
       >
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            marginBottom: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: 13, color: '#64748b', fontWeight: 500 }}>
+            {loading
+              ? 'Loading accounts...'
+              : `${admins.length} administrator account${admins.length === 1 ? '' : 's'}`}
+          </span>
           <button
+            type="button"
             onClick={() => setAddModal(true)}
             className="settings-btn-primary"
             style={saveBtn}
@@ -1032,142 +1438,253 @@ function AdminAccounts({ showToast }) {
             + Add Admin
           </button>
         </div>
-        <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-            <div style={{ minWidth: 620 }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.5fr 1fr 1fr 1fr 80px',
-                  padding: '12px 20px',
-                  background: '#fafbfc',
-                  borderBottom: '1px solid #e2e8f0',
-                }}
-              >
-                {['ADMIN', 'ROLE', 'LAST LOGIN', 'STATUS', 'ACTIONS'].map((h) => (
-                  <span
-                    key={h}
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      color: '#64748b',
-                      textTransform: 'uppercase',
-                      letterSpacing: 0.8,
-                    }}
-                  >
-                    {h}
-                  </span>
-                ))}
-              </div>
-              {admins.map((admin, i) => (
+
+        {loadError ? (
+          <div
+            style={{
+              padding: '20px',
+              border: '1px solid #fecaca',
+              borderRadius: 10,
+              background: '#fef2f2',
+              color: '#b91c1c',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              fontSize: 13.5,
+            }}
+          >
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={fetchAdmins}
+              className="settings-btn-outline"
+              style={{ ...outlineBtn, padding: '7px 14px', fontSize: 12.5 }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+              <div style={{ minWidth: 660 }}>
                 <div
-                  key={admin.id}
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1.5fr 1fr 1fr 1fr 80px',
-                    padding: '16px 20px',
-                    borderBottom: '1px solid #f1f5f9',
-                    alignItems: 'center',
+                    gridTemplateColumns: '1.6fr 0.9fr 1.2fr 0.8fr 88px',
+                    padding: '12px 20px',
+                    background: '#fafbfc',
+                    borderBottom: '1px solid #e2e8f0',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div
+                  {['ADMIN', 'ROLE', 'LAST LOGIN', 'STATUS', 'ACTIONS'].map((h) => (
+                    <span
+                      key={h}
                       style={{
-                        width: 36,
-                        height: 36,
-                        borderRadius: '50%',
-                        background: i === 0 ? '#3b82f6' : '#8b5cf6',
-                        color: '#fff',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 13,
+                        fontSize: 11,
                         fontWeight: 700,
+                        color: '#64748b',
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.8,
                       }}
                     >
-                      {admin.name
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .slice(0, 2)}
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#0A2342' }}>
-                        {admin.name}
-                      </div>
-                      <div style={{ fontSize: 12, color: '#94a3b8' }}>{admin.email}</div>
-                    </div>
-                  </div>
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#3b82f6',
-                      background: '#eff6ff',
-                      padding: '3px 10px',
-                      borderRadius: 6,
-                      width: 'fit-content',
-                    }}
-                  >
-                    {admin.role}
-                  </span>
-                  <span style={{ fontSize: 13, color: '#64748b' }}>{admin.last_login}</span>
-                  <span
-                    style={{
-                      fontSize: 12,
-                      fontWeight: 600,
-                      color: '#10b981',
-                      background: '#d1fae5',
-                      padding: '3px 10px',
-                      borderRadius: 6,
-                      width: 'fit-content',
-                    }}
-                  >
-                    Active
-                  </span>
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <SmallBtn
-                      title="Edit"
-                      icon={
-                        <svg
-                          width="13"
-                          height="13"
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      }
-                    />
-                    {i !== 0 && (
-                      <SmallBtn
-                        title="Delete"
-                        icon={
-                          <svg
-                            width="13"
-                            height="13"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                          >
-                            <polyline points="3 6 5 6 21 6" />
-                            <path d="M19 6l-1 14H6L5 6" />
-                            <path d="M10 11v6M14 11v6M9 6V4h6v2" />
-                          </svg>
-                        }
-                        onClick={() => showToast('Admin removed.', 'error')}
-                      />
-                    )}
-                  </div>
+                      {h}
+                    </span>
+                  ))}
                 </div>
-              ))}
+                {loading ? (
+                  <div
+                    style={{
+                      padding: '28px 20px',
+                      textAlign: 'center',
+                      color: '#64748b',
+                      fontSize: 13,
+                    }}
+                  >
+                    Loading administrator accounts...
+                  </div>
+                ) : admins.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '28px 20px',
+                      textAlign: 'center',
+                      color: '#64748b',
+                      fontSize: 13,
+                    }}
+                  >
+                    No administrator accounts found.
+                  </div>
+                ) : (
+                  admins.map((admin, i) => {
+                    const isSelf = currentUser?.id === admin.id;
+                    const isActive = (admin.status || 'active') === 'active';
+                    const roleStyle = getRoleBadgeStyle(admin.role);
+                    const initials = (admin.name || 'AD')
+                      .split(' ')
+                      .filter(Boolean)
+                      .map((n) => n[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase();
+
+                    return (
+                      <div
+                        key={admin.id}
+                        className="settings-table-row"
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1.6fr 0.9fr 1.2fr 0.8fr 88px',
+                          padding: '16px 20px',
+                          borderBottom: i < admins.length - 1 ? '1px solid #f1f5f9' : 'none',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <div
+                          style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}
+                        >
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: '50%',
+                              background: i % 2 === 0 ? '#3b82f6' : '#8b5cf6',
+                              color: '#fff',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 13,
+                              fontWeight: 700,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {initials}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontSize: 14,
+                                fontWeight: 600,
+                                color: '#0A2342',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {admin.name}
+                              </span>
+                              {isSelf && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    color: '#1d4ed8',
+                                    background: '#dbeafe',
+                                    padding: '1px 6px',
+                                    borderRadius: 6,
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  You
+                                </span>
+                              )}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: '#94a3b8',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {admin.email}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: roleStyle.color,
+                            background: roleStyle.background,
+                            border: roleStyle.border,
+                            padding: '3px 10px',
+                            borderRadius: 6,
+                            width: 'fit-content',
+                          }}
+                        >
+                          {formatRoleLabel(admin.role)}
+                        </span>
+                        <span style={{ fontSize: 12.5, color: '#64748b' }}>
+                          {formatLastLogin(admin.last_login_at, settings)}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: isActive ? '#047857' : '#b91c1c',
+                            background: isActive ? '#d1fae5' : '#fee2e2',
+                            padding: '3px 10px',
+                            borderRadius: 6,
+                            width: 'fit-content',
+                          }}
+                        >
+                          {isActive ? 'Active' : 'Inactive'}
+                        </span>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <SmallBtn
+                            title="Edit"
+                            onClick={() => openEdit(admin)}
+                            icon={
+                              <svg
+                                width="13"
+                                height="13"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                                <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+                              </svg>
+                            }
+                          />
+                          {!isSelf && admins.length > 1 && (
+                            <SmallBtn
+                              title="Delete"
+                              onClick={() => setDeleteTarget(admin)}
+                              icon={
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                >
+                                  <polyline points="3 6 5 6 21 6" />
+                                  <path d="M19 6l-1 14H6L5 6" />
+                                  <path d="M10 11v6M14 11v6M9 6V4h6v2" />
+                                </svg>
+                              }
+                            />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </SettingsCard>
     </div>
   );
@@ -1177,129 +1694,219 @@ function AdminAccounts({ showToast }) {
 /* TAB 4: Booking Statuses                          */
 /* ─────────────────────────────────────────────── */
 function BookingStatuses({ showToast }) {
-  const [statuses, setStatuses] = useState([
-    {
-      id: 1,
-      label: 'Pending',
-      color: '#f59e0b',
-      description: 'Awaiting admin review',
-      editable: true,
-    },
-    {
-      id: 2,
-      label: 'Confirmed',
-      color: '#3b82f6',
-      description: 'Booking is confirmed',
-      editable: true,
-    },
-    {
-      id: 3,
-      label: 'Completed',
-      color: '#10b981',
-      description: 'Service has been completed',
-      editable: true,
-    },
-    {
-      id: 4,
-      label: 'Cancelled',
-      color: '#ef4444',
-      description: 'Booking was cancelled',
-      editable: true,
-    },
-  ]);
+  const [statuses, setStatuses] = useState(DEFAULT_BOOKING_STATUSES);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const handleColorChange = (id, newColor) => {
-    setStatuses((prev) => prev.map((s) => (s.id === id ? { ...s, color: newColor } : s)));
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/settings')
+      .then((res) => {
+        if (!active) return;
+        if (res.data?.booking_statuses) {
+          setStatuses(parseBookingStatuses(res.data.booking_statuses));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleFieldChange = (key, field, value) => {
+    setStatuses((prev) => prev.map((s) => (s.key === key ? { ...s, [field]: value } : s)));
   };
 
-  const handleLabelChange = (id, val) => {
-    setStatuses((prev) => prev.map((s) => (s.id === id ? { ...s, label: val } : s)));
+  const handleReset = () => {
+    setStatuses(DEFAULT_BOOKING_STATUSES);
+    showToast('Reset to default booking statuses. Click Save Changes to apply.');
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const cleaned = statuses.map((s, idx) => ({
+      key: s.key,
+      label: s.label.trim() || DEFAULT_BOOKING_STATUSES[idx].label,
+      color: s.color || DEFAULT_BOOKING_STATUSES[idx].color,
+      description: s.description.trim() || DEFAULT_BOOKING_STATUSES[idx].description,
+    }));
+
+    setSaving(true);
+    try {
+      await api.put('/settings', {
+        booking_statuses: JSON.stringify(cleaned),
+      });
+      setStatuses(cleaned);
+      clearSettingsCache();
+      showToast('Booking statuses saved!');
+    } catch {
+      showToast('Failed to save booking statuses.', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <SettingsCard
-      icon={TABS[3].icon}
-      title="Booking Statuses"
-      subtitle="Configure booking status labels and colors."
-    >
-      <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+    <form onSubmit={handleSave}>
+      <SettingsCard
+        icon={TABS[3].icon}
+        title="Booking Statuses"
+        subtitle="Configure booking status labels, descriptions, and colors across the portal."
+      >
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+          <div
+            style={{
+              minWidth: 560,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              marginBottom: 24,
+            }}
+          >
+            {loading ? (
+              <div
+                style={{
+                  padding: '28px 16px',
+                  textAlign: 'center',
+                  color: '#64748b',
+                  fontSize: 13,
+                }}
+              >
+                Loading booking statuses...
+              </div>
+            ) : (
+              statuses.map((s) => {
+                const palette = buildStatusPalette(s.color);
+                return (
+                  <div
+                    key={s.key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '155px 1fr 1.2fr 125px',
+                      gap: 14,
+                      alignItems: 'center',
+                      padding: '16px 20px',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: 12,
+                      borderLeft: `4px solid ${s.color}`,
+                      background: '#fff',
+                    }}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 10px',
+                          borderRadius: 9999,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          background: palette.bg,
+                          color: palette.color,
+                          border: `1px solid ${palette.border}`,
+                          width: 'fit-content',
+                          maxWidth: '100%',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            background: palette.dot,
+                            flexShrink: 0,
+                          }}
+                        />
+                        {s.label || s.key}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          color: '#94a3b8',
+                          fontFamily: 'monospace',
+                          paddingLeft: 2,
+                        }}
+                      >
+                        key: {s.key}
+                      </span>
+                    </div>
+                    <input
+                      aria-label={`${s.key} label`}
+                      required
+                      value={s.label}
+                      onChange={(e) => handleFieldChange(s.key, 'label', e.target.value)}
+                      placeholder="Status label"
+                      style={{ ...inputStyle, fontWeight: 600, color: palette.color }}
+                    />
+                    <input
+                      aria-label={`${s.key} description`}
+                      value={s.description}
+                      onChange={(e) => handleFieldChange(s.key, 'description', e.target.value)}
+                      placeholder="Status description"
+                      style={{ ...inputStyle, fontSize: 13, color: '#64748b' }}
+                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <input
+                        aria-label={`${s.key} color`}
+                        type="color"
+                        value={s.color}
+                        onChange={(e) => handleFieldChange(s.key, 'color', e.target.value)}
+                        style={{
+                          width: 36,
+                          height: 36,
+                          border: 'none',
+                          background: 'none',
+                          cursor: 'pointer',
+                          borderRadius: 6,
+                        }}
+                      />
+                      <span style={{ fontSize: 12, color: '#64748b', fontFamily: 'monospace' }}>
+                        {s.color}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
         <div
           style={{
-            minWidth: 540,
             display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            marginBottom: 24,
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
           }}
         >
-          {statuses.map((s) => (
-            <div
-              key={s.id}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '40px 1fr 1fr 160px',
-                gap: 16,
-                alignItems: 'center',
-                padding: '16px 20px',
-                border: '1px solid #e2e8f0',
-                borderRadius: 10,
-                borderLeft: `4px solid ${s.color}`,
-              }}
-            >
-              <span
-                style={{
-                  width: 14,
-                  height: 14,
-                  borderRadius: '50%',
-                  background: s.color,
-                  display: 'inline-block',
-                  boxShadow: `0 0 8px ${s.color}60`,
-                }}
-              />
-              <input
-                value={s.label}
-                onChange={(e) => handleLabelChange(s.id, e.target.value)}
-                style={{ ...inputStyle, fontWeight: 600, color: s.color }}
-              />
-              <input
-                value={s.description}
-                onChange={(e) =>
-                  setStatuses((prev) =>
-                    prev.map((x) => (x.id === s.id ? { ...x, description: e.target.value } : x))
-                  )
-                }
-                style={{ ...inputStyle, fontSize: 13, color: '#64748b' }}
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <input
-                  type="color"
-                  value={s.color}
-                  onChange={(e) => handleColorChange(s.id, e.target.value)}
-                  style={{
-                    width: 36,
-                    height: 36,
-                    border: 'none',
-                    background: 'none',
-                    cursor: 'pointer',
-                    borderRadius: 6,
-                  }}
-                />
-                <span style={{ fontSize: 12, color: '#64748b' }}>{s.color}</span>
-              </div>
-            </div>
-          ))}
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={handleReset}
+            className="settings-btn-outline"
+            style={{ ...outlineBtn, padding: '10px 18px', fontSize: 13 }}
+          >
+            Reset Defaults
+          </button>
+          <button
+            type="submit"
+            disabled={saving || loading}
+            className="settings-btn-primary"
+            style={{ ...saveBtn, opacity: saving || loading ? 0.7 : 1 }}
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
         </div>
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button
-          onClick={() => showToast('Booking statuses saved!')}
-          className="settings-btn-primary"
-          style={saveBtn}
-        >
-          Save Changes
-        </button>
-      </div>
-    </SettingsCard>
+      </SettingsCard>
+    </form>
   );
 }
 
@@ -1400,75 +2007,57 @@ function BookingForm({ showToast }) {
     '4:00 PM',
     '6:00 PM',
   ]);
-  const [activeCities, setActiveCities] = useState(['Abu Dhabi', 'Dubai', 'Sharjah']);
+  const [activeCities, setActiveCities] = useState(DEFAULT_ACTIVE_CITIES);
   const [selectedCityToAdd, setSelectedCityToAdd] = useState('');
   const [customCityInput, setCustomCityInput] = useState('');
   const [newSlotInput, setNewSlotInput] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const [fields, setFields] = useState([
-    { id: 'full_name', label: 'Full Name', required: true, enabled: true, locked: true },
-    { id: 'contact_number', label: 'Contact Number', required: true, enabled: true, locked: true },
-    { id: 'email', label: 'Email Address', required: false, enabled: true, locked: false },
-    { id: 'service', label: 'Service Selection', required: true, enabled: true, locked: true },
-    { id: 'preferred_date', label: 'Preferred Date', required: true, enabled: true, locked: true },
-    {
-      id: 'preferred_time',
-      label: 'Preferred Time',
-      required: false,
-      enabled: false,
-      locked: false,
-    },
-    { id: 'address', label: 'Service Address', required: false, enabled: true, locked: false },
-    {
-      id: 'notes',
-      label: 'Special Notes / Instructions',
-      required: false,
-      enabled: true,
-      locked: false,
-    },
-    {
-      id: 'number_of_rooms',
-      label: 'Number of Rooms',
-      required: false,
-      enabled: false,
-      locked: false,
-    },
-    { id: 'promo_code', label: 'Promo Code', required: false, enabled: false, locked: false },
-  ]);
+  const [fields, setFields] = useState(DEFAULT_BOOKING_FORM_FIELDS);
 
   useEffect(() => {
+    let active = true;
     api
       .get('/settings')
       .then((res) => {
-        if (res.data) {
-          if (res.data.booking_time_slots) {
-            const parsedSlots = res.data.booking_time_slots
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean);
-            if (parsedSlots.length > 0) setTimeSlots(sortTimeSlots(parsedSlots));
-          }
-          if (res.data.active_cities) {
-            const parsedCities = res.data.active_cities
-              .split(',')
-              .map((c) => c.trim())
-              .filter(Boolean);
-            if (parsedCities.length > 0) setActiveCities(parsedCities);
-          }
-          if (res.data.booking_form_fields) {
-            try {
-              const parsedFields = JSON.parse(res.data.booking_form_fields);
-              if (Array.isArray(parsedFields)) setFields(parsedFields);
-            } catch {}
-          }
+        if (!active || !res.data) return;
+        if (res.data.booking_time_slots) {
+          const parsedSlots = res.data.booking_time_slots
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (parsedSlots.length > 0) setTimeSlots(sortTimeSlots(parsedSlots));
+        }
+        if (res.data.active_cities) {
+          setActiveCities(parseActiveCities(res.data.active_cities));
+        }
+        if (res.data.booking_form_fields) {
+          setFields(parseBookingFormFields(res.data.booking_form_fields));
         }
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const toggle = (id, key) => {
-    setFields((prev) => prev.map((f) => (f.id === id && !f.locked ? { ...f, [key]: !f[key] } : f)));
+    setFields((prev) =>
+      prev.map((f) => {
+        if (f.id !== id || f.locked) return f;
+        if (key === 'enabled') {
+          if (f.enabledLocked) return f;
+          const nextEnabled = !f.enabled;
+          return {
+            ...f,
+            enabled: nextEnabled,
+            required: nextEnabled ? f.required : false,
+          };
+        }
+        if (!f.enabled) return f;
+        return { ...f, [key]: !f[key] };
+      })
+    );
   };
 
   const handleAddCity = () => {
@@ -1643,6 +2232,7 @@ function BookingForm({ showToast }) {
           }}
         >
           <select
+            aria-label="Add UAE Emirate or City"
             value={selectedCityToAdd}
             onChange={(e) => {
               setSelectedCityToAdd(e.target.value);
@@ -1661,6 +2251,7 @@ function BookingForm({ showToast }) {
 
           {selectedCityToAdd === '__custom__' && (
             <input
+              aria-label="Custom city or region name"
               type="text"
               placeholder="Type city or region name"
               value={customCityInput}
@@ -1780,6 +2371,7 @@ function BookingForm({ showToast }) {
           }}
         >
           <input
+            aria-label="Custom booking time slot"
             type="text"
             placeholder="e.g. 8, 14, 08:30, or 2 PM"
             value={newSlotInput}
@@ -1878,16 +2470,23 @@ function BookingForm({ showToast }) {
                       Required system field
                     </div>
                   )}
+                  {!f.locked && f.enabledLocked && (
+                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                      Always visible (Required toggle customizable)
+                    </div>
+                  )}
                 </div>
                 <div style={{ textAlign: 'center' }}>
                   <Toggle
+                    ariaLabel={`${f.label} enabled`}
                     on={f.enabled}
-                    disabled={f.locked}
+                    disabled={f.locked || f.enabledLocked}
                     onToggle={() => toggle(f.id, 'enabled')}
                   />
                 </div>
                 <div style={{ textAlign: 'center' }}>
                   <Toggle
+                    ariaLabel={`${f.label} required`}
                     on={f.required}
                     disabled={f.locked || !f.enabled}
                     onToggle={() => toggle(f.id, 'required')}
@@ -1910,20 +2509,109 @@ function BookingForm({ showToast }) {
 /* ─────────────────────────────────────────────── */
 /* TAB 6: Notifications                             */
 /* ─────────────────────────────────────────────── */
+const DEFAULT_NOTIFICATION_PREFS = {
+  email_new_booking: true,
+  email_status_change: true,
+  email_booking_reminder: false,
+  sms_new_booking: false,
+  sms_status_change: false,
+  daily_digest: true,
+  weekly_report: false,
+  notify_client_on_confirm: true,
+  notify_client_on_complete: true,
+};
+
+function parseNotificationPrefs(raw) {
+  if (!raw) return DEFAULT_NOTIFICATION_PREFS;
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return DEFAULT_NOTIFICATION_PREFS;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return DEFAULT_NOTIFICATION_PREFS;
+  const merged = {};
+  for (const key of Object.keys(DEFAULT_NOTIFICATION_PREFS)) {
+    merged[key] = key in parsed ? Boolean(parsed[key]) : DEFAULT_NOTIFICATION_PREFS[key];
+  }
+  return merged;
+}
+
 function NotificationSettings({ showToast }) {
-  const [notifs, setNotifs] = useState({
-    email_new_booking: true,
-    email_status_change: true,
-    email_booking_reminder: false,
-    sms_new_booking: false,
-    sms_status_change: false,
-    daily_digest: true,
-    weekly_report: false,
-    notify_client_on_confirm: true,
-    notify_client_on_complete: true,
-  });
+  const { settings } = useSettings();
+  const [notifs, setNotifs] = useState(DEFAULT_NOTIFICATION_PREFS);
+  const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [expandedLogId, setExpandedLogId] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([api.get('/settings'), api.get('/admin/notifications/logs')])
+      .then(([settingsRes, logsRes]) => {
+        if (!active) return;
+        if (
+          settingsRes.status === 'fulfilled' &&
+          settingsRes.value?.data?.notification_preferences
+        ) {
+          setNotifs(parseNotificationPrefs(settingsRes.value.data.notification_preferences));
+        }
+        if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value?.data)) {
+          setLogs(logsRes.value.data);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshLogs = async () => {
+    try {
+      const res = await api.get('/admin/notifications/logs');
+      setLogs(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      showToast('Failed to refresh notification activity.', 'error');
+    }
+  };
 
   const toggle = (key) => setNotifs((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await api.put('/settings', {
+        notification_preferences: JSON.stringify(notifs),
+      });
+      clearSettingsCache();
+      showToast('Notification preferences saved!');
+    } catch {
+      showToast('Failed to save notification preferences.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSendTest = async () => {
+    setTesting(true);
+    try {
+      const res = await api.post('/admin/notifications/test');
+      if (res.data?.log) {
+        setLogs((prev) => [res.data.log, ...prev].slice(0, 25));
+      }
+      showToast(res.data?.message || 'Test notification dispatched!');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to send test notification.'), 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const groups = [
     {
@@ -2051,60 +2739,393 @@ function NotificationSettings({ showToast }) {
   ];
 
   return (
-    <SettingsCard
-      icon={TABS[5].icon}
-      title="Notifications"
-      subtitle="Configure when and how notifications are sent."
-    >
-      {groups.map((g) => (
-        <div key={g.title} style={{ marginBottom: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <form onSubmit={handleSave}>
+        <SettingsCard
+          icon={TABS[5].icon}
+          title="Notifications"
+          subtitle="Configure when and how automated alerts are sent on booking events."
+        >
+          {loading ? (
+            <div
+              style={{
+                padding: '28px 16px',
+                textAlign: 'center',
+                color: '#64748b',
+                fontSize: 13,
+              }}
+            >
+              Loading notification preferences...
+            </div>
+          ) : (
+            groups.map((g) => (
+              <div key={g.title} style={{ marginBottom: 24 }}>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: '#374151',
+                    marginBottom: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  {g.icon} {g.title}
+                </div>
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+                  {g.items.map((item, i) => (
+                    <div
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '16px 20px',
+                        borderBottom: i < g.items.length - 1 ? '1px solid #f1f5f9' : 'none',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 500, color: '#0A2342' }}>
+                          {item.label}
+                        </div>
+                        <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>
+                          {item.desc}
+                        </div>
+                      </div>
+                      <Toggle
+                        ariaLabel={item.label}
+                        on={notifs[item.key]}
+                        onToggle={() => toggle(item.key)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
           <div
             style={{
-              fontSize: 13,
-              fontWeight: 700,
-              color: '#374151',
-              marginBottom: 12,
               display: 'flex',
+              justifyContent: 'space-between',
               alignItems: 'center',
-              gap: 8,
+              gap: 12,
+              flexWrap: 'wrap',
             }}
           >
-            {g.icon} {g.title}
+            <button
+              type="button"
+              disabled={testing || loading}
+              onClick={handleSendTest}
+              className="settings-btn-outline"
+              style={{
+                ...outlineBtn,
+                padding: '10px 18px',
+                fontSize: 13,
+                opacity: testing || loading ? 0.7 : 1,
+              }}
+            >
+              {testing ? 'Sending Test...' : 'Send Test Notification'}
+            </button>
+            <button
+              type="submit"
+              disabled={saving || loading}
+              className="settings-btn-primary"
+              style={{ ...saveBtn, opacity: saving || loading ? 0.7 : 1 }}
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
           </div>
-          <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-            {g.items.map((item, i) => (
+        </SettingsCard>
+      </form>
+
+      {/* Recent Notification Activity */}
+      <SettingsCard
+        icon={<ClockIcon />}
+        title="Recent Notification Activity"
+        subtitle="Audit trail of emails and SMS alerts dispatched by booking events."
+      >
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+          <button
+            type="button"
+            onClick={refreshLogs}
+            className="settings-btn-outline"
+            style={{ ...outlineBtn, padding: '7px 14px', fontSize: 12.5 }}
+          >
+            Refresh Activity
+          </button>
+        </div>
+        <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+            <div style={{ minWidth: 620 }}>
               <div
-                key={item.key}
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '16px 20px',
-                  borderBottom: i < g.items.length - 1 ? '1px solid #f1f5f9' : 'none',
+                  display: 'grid',
+                  gridTemplateColumns: '86px 1.6fr 1.2fr 92px 135px 24px',
+                  padding: '12px 18px',
+                  background: '#fafbfc',
+                  borderBottom: '1px solid #e2e8f0',
+                  gap: 8,
                 }}
               >
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 500, color: '#0A2342' }}>
-                    {item.label}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{item.desc}</div>
-                </div>
-                <Toggle on={notifs[item.key]} onToggle={() => toggle(item.key)} />
+                {['CHANNEL', 'SUBJECT / MESSAGE', 'RECIPIENT', 'STATUS', 'SENT AT', ''].map(
+                  (h, i) => (
+                    <span key={h || `col-${i}`} style={thStyle}>
+                      {h}
+                    </span>
+                  )
+                )}
               </div>
-            ))}
+              {logs.length === 0 ? (
+                <div
+                  style={{
+                    padding: '26px 18px',
+                    textAlign: 'center',
+                    color: '#94a3b8',
+                    fontSize: 13,
+                  }}
+                >
+                  No notifications dispatched yet. Submit a booking, update a booking status, or
+                  send a test notification.
+                </div>
+              ) : (
+                logs.map((log, idx) => {
+                  const statusCfg =
+                    log.status === 'failed'
+                      ? { bg: '#fee2e2', color: '#b91c1c', label: 'Failed' }
+                      : log.status === 'logged'
+                        ? { bg: '#fef3c7', color: '#b45309', label: 'Logged' }
+                        : { bg: '#d1fae5', color: '#047857', label: 'Sent' };
+                  const isExpanded = expandedLogId === log.id;
+
+                  return (
+                    <div
+                      key={log.id}
+                      style={{
+                        borderBottom: idx < logs.length - 1 ? '1px solid #f1f5f9' : 'none',
+                        background: isExpanded ? '#fafbfc' : '#ffffff',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="settings-table-row"
+                        aria-expanded={isExpanded}
+                        onClick={() =>
+                          setExpandedLogId((prev) => (prev === log.id ? null : log.id))
+                        }
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '86px 1.6fr 1.2fr 92px 135px 24px',
+                          width: '100%',
+                          padding: '13px 18px',
+                          alignItems: 'center',
+                          gap: 8,
+                          border: 'none',
+                          background: 'transparent',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                            color: log.channel === 'sms' ? '#7c3aed' : '#1d4ed8',
+                            background: log.channel === 'sms' ? '#f5f3ff' : '#eff6ff',
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            width: 'fit-content',
+                          }}
+                        >
+                          {log.channel || 'email'}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: 13,
+                              fontWeight: 600,
+                              color: '#0A2342',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {log.subject || log.event}
+                          </div>
+                          {log.message && (
+                            <div
+                              style={{
+                                fontSize: 11.5,
+                                color: '#64748b',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {log.message}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 12.5,
+                            color: '#334155',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {log.recipient}
+                        </span>
+                        <span
+                          title={log.error_message || undefined}
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            padding: '3px 10px',
+                            borderRadius: 6,
+                            width: 'fit-content',
+                            background: statusCfg.bg,
+                            color: statusCfg.color,
+                          }}
+                        >
+                          {statusCfg.label}
+                        </span>
+                        <span style={{ fontSize: 12, color: '#64748b' }}>
+                          {formatLastLogin(log.created_at, settings)}
+                        </span>
+                        <svg
+                          width="14"
+                          height="14"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="#94a3b8"
+                          strokeWidth="2"
+                          style={{
+                            transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
+                            transition: 'transform 0.15s ease',
+                            justifySelf: 'end',
+                          }}
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+
+                      {isExpanded && (
+                        <div
+                          role="region"
+                          aria-label={`Notification details for ${log.subject || log.event}`}
+                          style={{
+                            margin: '0 18px 14px',
+                            padding: '12px 14px',
+                            background: '#ffffff',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: 8,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.04em',
+                                color: '#64748b',
+                                marginBottom: 2,
+                              }}
+                            >
+                              Subject
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 600,
+                                color: '#0A2342',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {log.subject || log.event}
+                            </div>
+                          </div>
+                          <div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.04em',
+                                color: '#64748b',
+                                marginBottom: 2,
+                              }}
+                            >
+                              Message
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12.5,
+                                color: '#334155',
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.5,
+                              }}
+                            >
+                              {log.message || 'No message body recorded.'}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              gap: '6px 16px',
+                              paddingTop: 6,
+                              borderTop: '1px solid #f1f5f9',
+                              fontSize: 11.5,
+                              color: '#64748b',
+                            }}
+                          >
+                            <span>
+                              <strong>Recipient:</strong> {log.recipient}
+                            </span>
+                            <span>
+                              <strong>Event:</strong> {log.event}
+                            </span>
+                            {log.booking_id && (
+                              <span>
+                                <strong>Booking ID:</strong> #{log.booking_id}
+                              </span>
+                            )}
+                          </div>
+                          {log.error_message && (
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: '#b91c1c',
+                                background: '#fef2f2',
+                                border: '1px solid #fecaca',
+                                borderRadius: 6,
+                                padding: '8px 10px',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              <strong>Error:</strong> {log.error_message}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
-      ))}
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button
-          onClick={() => showToast('Notification preferences saved!')}
-          className="settings-btn-primary"
-          style={saveBtn}
-        >
-          Save Changes
-        </button>
-      </div>
-    </SettingsCard>
+      </SettingsCard>
+    </div>
   );
 }
 
@@ -2112,189 +3133,642 @@ function NotificationSettings({ showToast }) {
 /* TAB 7: Security                                  */
 /* ─────────────────────────────────────────────── */
 function SecuritySettings({ showToast }) {
+  const { user, updateUser, clearLocalSession, logout } = useAuth();
+  const { settings } = useSettings();
+  const navigate = useNavigate();
+  const canMonitorAllAccounts = user?.role === 'super_admin' || user?.role === 'admin';
   const [twoFactor, setTwoFactor] = useState(false);
+  const [serverTwoFactorEnabled, setServerTwoFactorEnabled] = useState(false);
   const [sessionTimeout, setSessionTimeout] = useState('60');
-  const [loginHistory] = useState([
-    {
-      device: 'Chrome on Windows',
-      ip: '192.168.1.100',
-      time: 'Sep 2, 2026 09:10 AM',
-      status: 'success',
-    },
-    {
-      device: 'Firefox on Windows',
-      ip: '192.168.1.100',
-      time: 'Sep 1, 2026 03:45 PM',
-      status: 'success',
-    },
-    {
-      device: 'Unknown Device',
-      ip: '112.204.32.11',
-      time: 'Aug 30, 2026 11:23 PM',
-      status: 'failed',
-    },
-    {
-      device: 'Chrome on Android',
-      ip: '192.168.1.105',
-      time: 'Aug 28, 2026 08:00 AM',
-      status: 'success',
-    },
-  ]);
+  const [activeSessionsCount, setActiveSessionsCount] = useState(1);
+  const [recoveryCodesRemaining, setRecoveryCodesRemaining] = useState(0);
+  const [recoveryCodes, setRecoveryCodes] = useState([]);
+  const [loginHistory, setLoginHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [confirmForceLogout, setConfirmForceLogout] = useState(false);
+  const [forcingLogout, setForcingLogout] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([api.get('/auth/security'), api.get('/auth/login-history')])
+      .then(([securityRes, historyRes]) => {
+        if (!active) return;
+        if (securityRes.status === 'fulfilled' && securityRes.value?.data) {
+          const d = securityRes.value.data;
+          const enabled = Boolean(d.two_factor_enabled);
+          setTwoFactor(enabled);
+          setServerTwoFactorEnabled(enabled);
+          if (d.session_timeout_minutes !== undefined && d.session_timeout_minutes !== null) {
+            setSessionTimeout(String(d.session_timeout_minutes));
+          }
+          if (typeof d.active_sessions_count === 'number') {
+            setActiveSessionsCount(d.active_sessions_count);
+          }
+          if (typeof d.recovery_codes_remaining === 'number') {
+            setRecoveryCodesRemaining(d.recovery_codes_remaining);
+          }
+        }
+        if (historyRes.status === 'fulfilled' && Array.isArray(historyRes.value?.data)) {
+          setLoginHistory(historyRes.value.data);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const refreshHistory = async () => {
+    try {
+      const res = await api.get('/auth/login-history');
+      setLoginHistory(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      showToast('Failed to refresh login history.', 'error');
+    }
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await api.put('/auth/security', {
+        two_factor_enabled: twoFactor,
+        session_timeout_minutes: Number(sessionTimeout),
+      });
+      const data = res.data || {};
+      const nextEnabled = Boolean(data.two_factor_enabled ?? twoFactor);
+      setTwoFactor(nextEnabled);
+      setServerTwoFactorEnabled(nextEnabled);
+      if (data.session_timeout_minutes !== undefined) {
+        setSessionTimeout(String(data.session_timeout_minutes));
+      }
+      if (typeof data.active_sessions_count === 'number') {
+        setActiveSessionsCount(data.active_sessions_count);
+      }
+      if (typeof data.recovery_codes_remaining === 'number') {
+        setRecoveryCodesRemaining(data.recovery_codes_remaining);
+      }
+      if (Array.isArray(data.recovery_codes) && data.recovery_codes.length > 0) {
+        setRecoveryCodes(data.recovery_codes);
+      } else if (!nextEnabled) {
+        setRecoveryCodes([]);
+      }
+      if (data.user) {
+        updateUser(data.user);
+      }
+      clearSettingsCache();
+      showToast(data.message || 'Security settings saved!');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to save security settings.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRegenerateCodes = async () => {
+    setRegenerating(true);
+    try {
+      const res = await api.post('/auth/two-factor/recovery-codes');
+      setRecoveryCodes(Array.isArray(res.data?.recovery_codes) ? res.data.recovery_codes : []);
+      if (typeof res.data?.recovery_codes_remaining === 'number') {
+        setRecoveryCodesRemaining(res.data.recovery_codes_remaining);
+      }
+      showToast(res.data?.message || 'New backup recovery codes generated.');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to regenerate backup codes.'), 'error');
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
+  const handleCopyRecoveryCodes = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(recoveryCodes.join('\n'));
+        showToast('Backup recovery codes copied to clipboard.');
+      }
+    } catch {
+      showToast('Copy failed — please record the codes manually.', 'error');
+    }
+  };
+
+  const handleForceLogoutAll = async () => {
+    setForcingLogout(true);
+    try {
+      const res = await api.post('/auth/logout-all');
+      showToast(res.data?.message || 'All active admin sessions have been terminated.');
+      if (typeof clearLocalSession === 'function') {
+        clearLocalSession();
+      } else if (typeof logout === 'function') {
+        await logout();
+      }
+      navigate('/admin/login?reason=force_logout', { replace: true });
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to terminate active sessions.'), 'error');
+      setForcingLogout(false);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <SettingsCard
-        icon={TABS[6].icon}
-        title="Security"
-        subtitle="Configure security settings and monitor account access."
-      >
-        {/* 2FA */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '16px 20px',
-            border: '1px solid #e2e8f0',
-            borderRadius: 10,
-            marginBottom: 16,
-          }}
+      <form onSubmit={handleSave}>
+        <SettingsCard
+          icon={TABS[6].icon}
+          title="Security"
+          subtitle="Configure authentication protections, session expiration, and active sessions."
         >
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#0A2342' }}>
-              Two-Factor Authentication
+          {loading ? (
+            <div
+              style={{
+                padding: '28px 16px',
+                textAlign: 'center',
+                color: '#64748b',
+                fontSize: 13,
+              }}
+            >
+              Loading security settings...
             </div>
-            <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
-              Add an extra layer of security to your account via authenticator app or SMS.
-            </div>
-          </div>
-          <Toggle on={twoFactor} onToggle={() => setTwoFactor((v) => !v)} />
-        </div>
+          ) : (
+            <>
+              {/* 2FA */}
+              <div
+                style={{
+                  padding: '16px 20px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  marginBottom: 16,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 15,
+                        fontWeight: 600,
+                        color: '#0A2342',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      Two-Factor Authentication
+                      {serverTwoFactorEnabled && (
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#047857',
+                            background: '#d1fae5',
+                            padding: '2px 8px',
+                            borderRadius: 999,
+                          }}
+                        >
+                          Active ({recoveryCodesRemaining} backup code
+                          {recoveryCodesRemaining === 1 ? '' : 's'})
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
+                      Require a 6-digit email verification code (or backup recovery code) when
+                      signing in.
+                    </div>
+                  </div>
+                  <Toggle
+                    ariaLabel="Two-Factor Authentication"
+                    disabled={saving}
+                    on={twoFactor}
+                    onToggle={() => setTwoFactor((v) => !v)}
+                  />
+                </div>
 
-        {/* Session timeout */}
-        <div
-          style={{
-            padding: '16px 20px',
-            border: '1px solid #e2e8f0',
-            borderRadius: 10,
-            marginBottom: 16,
-          }}
-        >
-          <div style={{ fontSize: 15, fontWeight: 600, color: '#0A2342', marginBottom: 8 }}>
-            Session Timeout
-          </div>
-          <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
-            Automatically log out inactive sessions after the selected duration.
-          </div>
-          <select
-            value={sessionTimeout}
-            onChange={(e) => setSessionTimeout(e.target.value)}
-            style={{ ...inputStyle, maxWidth: 240, cursor: 'pointer' }}
-          >
-            <option value="15">15 minutes</option>
-            <option value="30">30 minutes</option>
-            <option value="60">1 hour</option>
-            <option value="120">2 hours</option>
-            <option value="480">8 hours</option>
-            <option value="0">Never</option>
-          </select>
-        </div>
+                {serverTwoFactorEnabled && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      paddingTop: 12,
+                      borderTop: '1px solid #f1f5f9',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: 12, color: '#64748b' }}>
+                      Backup codes let you sign in if email delivery is unavailable.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={regenerating}
+                      onClick={handleRegenerateCodes}
+                      className="settings-btn-outline"
+                      style={{
+                        ...outlineBtn,
+                        padding: '6px 12px',
+                        fontSize: 12,
+                        opacity: regenerating ? 0.7 : 1,
+                      }}
+                    >
+                      {regenerating ? 'Generating...' : 'Regenerate Backup Codes'}
+                    </button>
+                  </div>
+                )}
 
-        {/* Force logout */}
-        <div
-          style={{
-            padding: '16px 20px',
-            border: '1px solid #fee2e2',
-            borderRadius: 10,
-            background: '#fef2f2',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#dc2626' }}>
-              Force Logout All Sessions
-            </div>
-            <div style={{ fontSize: 13, color: '#ef4444', marginTop: 2 }}>
-              This will immediately log out all active admin sessions.
-            </div>
-          </div>
-          <button
-            onClick={() => showToast('All sessions have been terminated.', 'error')}
-            className="settings-btn-outline"
-            style={{ ...outlineBtn, borderColor: '#ef4444', color: '#ef4444', background: '#fff' }}
-          >
-            Force Logout
-          </button>
-        </div>
+                {recoveryCodes.length > 0 && (
+                  <div
+                    role="region"
+                    aria-label="Backup Recovery Codes"
+                    style={{
+                      marginTop: 14,
+                      padding: '14px 16px',
+                      borderRadius: 8,
+                      background: '#fffbeb',
+                      border: '1px solid #fde68a',
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 8,
+                        marginBottom: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: '#92400e' }}>
+                        Save These Single-Use Backup Recovery Codes
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={handleCopyRecoveryCodes}
+                          style={{
+                            ...outlineBtn,
+                            padding: '4px 10px',
+                            fontSize: 11.5,
+                            background: '#fff',
+                          }}
+                        >
+                          Copy Codes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRecoveryCodes([])}
+                          style={{
+                            ...outlineBtn,
+                            padding: '4px 10px',
+                            fontSize: 11.5,
+                            background: '#fff',
+                          }}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#b45309', marginBottom: 10 }}>
+                      Each code works once if you cannot access your email verification code. They
+                      will not be shown again once dismissed.
+                    </div>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      {recoveryCodes.map((code) => (
+                        <code
+                          key={code}
+                          style={{
+                            fontFamily: 'monospace',
+                            fontSize: 13,
+                            fontWeight: 700,
+                            color: '#0A2342',
+                            background: '#ffffff',
+                            border: '1px solid #fde68a',
+                            borderRadius: 6,
+                            padding: '6px 8px',
+                            textAlign: 'center',
+                          }}
+                        >
+                          {code}
+                        </code>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-          <button
-            onClick={() => showToast('Security settings saved!')}
-            className="settings-btn-primary"
-            style={saveBtn}
-          >
-            Save Changes
-          </button>
-        </div>
-      </SettingsCard>
+              {/* Session timeout */}
+              <div
+                style={{
+                  padding: '16px 20px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  marginBottom: 16,
+                }}
+              >
+                <label
+                  htmlFor="security-session-timeout"
+                  style={{
+                    display: 'block',
+                    fontSize: 15,
+                    fontWeight: 600,
+                    color: '#0A2342',
+                    marginBottom: 8,
+                  }}
+                >
+                  Session Timeout
+                </label>
+                <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
+                  Automatically log out inactive sessions after the selected duration (enforced on
+                  both server tokens and browser inactivity).
+                </div>
+                <select
+                  id="security-session-timeout"
+                  value={sessionTimeout}
+                  onChange={(e) => setSessionTimeout(e.target.value)}
+                  style={{ ...inputStyle, maxWidth: 240, cursor: 'pointer' }}
+                >
+                  <option value="15">15 minutes</option>
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="120">2 hours</option>
+                  <option value="480">8 hours</option>
+                  <option value="0">Never</option>
+                </select>
+              </div>
+
+              {/* Force logout */}
+              <div
+                style={{
+                  padding: '16px 20px',
+                  border: '1px solid #fee2e2',
+                  borderRadius: 10,
+                  background: '#fef2f2',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 15,
+                        fontWeight: 600,
+                        color: '#dc2626',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      Force Logout All Sessions
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: '#991b1b',
+                          background: '#fee2e2',
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                        }}
+                      >
+                        {activeSessionsCount} active session
+                        {activeSessionsCount === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 13, color: '#ef4444', marginTop: 2 }}>
+                      Immediately revoke all active Sanctum API tokens and sign out every admin
+                      session.
+                    </div>
+                  </div>
+                  {!confirmForceLogout ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmForceLogout(true)}
+                      className="settings-btn-outline"
+                      style={{
+                        ...outlineBtn,
+                        borderColor: '#ef4444',
+                        color: '#ef4444',
+                        background: '#fff',
+                      }}
+                    >
+                      Force Logout
+                    </button>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        disabled={forcingLogout}
+                        onClick={handleForceLogoutAll}
+                        style={{
+                          ...saveBtn,
+                          background: '#dc2626',
+                          padding: '8px 14px',
+                          fontSize: 12.5,
+                          opacity: forcingLogout ? 0.7 : 1,
+                        }}
+                      >
+                        {forcingLogout ? 'Logging Out...' : 'Confirm Force Logout'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={forcingLogout}
+                        onClick={() => setConfirmForceLogout(false)}
+                        style={{
+                          ...outlineBtn,
+                          padding: '8px 12px',
+                          fontSize: 12.5,
+                          background: '#fff',
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
+            <button
+              type="submit"
+              disabled={loading || saving}
+              className="settings-btn-primary"
+              style={{ ...saveBtn, opacity: loading || saving ? 0.7 : 1 }}
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </SettingsCard>
+      </form>
 
       {/* Login History */}
       <SettingsCard
         icon={<ClockIcon />}
         title="Login History"
-        subtitle="Recent login attempts to your admin account."
+        subtitle={
+          canMonitorAllAccounts
+            ? 'Recent portal login attempts across all admin and staff accounts.'
+            : 'Recent login attempts to your admin account.'
+        }
       >
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 14 }}>
+          <button
+            type="button"
+            onClick={refreshHistory}
+            className="settings-btn-outline"
+            style={{ ...outlineBtn, padding: '7px 14px', fontSize: 12.5 }}
+          >
+            Refresh History
+          </button>
+        </div>
         <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-            <div style={{ minWidth: 520 }}>
+            <div style={{ minWidth: 660 }}>
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '1.5fr 1fr 1.2fr 80px',
+                  gridTemplateColumns: '1.35fr 1.15fr 1fr 1.1fr 92px',
                   padding: '12px 20px',
                   background: '#fafbfc',
                   borderBottom: '1px solid #e2e8f0',
+                  gap: 8,
                 }}
               >
-                {['DEVICE', 'IP ADDRESS', 'TIME', 'RESULT'].map((h) => (
+                {['ACCOUNT', 'DEVICE', 'IP ADDRESS', 'TIME', 'RESULT'].map((h) => (
                   <span key={h} style={thStyle}>
                     {h}
                   </span>
                 ))}
               </div>
-              {loginHistory.map((l, i) => (
+              {loginHistory.length === 0 ? (
                 <div
-                  key={i}
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1.5fr 1fr 1.2fr 80px',
-                    padding: '14px 20px',
-                    borderBottom: '1px solid #f1f5f9',
-                    alignItems: 'center',
+                    padding: '24px 20px',
+                    textAlign: 'center',
+                    color: '#94a3b8',
+                    fontSize: 13,
                   }}
                 >
-                  <span style={{ fontSize: 14, color: '#0A2342' }}>{l.device}</span>
-                  <span style={{ fontSize: 13, color: '#64748b', fontFamily: 'monospace' }}>
-                    {l.ip}
-                  </span>
-                  <span style={{ fontSize: 13, color: '#64748b' }}>{l.time}</span>
-                  <span
+                  No login attempts recorded yet.
+                </div>
+              ) : (
+                loginHistory.map((l, i) => (
+                  <div
+                    key={l.id ?? i}
+                    className="settings-table-row"
                     style={{
-                      fontSize: 11,
-                      fontWeight: 700,
-                      padding: '3px 10px',
-                      borderRadius: 6,
-                      width: 'fit-content',
-                      background: l.status === 'success' ? '#d1fae5' : '#fee2e2',
-                      color: l.status === 'success' ? '#10b981' : '#ef4444',
+                      display: 'grid',
+                      gridTemplateColumns: '1.35fr 1.15fr 1fr 1.1fr 92px',
+                      padding: '14px 20px',
+                      borderBottom: i < loginHistory.length - 1 ? '1px solid #f1f5f9' : 'none',
+                      alignItems: 'center',
+                      gap: 8,
                     }}
                   >
-                    {l.status === 'success' ? '✓ Success' : '✗ Failed'}
-                  </span>
-                </div>
-              ))}
+                    <div style={{ minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 13.5,
+                          fontWeight: 600,
+                          color: '#0A2342',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <span
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {l.user?.name || 'Unrecognized Email'}
+                        </span>
+                        {l.user?.role && (
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              color: '#475569',
+                              background: '#f1f5f9',
+                              padding: '1px 6px',
+                              borderRadius: 6,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {formatRoleLabel(l.user.role)}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: '#64748b',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          marginTop: 1,
+                        }}
+                      >
+                        {l.email || l.user?.email || '—'}
+                      </div>
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13.5, color: '#0A2342' }}>{l.device}</div>
+                      {l.status !== 'success' && l.failure_reason && (
+                        <div style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 2 }}>
+                          {l.failure_reason}
+                        </div>
+                      )}
+                    </div>
+                    <span style={{ fontSize: 13, color: '#64748b', fontFamily: 'monospace' }}>
+                      {l.ip_address || '—'}
+                    </span>
+                    <span style={{ fontSize: 12.5, color: '#64748b' }}>
+                      {formatLastLogin(l.created_at, settings)}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: 6,
+                        width: 'fit-content',
+                        background: l.status === 'success' ? '#d1fae5' : '#fee2e2',
+                        color: l.status === 'success' ? '#10b981' : '#ef4444',
+                      }}
+                    >
+                      {l.status === 'success' ? '✓ Success' : '✗ Failed'}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -2306,156 +3780,303 @@ function SecuritySettings({ showToast }) {
 /* ─────────────────────────────────────────────── */
 /* TAB 8: System Preferences                        */
 /* ─────────────────────────────────────────────── */
+const DEFAULT_SYSTEM_PREFS = {
+  language: 'en',
+  currency: 'AED',
+  currency_symbol: 'AED',
+  date_format: 'MMM DD, YYYY',
+  time_format: '12h',
+  items_per_page: '10',
+  maintenance_mode: false,
+  allow_registrations: true,
+  max_bookings_per_day: '20',
+  advance_booking_days: '60',
+  min_advance_hours: '2',
+};
+
 function SystemPreferences({ showToast }) {
-  const [prefs, setPrefs] = useState({
-    language: 'en',
-    currency: 'AED',
-    currency_symbol: 'AED',
-    date_format: 'MMM DD, YYYY',
-    time_format: '12h',
-    items_per_page: '10',
-    maintenance_mode: false,
-    allow_registrations: false,
-    max_bookings_per_day: '20',
-    advance_booking_days: '60',
-    min_advance_hours: '24',
-  });
+  const [prefs, setPrefs] = useState(DEFAULT_SYSTEM_PREFS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/settings')
+      .then((res) => {
+        if (!active || !res?.data) return;
+        const s = res.data;
+        const currencyCode = s.currency || DEFAULT_SYSTEM_PREFS.currency;
+        const currencyMeta = getCurrencyMeta(currencyCode);
+        setPrefs({
+          language: s.language || DEFAULT_SYSTEM_PREFS.language,
+          currency: currencyMeta.code,
+          currency_symbol: s.currency_symbol || currencyMeta.symbol,
+          date_format: s.date_format || DEFAULT_SYSTEM_PREFS.date_format,
+          time_format: s.time_format || DEFAULT_SYSTEM_PREFS.time_format,
+          items_per_page: String(s.items_per_page || DEFAULT_SYSTEM_PREFS.items_per_page),
+          maintenance_mode: isSettingEnabled(s.maintenance_mode, false),
+          allow_registrations: isSettingEnabled(s.allow_registrations, true),
+          max_bookings_per_day: String(
+            s.max_bookings_per_day ?? DEFAULT_SYSTEM_PREFS.max_bookings_per_day
+          ),
+          advance_booking_days: String(
+            s.advance_booking_days ?? DEFAULT_SYSTEM_PREFS.advance_booking_days
+          ),
+          min_advance_hours: String(s.min_advance_hours ?? DEFAULT_SYSTEM_PREFS.min_advance_hours),
+        });
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const set = (key, val) => setPrefs((prev) => ({ ...prev, [key]: val }));
 
+  const handleCurrencyChange = (currencyCode) => {
+    const meta = getCurrencyMeta(currencyCode);
+    setPrefs((prev) => ({
+      ...prev,
+      currency: meta.code,
+      currency_symbol: meta.symbol,
+    }));
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const maxPerDay = Math.max(0, parseInt(prefs.max_bookings_per_day || '0', 10) || 0);
+      const advanceDays = Math.max(0, parseInt(prefs.advance_booking_days || '0', 10) || 0);
+      const minHours = Math.max(0, parseInt(prefs.min_advance_hours || '0', 10) || 0);
+      const currencyMeta = getCurrencyMeta(prefs.currency);
+
+      await api.put('/settings', {
+        language: prefs.language,
+        currency: currencyMeta.code,
+        currency_symbol: currencyMeta.symbol,
+        date_format: prefs.date_format,
+        time_format: prefs.time_format,
+        items_per_page: String(prefs.items_per_page || '10'),
+        maintenance_mode: prefs.maintenance_mode ? 'true' : 'false',
+        allow_registrations: prefs.allow_registrations ? 'true' : 'false',
+        max_bookings_per_day: String(maxPerDay),
+        advance_booking_days: String(advanceDays),
+        min_advance_hours: String(minHours),
+      });
+      clearSettingsCache();
+      showToast('System preferences saved!');
+    } catch (err) {
+      showToast(extractApiError(err, 'Failed to save system preferences.'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <SettingsCard
-      icon={TABS[7].icon}
-      title="System Preferences"
-      subtitle="Configure global system behavior and display settings."
-    >
-      <SectionHeader icon={<GlobeIcon />}>LOCALIZATION</SectionHeader>
-      <div
-        className="settings-form-row-3"
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}
+    <form onSubmit={handleSave}>
+      <SettingsCard
+        icon={TABS[7].icon}
+        title="System Preferences"
+        subtitle="Configure global localization, display formatting, booking rules, and site availability."
       >
-        <Field label="Language">
-          <select
-            value={prefs.language}
-            onChange={(e) => set('language', e.target.value)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
+        {loading ? (
+          <div
+            style={{
+              padding: '28px 16px',
+              textAlign: 'center',
+              color: '#64748b',
+              fontSize: 13,
+            }}
           >
-            <option value="en">English</option>
-            <option value="ar">Arabic (العربية)</option>
-            <option value="fil">Filipino</option>
-          </select>
-        </Field>
-        <Field label="Currency">
-          <select
-            value={prefs.currency}
-            onChange={(e) => set('currency', e.target.value)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
-          >
-            <option value="AED">AED — UAE Dirham (AED)</option>
-            <option value="USD">USD — US Dollar ($)</option>
-            <option value="PHP">PHP — Philippine Peso (₱)</option>
-          </select>
-        </Field>
-        <Field label="Date Format">
-          <select
-            value={prefs.date_format}
-            onChange={(e) => set('date_format', e.target.value)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
-          >
-            <option value="MMM DD, YYYY">May 18, 2025</option>
-            <option value="MM/DD/YYYY">05/18/2025</option>
-            <option value="DD/MM/YYYY">18/05/2025</option>
-            <option value="YYYY-MM-DD">2025-05-18</option>
-          </select>
-        </Field>
-      </div>
+            Loading system preferences...
+          </div>
+        ) : (
+          <>
+            <SectionHeader icon={<GlobeIcon />}>LOCALIZATION</SectionHeader>
+            <div
+              className="settings-form-row-3"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr 1fr',
+                gap: 16,
+                marginBottom: 24,
+              }}
+            >
+              <Field label="Language" htmlFor="pref-language">
+                <select
+                  id="pref-language"
+                  value={prefs.language}
+                  onChange={(e) => set('language', e.target.value)}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  <option value="en">English</option>
+                  <option value="ar">Arabic (العربية)</option>
+                  <option value="fil">Filipino</option>
+                </select>
+              </Field>
+              <Field label="Currency" htmlFor="pref-currency">
+                <select
+                  id="pref-currency"
+                  value={prefs.currency}
+                  onChange={(e) => handleCurrencyChange(e.target.value)}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  <option value="AED">AED — UAE Dirham (AED)</option>
+                  <option value="USD">USD — US Dollar ($)</option>
+                  <option value="PHP">PHP — Philippine Peso (₱)</option>
+                </select>
+              </Field>
+              <Field label="Date Format" htmlFor="pref-date-format">
+                <select
+                  id="pref-date-format"
+                  value={prefs.date_format}
+                  onChange={(e) => set('date_format', e.target.value)}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  <option value="MMM DD, YYYY">May 18, 2025</option>
+                  <option value="MM/DD/YYYY">05/18/2025</option>
+                  <option value="DD/MM/YYYY">18/05/2025</option>
+                  <option value="YYYY-MM-DD">2025-05-18</option>
+                </select>
+              </Field>
+            </div>
 
-      <SectionHeader icon={<SlidersIcon />}>PAGINATION & DISPLAY</SectionHeader>
-      <div
-        className="settings-form-row-2"
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}
-      >
-        <Field label="Items Per Page">
-          <select
-            value={prefs.items_per_page}
-            onChange={(e) => set('items_per_page', e.target.value)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
+            <SectionHeader icon={<SlidersIcon />}>PAGINATION & DISPLAY</SectionHeader>
+            <div
+              className="settings-form-row-2"
+              style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 8 }}
+            >
+              <Field label="Items Per Page" htmlFor="pref-items-per-page">
+                <select
+                  id="pref-items-per-page"
+                  value={prefs.items_per_page}
+                  onChange={(e) => set('items_per_page', e.target.value)}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  {['5', '10', '25', '50', '100'].map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Time Format" htmlFor="pref-time-format">
+                <select
+                  id="pref-time-format"
+                  value={prefs.time_format}
+                  onChange={(e) => set('time_format', e.target.value)}
+                  style={{ ...inputStyle, cursor: 'pointer' }}
+                >
+                  <option value="12h">12-Hour (AM/PM)</option>
+                  <option value="24h">24-Hour</option>
+                </select>
+              </Field>
+            </div>
+            <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 24px' }}>
+              Date Format, Time Format, and Items Per Page stay synced with General Settings and
+              apply across booking, billing, and admin tables.
+            </p>
+
+            <SectionHeader icon={TABS[4].icon}>BOOKING RULES</SectionHeader>
+            <div
+              className="settings-form-row-3"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr 1fr',
+                gap: 16,
+                marginBottom: 8,
+              }}
+            >
+              <Field label="Max Bookings Per Day" htmlFor="pref-max-bookings">
+                <input
+                  id="pref-max-bookings"
+                  type="number"
+                  min="0"
+                  value={prefs.max_bookings_per_day}
+                  onChange={(e) => set('max_bookings_per_day', e.target.value)}
+                  style={inputStyle}
+                />
+              </Field>
+              <Field label="Advance Booking (days ahead)" htmlFor="pref-advance-days">
+                <input
+                  id="pref-advance-days"
+                  type="number"
+                  min="0"
+                  value={prefs.advance_booking_days}
+                  onChange={(e) => set('advance_booking_days', e.target.value)}
+                  style={inputStyle}
+                />
+              </Field>
+              <Field label="Min Advance Notice (hours)" htmlFor="pref-min-hours">
+                <input
+                  id="pref-min-hours"
+                  type="number"
+                  min="0"
+                  value={prefs.min_advance_hours}
+                  onChange={(e) => set('min_advance_hours', e.target.value)}
+                  style={inputStyle}
+                />
+              </Field>
+            </div>
+            <p style={{ fontSize: 12, color: '#64748b', margin: '0 0 24px' }}>
+              Enforced on both the public booking calendar and API submissions (use 0 for no limit).
+            </p>
+
+            <SectionHeader icon={TABS[7].icon}>SYSTEM</SectionHeader>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              <NotifRow
+                label="Maintenance Mode"
+                desc="Take the customer-facing site offline with a scheduled maintenance notice (Admin Portal stays accessible)."
+                on={prefs.maintenance_mode}
+                danger={prefs.maintenance_mode}
+                disabled={saving}
+                onToggle={() => set('maintenance_mode', !prefs.maintenance_mode)}
+              />
+              {prefs.maintenance_mode && (
+                <div
+                  role="status"
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 8,
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    fontSize: 12.5,
+                    color: '#b91c1c',
+                    fontWeight: 500,
+                  }}
+                >
+                  Maintenance Mode is toggled ON — save changes to pause public browsing and booking
+                  submissions while keeping <code>/admin</code> active.
+                </div>
+              )}
+              <NotifRow
+                label="Allow New Client Registrations"
+                desc="Allow brand-new clients to submit bookings through the public form. When disabled, only existing clients can submit."
+                on={prefs.allow_registrations}
+                disabled={saving}
+                onToggle={() => set('allow_registrations', !prefs.allow_registrations)}
+              />
+            </div>
+          </>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="submit"
+            disabled={loading || saving}
+            className="settings-btn-primary"
+            style={{ ...saveBtn, opacity: loading || saving ? 0.7 : 1 }}
           >
-            {['5', '10', '25', '50', '100'].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Time Format">
-          <select
-            value={prefs.time_format}
-            onChange={(e) => set('time_format', e.target.value)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
-          >
-            <option value="12h">12-Hour (AM/PM)</option>
-            <option value="24h">24-Hour</option>
-          </select>
-        </Field>
-      </div>
-
-      <SectionHeader icon={TABS[4].icon}>BOOKING RULES</SectionHeader>
-      <div
-        className="settings-form-row-3"
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}
-      >
-        <Field label="Max Bookings Per Day">
-          <input
-            type="number"
-            value={prefs.max_bookings_per_day}
-            onChange={(e) => set('max_bookings_per_day', e.target.value)}
-            style={inputStyle}
-          />
-        </Field>
-        <Field label="Advance Booking (days ahead)">
-          <input
-            type="number"
-            value={prefs.advance_booking_days}
-            onChange={(e) => set('advance_booking_days', e.target.value)}
-            style={inputStyle}
-          />
-        </Field>
-        <Field label="Min Advance Notice (hours)">
-          <input
-            type="number"
-            value={prefs.min_advance_hours}
-            onChange={(e) => set('min_advance_hours', e.target.value)}
-            style={inputStyle}
-          />
-        </Field>
-      </div>
-
-      <SectionHeader icon={TABS[7].icon}>SYSTEM</SectionHeader>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
-        <NotifRow
-          label="Maintenance Mode"
-          desc="When enabled, the customer booking site will show a maintenance page."
-          on={prefs.maintenance_mode}
-          danger={prefs.maintenance_mode}
-          onToggle={() => set('maintenance_mode', !prefs.maintenance_mode)}
-        />
-        <NotifRow
-          label="Allow New Client Registrations"
-          desc="Allow new clients to submit bookings through the public form."
-          on={prefs.allow_registrations}
-          onToggle={() => set('allow_registrations', !prefs.allow_registrations)}
-        />
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button
-          onClick={() => showToast('System preferences saved!')}
-          className="settings-btn-primary"
-          style={saveBtn}
-        >
-          Save Changes
-        </button>
-      </div>
-    </SettingsCard>
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </SettingsCard>
+    </form>
   );
 }
 
@@ -2504,10 +4125,11 @@ function SettingsCard({ title, subtitle, icon, children }) {
   );
 }
 
-function Field({ label, required, children }) {
+function Field({ label, required, htmlFor, children }) {
   return (
     <div>
       <label
+        htmlFor={htmlFor}
         style={{
           display: 'block',
           fontSize: 12.5,
@@ -2560,10 +4182,12 @@ function SectionHeader({ icon, children }) {
   );
 }
 
-function Toggle({ on, onToggle, disabled }) {
+function Toggle({ on, onToggle, disabled, ariaLabel }) {
   return (
     <button
       type="button"
+      aria-label={ariaLabel}
+      aria-pressed={Boolean(on)}
       className="settings-toggle"
       onClick={!disabled ? onToggle : undefined}
       style={{
@@ -2595,7 +4219,7 @@ function Toggle({ on, onToggle, disabled }) {
   );
 }
 
-function NotifRow({ label, desc, on, onToggle, danger }) {
+function NotifRow({ label, desc, on, onToggle, danger, disabled }) {
   return (
     <div
       className="settings-notif-row"
@@ -2618,7 +4242,7 @@ function NotifRow({ label, desc, on, onToggle, danger }) {
         </div>
         <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>{desc}</div>
       </div>
-      <Toggle on={on} onToggle={onToggle} />
+      <Toggle ariaLabel={label} disabled={disabled} on={on} onToggle={onToggle} />
     </div>
   );
 }
@@ -2646,6 +4270,8 @@ function Overlay({ children, onClose, title }) {
           padding: 28,
           width: 440,
           maxWidth: '90vw',
+          maxHeight: '90vh',
+          overflowY: 'auto',
           boxShadow: '0 25px 60px rgba(10,35,66,0.22)',
         }}
       >

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import {
@@ -9,7 +9,6 @@ import {
   card,
   solidBtn,
   outlineBtn,
-  statusBadge,
   idBadge,
   avatar,
   getClientAvatarColor,
@@ -18,6 +17,7 @@ import {
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import { notifyBookingsUpdated } from '../../utils/bookingSync';
+import { BOOKING_STATUS_KEYS, getBookingStatusMap } from '../../utils/bookingStatuses';
 import PrintManifestModal from './PrintManifestModal';
 import AdminToast from '../../components/AdminToast';
 import {
@@ -31,7 +31,7 @@ import {
 } from './BookingEditComponents';
 import { useSettings } from '../../hooks/useSettings';
 
-const statusFlow = ['pending', 'confirmed', 'completed', 'cancelled'];
+const statusFlow = BOOKING_STATUS_KEYS;
 
 const TIME_SLOTS = [
   'Morning (08:00 - 12:00)',
@@ -40,107 +40,14 @@ const TIME_SLOTS = [
   'Custom Time',
 ];
 
-const BOOKING_STATUS_CONFIG = {
-  pending: {
-    color: '#b45309',
-    bg: '#fef3c7',
-    border: '#fde68a',
-    dot: '#d97706',
-    label: 'Pending',
-  },
-  confirmed: {
-    color: '#1d4ed8',
-    bg: '#eff6ff',
-    border: '#bfdbfe',
-    dot: '#2563eb',
-    label: 'Confirmed',
-  },
-  completed: {
-    color: '#166534',
-    bg: '#f0fdf4',
-    border: '#dcfce7',
-    dot: '#16a34a',
-    label: 'Completed',
-  },
-  cancelled: {
-    color: '#991b1b',
-    bg: '#fef2f2',
-    border: '#fecaca',
-    dot: '#dc2626',
-    label: 'Cancelled',
-  },
-};
-
-const STATUS_THEMES = {
-  pending: {
-    label: 'Pending',
-    subtitle: 'Awaiting dispatch assignment',
-    dot: '#d97706',
-    // Chosen: Warm vibrant amber/orange gradient
-    activeBg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-    activeBorder: '#d97706',
-    shadow: 'rgba(217, 119, 6, 0.35)',
-    shadowHover: 'rgba(217, 119, 6, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#fffbeb',
-    hoverBorder: '#f59e0b',
-    hoverText: '#92400e',
-    hoverSubText: '#b45309',
-    hoverDot: '#d97706',
-  },
-  confirmed: {
-    label: 'Confirmed',
-    subtitle: 'Cleaning team scheduled',
-    dot: '#2563eb',
-    // Chosen: Royal blue gradient
-    activeBg: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-    activeBorder: '#1d4ed8',
-    shadow: 'rgba(37, 99, 235, 0.35)',
-    shadowHover: 'rgba(37, 99, 235, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#eff6ff',
-    hoverBorder: '#3b82f6',
-    hoverText: '#1e40af',
-    hoverSubText: '#2563eb',
-    hoverDot: '#2563eb',
-  },
-  completed: {
-    label: 'Completed',
-    subtitle: 'Service finished & inspected',
-    dot: '#059669',
-    // Chosen: Emerald green gradient
-    activeBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-    activeBorder: '#047857',
-    shadow: 'rgba(5, 150, 105, 0.35)',
-    shadowHover: 'rgba(5, 150, 105, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#ecfdf5',
-    hoverBorder: '#10b981',
-    hoverText: '#065f46',
-    hoverSubText: '#059669',
-    hoverDot: '#059669',
-  },
-  cancelled: {
-    label: 'Cancelled',
-    subtitle: 'Order voided or aborted',
-    dot: '#dc2626',
-    // Chosen: Crimson red gradient
-    activeBg: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-    activeBorder: '#b91c1c',
-    shadow: 'rgba(220, 38, 38, 0.35)',
-    shadowHover: 'rgba(220, 38, 38, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#fef2f2',
-    hoverBorder: '#ef4444',
-    hoverText: '#991b1b',
-    hoverSubText: '#dc2626',
-    hoverDot: '#dc2626',
-  },
-};
-
 export default function BookingDetail() {
   const { settings } = useSettings();
   const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const BOOKING_STATUS_CONFIG = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+  const STATUS_THEMES = BOOKING_STATUS_CONFIG;
   const { id } = useParams();
   const navigate = useNavigate();
   const [booking, setBooking] = useState(null);

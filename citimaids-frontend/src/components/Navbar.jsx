@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -43,13 +44,14 @@ export default function Navbar() {
     };
   }, [open]);
 
+  const lang = settings?.language || 'en';
   const links = [
-    { to: '/', label: 'Home' },
-    { to: '/services', label: 'Services' },
-    { to: '/maintenance', label: 'Maintenance' },
-    { to: '/track-booking', label: 'Track Booking' },
-    { to: '/about', label: 'About Us' },
-    { to: '/contact', label: 'Contact' },
+    { to: '/', label: translate(lang, 'nav.home', 'Home') },
+    { to: '/services', label: translate(lang, 'nav.services', 'Services') },
+    { to: '/maintenance', label: translate(lang, 'nav.maintenance', 'Maintenance') },
+    { to: '/track-booking', label: translate(lang, 'nav.trackBooking', 'Track Booking') },
+    { to: '/about', label: translate(lang, 'nav.about', 'About Us') },
+    { to: '/contact', label: translate(lang, 'nav.contact', 'Contact') },
   ];
 
   const isActive = (to) =>
@@ -128,7 +130,7 @@ export default function Navbar() {
             <span>Staff Portal</span>
           </Link>
           <Link to="/book" className="btn-3d-nav group">
-            <span>Book Now</span>
+            <span>{translate(lang, 'nav.bookNow', 'Book Now')}</span>
             <svg
               className="w-4 h-4 text-blue-900 group-hover:text-white transition-all duration-200"
               fill="none"
@@ -196,7 +198,7 @@ export default function Navbar() {
             ))}
             <div className="pt-4 border-t border-white/10 flex flex-col gap-3">
               <Link to="/book" className="btn-3d-primary w-full text-center py-3">
-                <span>Book Now</span>
+                <span>{translate(lang, 'nav.bookNow', 'Book Now')}</span>
               </Link>
               <Link
                 to="/admin/login"

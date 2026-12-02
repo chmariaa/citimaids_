@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../hooks/useSettings';
 
 const navItems = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: DashboardIcon },
@@ -15,14 +16,69 @@ const navItems = [
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const lastActivityRef = useRef(0);
 
   // Auto-close mobile drawer on route change
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  // Enforce configured inactivity session timeout
+  useEffect(() => {
+    const rawTimeout = Number(settings?.session_timeout_minutes ?? 60);
+    if (!Number.isFinite(rawTimeout) || rawTimeout <= 0) {
+      return undefined;
+    }
+
+    const timeoutMs = rawTimeout * 60 * 1000;
+    lastActivityRef.current = Date.now();
+    let timerId = null;
+    let loggingOut = false;
+
+    const triggerTimeoutLogout = async () => {
+      if (loggingOut) return;
+      loggingOut = true;
+      await logout();
+      navigate('/admin/login?reason=timeout', { replace: true });
+    };
+
+    const resetTimer = () => {
+      lastActivityRef.current = Date.now();
+      if (timerId) window.clearTimeout(timerId);
+      timerId = window.setTimeout(triggerTimeoutLogout, timeoutMs);
+    };
+
+    const handleActivity = () => {
+      if (Date.now() - lastActivityRef.current >= 1000) {
+        resetTimer();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityRef.current >= timeoutMs) {
+          triggerTimeoutLogout();
+        } else {
+          resetTimer();
+        }
+      }
+    };
+
+    resetTimer();
+    const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, handleActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [settings?.session_timeout_minutes, logout, navigate]);
 
   // Close on Escape key
   useEffect(() => {

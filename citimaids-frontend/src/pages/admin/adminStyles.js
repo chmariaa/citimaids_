@@ -1,3 +1,5 @@
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+
 /**
  * Shared admin design tokens and reusable style objects.
  * Aligned with the Figma navy brand palette used on the customer side.
@@ -119,12 +121,13 @@ export const tdRow = {
   cursor: 'pointer',
 };
 
-export const statusBadge = (status) => {
+export const statusBadge = (status, customStatusesRaw = null) => {
+  const bookingMap = getBookingStatusMap(customStatusesRaw);
   const map = {
-    pending: { color: '#b45309', bg: '#fef3c7', border: '#fcd34d', label: 'Pending' },
-    confirmed: { color: '#1d4ed8', bg: '#dbeafe', border: '#93c5fd', label: 'Confirmed' },
-    completed: { color: '#047857', bg: '#d1fae5', border: '#86efac', label: 'Completed' },
-    cancelled: { color: '#b91c1c', bg: '#fee2e2', border: '#fca5a5', label: 'Cancelled' },
+    pending: bookingMap.pending,
+    confirmed: bookingMap.confirmed,
+    completed: bookingMap.completed,
+    cancelled: bookingMap.cancelled,
     active: { color: '#047857', bg: '#d1fae5', border: '#86efac', label: 'Active' },
     inactive: { color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1', label: 'Inactive' },
   };

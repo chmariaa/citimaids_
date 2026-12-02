@@ -1,22 +1,28 @@
 <?php
 
+use App\Http\Controllers\Api\AdminAccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\InquiryController;
+use App\Http\Controllers\Api\NotificationLogController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\TransactionController;
+use App\Http\Middleware\EnforceSessionTimeout;
 use Illuminate\Support\Facades\Route;
 
 // ─── Public Routes ────────────────────────────────────────────────────────────
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/two-factor/verify', [AuthController::class, 'verifyTwoFactor']);
+Route::post('/auth/two-factor/resend', [AuthController::class, 'resendTwoFactor']);
 
-// Public booking submission (customers)
+// Public booking submission (customers) & calendar availability
+Route::get('/bookings/availability', [BookingController::class, 'availability']);
 Route::post('/bookings', [BookingController::class, 'store']);
 
 // Public booking tracking
@@ -36,11 +42,16 @@ Route::post('/reviews', [ReviewController::class, 'store']);
 Route::post('/inquiries', [InquiryController::class, 'store']);
 
 // ─── Protected Routes (Sanctum Auth Required) ─────────────────────────────────
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', EnforceSessionTimeout::class])->group(function () {
 
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::get('/auth/security', [AuthController::class, 'security']);
+    Route::put('/auth/security', [AuthController::class, 'updateSecurity']);
+    Route::post('/auth/two-factor/recovery-codes', [AuthController::class, 'regenerateRecoveryCodes']);
+    Route::get('/auth/login-history', [AuthController::class, 'loginHistory']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
 
@@ -76,6 +87,16 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Settings (admin CRUD)
     Route::put('/settings', [SettingController::class, 'update']);
+
+    // Admin Accounts (user CRUD)
+    Route::get('/admin/users', [AdminAccountController::class, 'index']);
+    Route::post('/admin/users', [AdminAccountController::class, 'store']);
+    Route::put('/admin/users/{id}', [AdminAccountController::class, 'update']);
+    Route::delete('/admin/users/{id}', [AdminAccountController::class, 'destroy']);
+
+    // Notification Logs & Test Dispatch
+    Route::get('/admin/notifications/logs', [NotificationLogController::class, 'index']);
+    Route::post('/admin/notifications/test', [NotificationLogController::class, 'sendTest']);
 
     // Reviews (admin management)
     Route::get('/admin/reviews', [ReviewController::class, 'adminIndex']);
