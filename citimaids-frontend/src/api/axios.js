@@ -37,6 +37,8 @@ api.interceptors.response.use(
         url === '/services' ||
         url.startsWith('/services?') ||
         url === '/bookings' ||
+        url === '/portfolio' ||
+        url.startsWith('/portfolio?') ||
         url === '/reviews' ||
         url.startsWith('/reviews');
       const isAdminRoute =

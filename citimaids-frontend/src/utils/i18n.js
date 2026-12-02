@@ -3,6 +3,7 @@ const TRANSLATIONS = {
     'nav.home': 'Home',
     'nav.services': 'Services',
     'nav.maintenance': 'Maintenance',
+    'nav.portfolio': 'Portfolio',
     'nav.trackBooking': 'Track Booking',
     'nav.about': 'About Us',
     'nav.contact': 'Contact',
@@ -33,6 +34,7 @@ const TRANSLATIONS = {
     'footer.quickNav': 'Quick Navigation',
     'footer.link.services': 'Our Cleaning Services',
     'footer.link.maintenance': 'Outdoor Maintenance',
+    'footer.link.portfolio': 'Project Portfolio',
     'footer.link.track': 'Track My Booking',
     'footer.link.book': 'Book Appointment',
     'home.headline1': 'Immaculate Spaces.',
@@ -53,11 +55,16 @@ const TRANSLATIONS = {
     'track.title': 'Track Your Booking',
     'track.subtitle':
       'Stay updated in real-time on your CitiMaids cleaning team, scheduled time window, and dispatch status across Abu Dhabi.',
+    'portfolio.badge': 'Project Showcase',
+    'portfolio.title': 'Our Cleaning Portfolio',
+    'portfolio.subtitle':
+      'Explore real residential villas, commercial spaces, and specialized restorations delivered by CitiMaids across the UAE.',
   },
   ar: {
     'nav.home': 'الرئيسية',
     'nav.services': 'الخدمات',
     'nav.maintenance': 'الصيانة',
+    'nav.portfolio': 'أعمالنا',
     'nav.trackBooking': 'تتبع الحجز',
     'nav.about': 'من نحن',
     'nav.contact': 'اتصل بنا',
@@ -87,6 +94,7 @@ const TRANSLATIONS = {
     'footer.quickNav': 'روابط سريعة',
     'footer.link.services': 'خدمات التنظيف',
     'footer.link.maintenance': 'الصيانة الخارجية',
+    'footer.link.portfolio': 'معرض المشاريع',
     'footer.link.track': 'تتبع حجزي',
     'footer.link.book': 'احجز موعداً',
     'home.headline1': 'مساحات نظيفة.',
@@ -106,11 +114,16 @@ const TRANSLATIONS = {
     'track.badge': 'متابعة مباشرة للخدمة',
     'track.title': 'تتبع حجزك',
     'track.subtitle': 'تابع فريق التنظيف وموعد الوصول وحالة الطلب لحظة بلحظة في أبوظبي.',
+    'portfolio.badge': 'معرض الأعمال',
+    'portfolio.title': 'معرض مشاريع التنظيف',
+    'portfolio.subtitle':
+      'استكشف الفلل السكنية والمساحات التجارية وأعمال الترميم المتخصصة التي أنجزتها سيتي ميدز في جميع أنحاء الإمارات.',
   },
   fil: {
     'nav.home': 'Home',
     'nav.services': 'Mga Serbisyo',
     'nav.maintenance': 'Pagpapanatili',
+    'nav.portfolio': 'Portfolio',
     'nav.trackBooking': 'Sundan ang Booking',
     'nav.about': 'Tungkol sa Amin',
     'nav.contact': 'Makipag-ugnayan',
@@ -141,6 +154,7 @@ const TRANSLATIONS = {
     'footer.quickNav': 'Mabilisang Nabigasyon',
     'footer.link.services': 'Mga Serbisyo sa Paglilinis',
     'footer.link.maintenance': 'Panlabas na Pagpapanatili',
+    'footer.link.portfolio': 'Portfolio ng mga Proyekto',
     'footer.link.track': 'Sundan ang Aking Booking',
     'footer.link.book': 'Mag-book ng Iskedyul',
     'home.headline1': 'Malinis na Espasyo.',
@@ -161,6 +175,10 @@ const TRANSLATIONS = {
     'track.title': 'Sundan ang Iyong Booking',
     'track.subtitle':
       'Manatiling updated sa iyong CitiMaids team, iskedyul ng pagdating, at status ng serbisyo.',
+    'portfolio.badge': 'Mga Natapos na Proyekto',
+    'portfolio.title': 'Aming Portfolio sa Paglilinis',
+    'portfolio.subtitle':
+      'Tuklasin ang mga totoong residential villa, opisina, at espesyal na paglilinis na hatid ng CitiMaids sa buong UAE.',
   },
 };
 
