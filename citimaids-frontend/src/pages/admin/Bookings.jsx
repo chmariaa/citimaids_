@@ -21,6 +21,7 @@ import {
   getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
+import { notifyBookingsUpdated } from '../../utils/bookingSync';
 import PrintManifestModal from './PrintManifestModal';
 import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
@@ -459,6 +460,7 @@ export default function Bookings() {
       showToast(`Booking ${refStr} created successfully!`, 'success');
       setShowNewModal(false);
       setForm(defaultForm);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error creating booking:', err);
@@ -575,6 +577,7 @@ export default function Bookings() {
 
       showToast(`Booking ${refStr} updated successfully!`, 'success');
       setEditBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error updating booking:', err);
@@ -599,6 +602,7 @@ export default function Bookings() {
       const refStr = `#${String(deleteBooking.id).padStart(4, '0')}`;
       showToast(`Booking ${refStr} deleted successfully!`, 'success');
       setDeleteBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error deleting booking:', err);
@@ -615,6 +619,7 @@ export default function Bookings() {
       const refStr = `#${String(booking.id).padStart(4, '0')}`;
       const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
       showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Failed to update status:', err);
@@ -633,6 +638,7 @@ export default function Bookings() {
       const newLabel = BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
       showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
       setStatusModal(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Failed to update status:', err);

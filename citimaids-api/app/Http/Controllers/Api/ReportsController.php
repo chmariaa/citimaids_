@@ -14,6 +14,33 @@ class ReportsController extends Controller
 {
     private function range(Request $request): array
     {
+        $isAllTime = $request->boolean('all_time')
+            || (! $request->filled('from') && ! $request->filled('to'));
+
+        if ($isAllTime) {
+            $minCandidates = collect([
+                Booking::min('created_at'),
+                Booking::whereNotNull('preferred_date')->min('preferred_date'),
+                Client::min('created_at'),
+            ])->filter()->map(fn ($d) => Carbon::parse($d));
+
+            $maxCandidates = collect([
+                now(),
+                Booking::max('created_at'),
+                Booking::whereNotNull('preferred_date')->max('preferred_date'),
+                Client::max('created_at'),
+            ])->filter()->map(fn ($d) => Carbon::parse($d));
+
+            $from = $minCandidates->isNotEmpty()
+                ? $minCandidates->min()->copy()->startOfDay()
+                : now()->startOfMonth()->startOfDay();
+            $to = $maxCandidates->isNotEmpty()
+                ? $maxCandidates->max()->copy()->endOfDay()
+                : now()->endOfDay();
+
+            return [$from, $to, true];
+        }
+
         $from = $request->filled('from')
             ? Carbon::parse($request->from)->startOfDay()
             : now()->startOfMonth()->startOfDay();
@@ -21,54 +48,89 @@ class ReportsController extends Controller
             ? Carbon::parse($request->to)->endOfDay()
             : now()->endOfDay();
 
-        return [$from, $to];
+        if ($from->gt($to)) {
+            [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+        }
+
+        return [$from, $to, false];
+    }
+
+    private function applyBookingPeriodScope($query, Carbon $from, Carbon $to, string $prefix = ''): void
+    {
+        $createdCol = $prefix ? "{$prefix}.created_at" : 'created_at';
+        $preferredCol = $prefix ? "{$prefix}.preferred_date" : 'preferred_date';
+        $fromDate = $from->toDateString();
+        $toDate = $to->toDateString();
+
+        $query->where(function ($q) use ($createdCol, $preferredCol, $from, $to, $fromDate, $toDate) {
+            $q->whereBetween($createdCol, [$from, $to])
+                ->orWhereBetween($preferredCol, [$fromDate, $toDate]);
+        });
     }
 
     /** GET /api/reports/overview */
     public function overview(Request $request)
     {
-        [$from, $to] = $this->range($request);
+        [$from, $to, $isAllTime] = $this->range($request);
         $avgBase = (float) (Service::avg('base_price') ?: 350);
 
-        $total = Booking::whereBetween('created_at', [$from, $to])->count();
-        $completed = Booking::where('status', 'completed')->whereBetween('created_at', [$from, $to])->count();
-        $pending = Booking::where('status', 'pending')->whereBetween('created_at', [$from, $to])->count();
-        $confirmed = Booking::where('status', 'confirmed')->whereBetween('created_at', [$from, $to])->count();
-        $cancelled = Booking::where('status', 'cancelled')->whereBetween('created_at', [$from, $to])->count();
+        $baseQuery = fn () => Booking::query()->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to));
 
-        $revenue = (float) Booking::where('status', 'completed')
-            ->whereBetween('created_at', [$from, $to])
-            ->sum('total_amount');
-        if ($revenue == 0) {
+        $total = $baseQuery()->count();
+        $completed = $baseQuery()->where('status', 'completed')->count();
+        $pending = $baseQuery()->where('status', 'pending')->count();
+        $confirmed = $baseQuery()->where('status', 'confirmed')->count();
+        $cancelled = $baseQuery()->where('status', 'cancelled')->count();
+
+        $revenue = (float) $baseQuery()->where('status', 'completed')->sum('total_amount');
+        if ($revenue == 0 && $completed > 0) {
             $revenue = $completed * $avgBase;
         }
+
+        $potentialRevenue = (float) $baseQuery()
+            ->whereIn('status', ['pending', 'confirmed'])
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->value('total');
+
+        $cancellationLoss = (float) $baseQuery()
+            ->where('status', 'cancelled')
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->value('total');
 
         $totalClients = Client::count();
         $newClientsInPeriod = Client::whereBetween('created_at', [$from, $to])->count();
         $completionRate = $total > 0 ? round(($completed / $total) * 100, 1) : 0;
         $cancellationRate = $total > 0 ? round(($cancelled / $total) * 100, 1) : 0;
 
-        // Prior period comparison
-        $days = max((int) $from->diffInDays($to), 1);
-        $prevFrom = $from->copy()->subDays($days);
-        $prevTo = $from->copy()->subSecond();
-        $prevTotal = Booking::whereBetween('created_at', [$prevFrom, $prevTo])->count();
-        $prevDone = Booking::where('status', 'completed')->whereBetween('created_at', [$prevFrom, $prevTo])->count();
-        $prevRevenue = (float) Booking::where('status', 'completed')->whereBetween('created_at', [$prevFrom, $prevTo])->sum('total_amount');
-        if ($prevRevenue == 0) {
-            $prevRevenue = $prevDone * $avgBase;
+        $bookingChange = null;
+        $revenueChange = null;
+        $clientChange = null;
+
+        if (! $isAllTime) {
+            // Prior period comparison
+            $days = max((int) $from->diffInDays($to), 1);
+            $prevFrom = $from->copy()->subDays($days);
+            $prevTo = $from->copy()->subSecond();
+
+            $prevBaseQuery = fn () => Booking::query()->tap(fn ($q) => $this->applyBookingPeriodScope($q, $prevFrom, $prevTo));
+            $prevTotal = $prevBaseQuery()->count();
+            $prevDone = $prevBaseQuery()->where('status', 'completed')->count();
+            $prevRevenue = (float) $prevBaseQuery()->where('status', 'completed')->sum('total_amount');
+            if ($prevRevenue == 0 && $prevDone > 0) {
+                $prevRevenue = $prevDone * $avgBase;
+            }
+            $prevClients = Client::whereBetween('created_at', [$prevFrom, $prevTo])->count();
+
+            $bookingChange = $prevTotal > 0 ? round((($total - $prevTotal) / $prevTotal) * 100, 1) : null;
+            $revenueChange = $prevRevenue > 0 ? round((($revenue - $prevRevenue) / $prevRevenue) * 100, 1) : null;
+            $clientChange = $prevClients > 0 ? round((($newClientsInPeriod - $prevClients) / $prevClients) * 100, 1) : null;
         }
-        $prevClients = Client::whereBetween('created_at', [$prevFrom, $prevTo])->count();
 
-        $bookingChange = $prevTotal > 0 ? round((($total - $prevTotal) / $prevTotal) * 100, 1) : null;
-        $revenueChange = $prevRevenue > 0 ? round((($revenue - $prevRevenue) / $prevRevenue) * 100, 1) : null;
-        $clientChange = $prevClients > 0 ? round((($newClientsInPeriod - $prevClients) / $prevClients) * 100, 1) : null;
-
-        // Weekly trend buckets (up to 5)
+        // Trend buckets across the selected period
         $weeklyTrend = $this->weeklyBuckets($from, $to);
 
         return response()->json([
-            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'all_time' => $isAllTime],
             'bookings' => [
                 'total' => $total, 'completed' => $completed, 'pending' => $pending,
                 'confirmed' => $confirmed, 'cancelled' => $cancelled,
@@ -76,7 +138,12 @@ class ReportsController extends Controller
                 'change' => $bookingChange,
             ],
             'clients' => ['total' => $totalClients, 'new_in_period' => $newClientsInPeriod, 'change' => $clientChange],
-            'revenue' => ['total' => round($revenue, 2), 'change' => $revenueChange],
+            'revenue' => [
+                'total' => round($revenue, 2),
+                'potential' => round($potentialRevenue, 2),
+                'lost' => round($cancellationLoss, 2),
+                'change' => $revenueChange,
+            ],
             'weekly_trend' => $weeklyTrend,
         ]);
     }
@@ -84,23 +151,26 @@ class ReportsController extends Controller
     /** GET /api/reports/bookings */
     public function bookings(Request $request)
     {
-        [$from, $to] = $this->range($request);
+        [$from, $to, $isAllTime] = $this->range($request);
 
         $bookings = Booking::with(['client:id,name', 'service:id,name,base_price'])
-            ->where(function ($q) use ($from, $to) {
-                $q->whereBetween('created_at', [$from, $to])
-                    ->orWhereBetween('preferred_date', [$from->toDateString(), $to->toDateString()]);
-            })
+            ->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         $byStatus = $bookings->groupBy('status')->map->count();
 
-        // Smart volume buckets based on preferred_date
+        // Smart volume buckets covering the full selected range
         $volumeBuckets = $this->volumeBuckets($from, $to);
 
         $avgLead = $bookings->filter(fn ($b) => $b->preferred_date)
-            ->map(fn ($b) => Carbon::parse($b->created_at)->diffInDays($b->preferred_date))
+            ->map(function ($b) {
+                $created = Carbon::parse($b->created_at)->startOfDay();
+                $preferred = Carbon::parse($b->preferred_date)->startOfDay();
+
+                return max(0, $created->diffInDays($preferred, false));
+            })
             ->avg() ?? 0;
 
         $isPgsql = DB::getDriverName() === 'pgsql';
@@ -110,13 +180,11 @@ class ReportsController extends Controller
 
         $byDow = Booking::selectRaw("{$dowExpr}, COUNT(*) as count")
             ->whereNotNull('preferred_date')
-            ->where(function ($q) use ($from, $to) {
-                $q->whereBetween('created_at', [$from, $to])
-                    ->orWhereBetween('preferred_date', [$from->toDateString(), $to->toDateString()]);
-            })
+            ->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to))
             ->groupBy('dow')->orderByDesc('count')->get();
 
         return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'all_time' => $isAllTime],
             'summary' => [
                 'total' => $bookings->count(),
                 'completed' => $byStatus['completed'] ?? 0,
@@ -134,7 +202,7 @@ class ReportsController extends Controller
     /** GET /api/reports/clients */
     public function clients(Request $request)
     {
-        [$from, $to] = $this->range($request);
+        [$from, $to, $isAllTime] = $this->range($request);
 
         $totalClients = Client::count();
         $newInPeriod = Client::whereBetween('created_at', [$from, $to])->count();
@@ -159,6 +227,7 @@ class ReportsController extends Controller
             ->groupBy('month')->orderBy('month')->get();
 
         return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'all_time' => $isAllTime],
             'summary' => [
                 'total' => $totalClients,
                 'new_in_period' => $newInPeriod,
@@ -174,14 +243,22 @@ class ReportsController extends Controller
     /** GET /api/reports/services */
     public function services(Request $request)
     {
-        [$from, $to] = $this->range($request);
+        [$from, $to, $isAllTime] = $this->range($request);
+        $fromDate = $from->toDateString();
+        $toDate = $to->toDateString();
 
         $services = Service::select('services.id', 'services.name', 'services.status', 'services.base_price')
             ->selectRaw('COUNT(b.id) as total_bookings')
             ->selectRaw("SUM(CASE WHEN b.status='completed' THEN 1 ELSE 0 END) as completed_bookings")
-            ->selectRaw('SUM(CASE WHEN (b.created_at BETWEEN ? AND ?) THEN 1 ELSE 0 END) as period_bookings', [$from, $to])
+            ->selectRaw('COUNT(b.id) as period_bookings')
             ->selectRaw("SUM(CASE WHEN b.status='completed' THEN COALESCE(b.total_amount,0) ELSE 0 END) as revenue")
-            ->leftJoin('bookings as b', 'b.service_id', '=', 'services.id')
+            ->leftJoin('bookings as b', function ($join) use ($from, $to, $fromDate, $toDate) {
+                $join->on('b.service_id', '=', 'services.id')
+                    ->where(function ($q) use ($from, $to, $fromDate, $toDate) {
+                        $q->whereBetween('b.created_at', [$from, $to])
+                            ->orWhereBetween('b.preferred_date', [$fromDate, $toDate]);
+                    });
+            })
             ->groupBy('services.id', 'services.name', 'services.status', 'services.base_price')
             ->get()
             ->sortByDesc('total_bookings')->values();
@@ -208,12 +285,13 @@ class ReportsController extends Controller
         });
 
         return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'all_time' => $isAllTime],
             'summary' => [
                 'total' => $services->count(),
                 'active' => $services->where('status', 'active')->count(),
                 'total_bookings' => (int) $totalBk,
                 'total_revenue' => round((float) $totalRev, 2),
-                'top_service' => $services->first()?->name,
+                'top_service' => $services->firstWhere('total_bookings', '>', 0)?->name ?? $services->first()?->name,
             ],
             'services' => $metrics,
         ]);
@@ -222,45 +300,65 @@ class ReportsController extends Controller
     /** GET /api/reports/revenue */
     public function revenue(Request $request)
     {
-        [$from, $to] = $this->range($request);
+        [$from, $to, $isAllTime] = $this->range($request);
+        $fromDate = $from->toDateString();
+        $toDate = $to->toDateString();
         $avgBase = (float) (Service::avg('base_price') ?: 350);
 
-        $gross = (float) Booking::where('status', 'completed')
-            ->whereBetween('created_at', [$from, $to])->sum('total_amount');
-        $completedCnt = Booking::where('status', 'completed')->whereBetween('created_at', [$from, $to])->count();
-        if ($gross == 0) {
+        $baseQuery = fn () => Booking::query()->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to));
+
+        $gross = (float) $baseQuery()->where('status', 'completed')->sum('total_amount');
+        $completedCnt = $baseQuery()->where('status', 'completed')->count();
+        if ($gross == 0 && $completedCnt > 0) {
             $gross = $completedCnt * $avgBase;
         }
 
-        $confirmedCnt = Booking::where('status', 'confirmed')->whereBetween('created_at', [$from, $to])->count();
-        $cancelledCnt = Booking::where('status', 'cancelled')->whereBetween('created_at', [$from, $to])->count();
-        $outstanding = $confirmedCnt * $avgBase;
-        $lost = $cancelledCnt * $avgBase;
+        $outstanding = (float) $baseQuery()
+            ->where('status', 'confirmed')
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->value('total');
+
+        $lost = (float) $baseQuery()
+            ->where('status', 'cancelled')
+            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->value('total');
+
         $avgBooking = $completedCnt > 0 ? round($gross / $completedCnt, 2) : $avgBase;
 
         $isPgsqlR = DB::getDriverName() === 'pgsql';
         $monthExprR = $isPgsqlR
-            ? "TO_CHAR(created_at, 'YYYY-MM') as month"
-            : "DATE_FORMAT(created_at,'%Y-%m') as month";
+            ? "TO_CHAR(COALESCE(preferred_date, created_at), 'YYYY-MM') as month"
+            : "DATE_FORMAT(COALESCE(preferred_date, created_at),'%Y-%m') as month";
+
+        $monthlyFrom = $isAllTime
+            ? $from
+            : ($from->lt(now()->subMonths(6)->startOfMonth()) ? $from : now()->subMonths(6)->startOfMonth());
 
         $monthly = Booking::selectRaw("
             {$monthExprR},
-            SUM(CASE WHEN status='completed' THEN COALESCE(total_amount,{$avgBase}) ELSE 0 END) as revenue,
+            SUM(CASE WHEN status='completed' THEN COALESCE(NULLIF(total_amount, 0), {$avgBase}) ELSE 0 END) as revenue,
             COUNT(*) as bookings,
             SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) as completed
-        ")->where('created_at', '>=', now()->subMonths(6)->startOfMonth())
+        ")->tap(fn ($q) => $this->applyBookingPeriodScope($q, $monthlyFrom, $to))
             ->groupBy('month')->orderBy('month')->get();
 
         $byService = Service::select('services.id', 'services.name', 'services.base_price')
-            ->selectRaw('COUNT(CASE WHEN b.status=\'completed\' THEN 1 END) as completed_count')
-            ->selectRaw('SUM(CASE WHEN b.status=\'completed\' THEN COALESCE(b.total_amount,services.base_price) ELSE 0 END) as revenue')
-            ->leftJoin('bookings as b', 'b.service_id', '=', 'services.id')
+            ->selectRaw("COUNT(CASE WHEN b.status='completed' THEN 1 END) as completed_count")
+            ->selectRaw("SUM(CASE WHEN b.status='completed' THEN COALESCE(NULLIF(b.total_amount, 0), services.base_price) ELSE 0 END) as revenue")
+            ->leftJoin('bookings as b', function ($join) use ($from, $to, $fromDate, $toDate) {
+                $join->on('b.service_id', '=', 'services.id')
+                    ->where(function ($q) use ($from, $to, $fromDate, $toDate) {
+                        $q->whereBetween('b.created_at', [$from, $to])
+                            ->orWhereBetween('b.preferred_date', [$fromDate, $toDate]);
+                    });
+            })
             ->groupBy('services.id', 'services.name', 'services.base_price')
             ->get()
             ->map(fn ($s) => ['name' => $s->name, 'revenue' => round((float) $s->revenue, 2), 'count' => (int) $s->completed_count])
             ->sortByDesc('revenue')->values();
 
         return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString(), 'all_time' => $isAllTime],
             'summary' => [
                 'gross_revenue' => round($gross, 2),
                 'outstanding' => round($outstanding, 2),
@@ -273,60 +371,97 @@ class ReportsController extends Controller
         ]);
     }
 
+    /**
+     * Build contiguous date buckets across the requested period [$from, $to].
+     * Uses Mon-Sun calendar weeks when span <= 35 days; otherwise divides
+     * the full span evenly into $count intervals so no bookings are truncated.
+     */
+    private function buildDateBuckets(Carbon $from, Carbon $to, int $count): array
+    {
+        $startDay = $from->copy()->startOfDay();
+        $endDay = $to->copy()->startOfDay();
+        $totalDays = max($startDay->diffInDays($endDay) + 1, 1);
+        $buckets = [];
+
+        if ($totalDays <= 35) {
+            $cursor = $startDay->copy()->startOfWeek(Carbon::MONDAY);
+            for ($i = 0; $i < $count; $i++) {
+                $bEnd = $cursor->copy()->addDays(6);
+                $buckets[] = [$cursor->copy(), $bEnd];
+                $cursor->addDays(7);
+            }
+
+            return $buckets;
+        }
+
+        for ($i = 0; $i < $count; $i++) {
+            $offsetStart = (int) floor(($i * $totalDays) / $count);
+            $offsetEnd = (int) floor((($i + 1) * $totalDays) / $count) - 1;
+            if ($i === $count - 1 || $offsetEnd < $offsetStart) {
+                $offsetEnd = $i === $count - 1 ? $totalDays - 1 : $offsetStart;
+            }
+            $bStart = $startDay->copy()->addDays($offsetStart);
+            $bEnd = $startDay->copy()->addDays(min($offsetEnd, $totalDays - 1));
+            $buckets[] = [$bStart, $bEnd];
+        }
+
+        return $buckets;
+    }
+
     private function weeklyBuckets(Carbon $from, Carbon $to): array
     {
-        // Always show exactly 4 calendar weeks (Mon–Sun), anchored from $from's Monday
-        $cursor = $from->copy()->startOfWeek(Carbon::MONDAY);
+        $dateExpr = DB::getDriverName() === 'pgsql'
+            ? 'COALESCE(preferred_date::date, created_at::date)'
+            : 'COALESCE(preferred_date, DATE(created_at))';
+
+        $intervals = $this->buildDateBuckets($from, $to, 4);
+        $isShort = $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) <= 34;
         $weeks = [];
 
-        for ($w = 1; $w <= 4; $w++) {
-            $weekEnd = $cursor->copy()->addDays(6); // Monday to Sunday
-
+        foreach ($intervals as $idx => [$bStart, $bEnd]) {
             $rows = Booking::selectRaw('status, COUNT(*) as cnt')
-                ->whereNotNull('preferred_date')
-                ->whereBetween('preferred_date', [$cursor->toDateString(), $weekEnd->toDateString()])
+                ->whereRaw("{$dateExpr} BETWEEN ? AND ?", [$bStart->toDateString(), $bEnd->toDateString()])
                 ->groupBy('status')->pluck('cnt', 'status');
 
-            $rangeLabel = $cursor->format('M j').' – '.$weekEnd->format('M j');
+            $rangeLabel = $bStart->format('M j').' – '.$bEnd->format('M j');
 
             $weeks[] = [
-                'label' => "Week {$w}",
+                'label' => $isShort ? 'Week '.($idx + 1) : 'Period '.($idx + 1),
                 'range' => $rangeLabel,
                 'new' => (int) ($rows['pending'] ?? 0),
                 'confirmed' => (int) ($rows['confirmed'] ?? 0),
                 'completed' => (int) ($rows['completed'] ?? 0),
                 'cancelled' => (int) ($rows['cancelled'] ?? 0),
             ];
-
-            $cursor->addDays(7);
         }
 
         return $weeks;
     }
 
     /**
-     * Smart volume buckets for the Bookings panel.
-     * Always 5 calendar weeks (Mon–Sun) anchored from the start date's Monday.
-     * Each bucket has a total count + date-range label.
+     * Smart volume buckets for the Bookings panel covering the full selected range.
      */
     private function volumeBuckets(Carbon $from, Carbon $to): array
     {
-        $cursor = $from->copy()->startOfWeek(Carbon::MONDAY);
+        $dateExpr = DB::getDriverName() === 'pgsql'
+            ? 'COALESCE(preferred_date::date, created_at::date)'
+            : 'COALESCE(preferred_date, DATE(created_at))';
+
+        $intervals = $this->buildDateBuckets($from, $to, 5);
         $buckets = [];
 
-        for ($i = 0; $i < 5; $i++) {
-            $weekEnd = $cursor->copy()->addDays(6);
-
-            $count = Booking::whereNotNull('preferred_date')
-                ->whereBetween('preferred_date', [$cursor->toDateString(), $weekEnd->toDateString()])
+        foreach ($intervals as [$bStart, $bEnd]) {
+            $count = Booking::whereRaw("{$dateExpr} BETWEEN ? AND ?", [$bStart->toDateString(), $bEnd->toDateString()])
                 ->count();
 
+            $endLabel = $bStart->month === $bEnd->month
+                ? $bEnd->format('j')
+                : $bEnd->format('M j');
+
             $buckets[] = [
-                'label' => $cursor->format('M j').'-'.$weekEnd->format('j'),
+                'label' => $bStart->format('M j').'–'.$endLabel,
                 'count' => $count,
             ];
-
-            $cursor->addDays(7);
         }
 
         return $buckets;
