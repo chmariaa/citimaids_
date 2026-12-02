@@ -17,6 +17,7 @@ import {
   selectStyle,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
+import { notifyBookingsUpdated } from '../../utils/bookingSync';
 import PrintManifestModal from './PrintManifestModal';
 import AdminToast from '../../components/AdminToast';
 import {
@@ -267,6 +268,7 @@ export default function BookingDetail() {
       }
       setSelectedStatus(newStatus);
       setStatusModal(null);
+      notifyBookingsUpdated();
       const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
       showToast(`Booking ${bookingIdStr} status updated to ${newLabel}.`, 'success');
     } catch (err) {
@@ -385,6 +387,7 @@ export default function BookingDetail() {
 
       showToast(`Booking ${bookingIdStr} updated successfully!`, 'success');
       setEditModalOpen(false);
+      notifyBookingsUpdated();
     } catch (err) {
       console.error('Error updating booking:', err);
       const errData = err.response?.data;

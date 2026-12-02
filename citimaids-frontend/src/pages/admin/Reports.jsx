@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../../api/axios';
+import { subscribeBookingsUpdated } from '../../utils/bookingSync';
 import {
   brand,
   fonts,
@@ -32,11 +33,12 @@ function today() {
 }
 function firstOfMonth() {
   const d = new Date();
-  if (d.getDate() === 1) {
-    d.setDate(d.getDate() - 30);
-    return d.toISOString().slice(0, 10);
-  }
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+function daysAgo(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
 }
 
 const TABS = [
@@ -52,18 +54,27 @@ const TABS = [
 ═══════════════════════════════════════════════════════════ */
 export default function Reports() {
   const [active, setActive] = useState('overview');
-  const [from, setFrom] = useState(firstOfMonth());
+  const [rangeMode, setRangeMode] = useState('all'); // 'all' | 'month' | '30d' | 'custom'
+  const [from, setFrom] = useState('');
   const [to, setTo] = useState(today());
   const [cache, setCache] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetch = useCallback(async (tab, f, t) => {
+  const latestRef = useRef({ active, rangeMode, from, to });
+  latestRef.current = { active, rangeMode, from, to };
+
+  const fetchReport = useCallback(async (tab, mode, f, t) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get(`/reports/${tab}`, { params: { from: f, to: t } });
+      const params = mode === 'all' ? { all_time: 1, _t: Date.now() } : { from: f, to: t, _t: Date.now() };
+      const res = await api.get(`/reports/${tab}`, { params });
       setCache((prev) => ({ ...prev, [tab]: res.data }));
+      if (mode === 'all' && res.data?.period) {
+        if (res.data.period.from) setFrom(res.data.period.from);
+        if (res.data.period.to) setTo(res.data.period.to);
+      }
     } catch (e) {
       console.error(e);
       setError('Unable to load report data. Please check your connection and try again.');
@@ -73,12 +84,66 @@ export default function Reports() {
   }, []);
 
   useEffect(() => {
-    fetch(active, from, to);
-  }, [active]);
+    const { rangeMode: mode, from: f, to: t } = latestRef.current;
+    fetchReport(active, mode, f, t);
+  }, [active, fetchReport]);
+
+  // Automatically sync when bookings are created/updated/deleted or window regains focus
+  useEffect(() => {
+    const refreshActive = () => {
+      setCache({});
+      const { active: tab, rangeMode: mode, from: f, to: t } = latestRef.current;
+      fetchReport(tab, mode, f, t);
+    };
+    const unsubscribe = subscribeBookingsUpdated(refreshActive);
+    const onFocus = () => refreshActive();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshActive();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [fetchReport]);
+
+  const applyPreset = (mode) => {
+    setRangeMode(mode);
+    setCache({});
+    if (mode === 'all') {
+      fetchReport(active, 'all', '', '');
+    } else if (mode === 'month') {
+      const f = firstOfMonth();
+      const t = today();
+      setFrom(f);
+      setTo(t);
+      fetchReport(active, 'month', f, t);
+    } else if (mode === '30d') {
+      const f = daysAgo(30);
+      const t = today();
+      setFrom(f);
+      setTo(t);
+      fetchReport(active, '30d', f, t);
+    }
+  };
+
+  const handleDateChange = (which, val) => {
+    const nextFrom = which === 'from' ? val : from;
+    const nextTo = which === 'to' ? val : to;
+    setRangeMode('custom');
+    if (which === 'from') setFrom(val);
+    else setTo(val);
+    if (nextFrom && nextTo && nextFrom.length === 10 && nextTo.length === 10) {
+      setCache({});
+      fetchReport(active, 'custom', nextFrom, nextTo);
+    }
+  };
 
   const generate = () => {
     setCache((prev) => ({ ...prev, [active]: undefined }));
-    fetch(active, from, to);
+    fetchReport(active, rangeMode, from, to);
   };
 
   const exportCsv = () => {
@@ -187,6 +252,45 @@ export default function Reports() {
             style={{
               display: 'flex',
               alignItems: 'center',
+              gap: 4,
+              background: '#fff',
+              border: `1.5px solid ${brand.border}`,
+              borderRadius: 12,
+              padding: 4,
+            }}
+          >
+            {[
+              { id: 'all', label: 'All Time' },
+              { id: 'month', label: 'This Month' },
+              { id: '30d', label: 'Last 30d' },
+            ].map((p) => {
+              const activePreset = rangeMode === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  style={{
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: activePreset ? brand.navy : 'transparent',
+                    color: activePreset ? '#fff' : '#64748b',
+                    transition: 'all .15s',
+                  }}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
               gap: 8,
               background: '#fff',
               border: `1.5px solid ${brand.border}`,
@@ -198,14 +302,14 @@ export default function Reports() {
             <input
               type="date"
               value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => handleDateChange('from', e.target.value)}
               style={dateInput}
             />
             <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 700 }}>to</span>
             <input
               type="date"
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => handleDateChange('to', e.target.value)}
               style={dateInput}
             />
           </div>
@@ -372,12 +476,12 @@ function OverviewPanel({ d }) {
         />
         <StatTile
           label="Potential Revenue"
-          value={AED((b.confirmed + b.pending) * 350)}
+          value={AED(r.potential ?? (b.confirmed + b.pending) * 350)}
           suffix="outstanding jobs"
         />
         <StatTile
           label="Cancellation Loss"
-          value={AED(b.cancelled * 350)}
+          value={AED(r.lost ?? b.cancelled * 350)}
           suffix="estimated lost"
           red
         />
@@ -487,7 +591,7 @@ function BookingsPanel({ d }) {
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>
                     {b.preferred_date
-                      ? new Date(b.preferred_date).toLocaleDateString('en-US', {
+                      ? new Date(`${String(b.preferred_date).slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',
