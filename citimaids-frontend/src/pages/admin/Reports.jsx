@@ -65,6 +65,18 @@ export default function Reports() {
   latestRef.current = { active, rangeMode, from, to };
 
   const fetchReport = useCallback(async (tab, mode, f, t) => {
+    if (mode !== 'all') {
+      if (!f || !t) {
+        setLoading(false);
+        setError('Invalid date range: please select both a start date and an end date.');
+        return;
+      }
+      if (f > t) {
+        setLoading(false);
+        setError('Invalid date range: start date cannot be after end date.');
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
@@ -78,7 +90,10 @@ export default function Reports() {
       }
     } catch (e) {
       console.error(e);
-      setError('Unable to load report data. Please check your connection and try again.');
+      setError(
+        e.response?.data?.message ||
+          'Unable to load report data from the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -217,6 +232,15 @@ export default function Reports() {
                     .reports-grid3 {
                         grid-template-columns: repeat(2, 1fr);
                     }
+                }
+                @keyframes reportsSkeletonPulse {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.45; }
+                }
+                .reports-skeleton-block {
+                    animation: reportsSkeletonPulse 1.4s ease-in-out infinite;
+                    background: #e2e8f0;
+                    border-radius: 8px;
                 }
                 @media (max-width: 640px) {
                     .reports-grid4 {
@@ -358,38 +382,140 @@ export default function Reports() {
         {/* Panel */}
         <div>
           {loading ? (
-            <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
-            >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>⏳</div>
-              Fetching live data from database…
-            </div>
+            <ReportSkeleton />
           ) : error ? (
             <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#dc2626', fontSize: 14 }}
+              role="alert"
+              style={{
+                background: '#fef2f2',
+                border: '1.5px solid #fecaca',
+                borderRadius: 16,
+                padding: '20px 24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                flexWrap: 'wrap',
+                boxShadow: '0 4px 16px rgba(220, 38, 38, 0.06)',
+              }}
             >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
-              <div style={{ fontWeight: 600, marginBottom: 14, color: '#b91c1c' }}>{error}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: '#fee2e2',
+                    color: '#dc2626',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+                    />
+                  </svg>
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#991b1b' }}>
+                    Unable to Load Report
+                  </div>
+                  <div style={{ fontSize: 13, color: '#b91c1c', marginTop: 2 }}>{error}</div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={generate}
                 style={{
                   ...outlineBtnToken,
+                  borderColor: '#fca5a5',
+                  color: '#b91c1c',
+                  background: '#fff',
                   padding: '8px 18px',
                   fontSize: 13,
-                  cursor: 'pointer',
-                  margin: '0 auto',
+                  fontWeight: 700,
                 }}
               >
                 Retry
               </button>
             </div>
-          ) : !d ? (
+          ) : !d || isReportEmpty(active, d, rangeMode) ? (
             <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
+              style={{
+                ...card,
+                padding: '56px 28px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+              }}
             >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
-              Click Generate Report to load data.
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 14,
+                  background: '#f1f5f9',
+                  color: '#64748b',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+              </div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  fontFamily: fonts.heading,
+                }}
+              >
+                No records found for this date range
+              </div>
+              <div style={{ fontSize: 13, color: '#64748b', maxWidth: 420 }}>
+                {from && to
+                  ? `There is no activity recorded between ${from} and ${to}. Try expanding the dates or resetting to All Time.`
+                  : 'There is no activity recorded for the selected period.'}
+              </div>
+              {rangeMode !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => applyPreset('all')}
+                  style={{
+                    ...solidBtnToken,
+                    marginTop: 6,
+                    padding: '9px 20px',
+                    fontSize: 13,
+                  }}
+                >
+                  Reset to All Time
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -403,6 +529,99 @@ export default function Reports() {
         </div>
       </div>
     </div>
+  );
+}
+
+function isReportEmpty(tab, data, rangeMode) {
+  if (!data) return true;
+  if (tab === 'overview') {
+    return (data.bookings?.total ?? 0) === 0 && (data.clients?.new_in_period ?? 0) === 0;
+  }
+  if (tab === 'bookings') {
+    return (data.summary?.total ?? 0) === 0;
+  }
+  if (tab === 'clients') {
+    return rangeMode === 'all'
+      ? (data.summary?.total ?? 0) === 0
+      : (data.summary?.new_in_period ?? 0) === 0;
+  }
+  if (tab === 'services') {
+    return (data.summary?.total_bookings ?? 0) === 0;
+  }
+  if (tab === 'revenue') {
+    return (
+      (data.summary?.completed_bookings ?? 0) === 0 &&
+      (data.summary?.outstanding ?? 0) === 0 &&
+      (data.summary?.lost_revenue ?? 0) === 0
+    );
+  }
+  return false;
+}
+
+function ReportSkeleton() {
+  return (
+    <Col>
+      <Grid4>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} style={{ ...card, padding: '18px 20px' }}>
+            <div
+              className="reports-skeleton-block"
+              style={{ height: 10, width: '55%', marginBottom: 14 }}
+            />
+            <div
+              className="reports-skeleton-block"
+              style={{ height: 28, width: '42%', marginBottom: 8 }}
+            />
+            <div className="reports-skeleton-block" style={{ height: 10, width: '68%' }} />
+          </div>
+        ))}
+      </Grid4>
+      <Grid2 left="1.2fr" right="1.5fr">
+        <div style={{ ...card, padding: 24 }}>
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 15, width: '48%', marginBottom: 8 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 11, width: '65%', marginBottom: 22 }}
+          />
+          {[0, 1, 2, 3].map((r) => (
+            <div key={r} style={{ marginBottom: 16 }}>
+              <div
+                className="reports-skeleton-block"
+                style={{ height: 10, width: '100%', marginBottom: 6 }}
+              />
+              <div className="reports-skeleton-block" style={{ height: 8, width: '80%' }} />
+            </div>
+          ))}
+        </div>
+        <div style={{ ...card, padding: 24 }}>
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 15, width: '42%', marginBottom: 8 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 11, width: '55%', marginBottom: 22 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 180, width: '100%', borderRadius: 12 }}
+          />
+        </div>
+      </Grid2>
+      <div style={{ ...card, padding: 24 }}>
+        <div
+          className="reports-skeleton-block"
+          style={{ height: 15, width: '32%', marginBottom: 16 }}
+        />
+        <div
+          className="reports-skeleton-block"
+          style={{ height: 64, width: '100%', borderRadius: 12 }}
+        />
+      </div>
+    </Col>
   );
 }
 
