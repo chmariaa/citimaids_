@@ -29,4 +29,3 @@ export function subscribeBookingsUpdated(handler) {
     window.removeEventListener('storage', onStorage);
   };
 }
-

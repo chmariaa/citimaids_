@@ -68,7 +68,8 @@ export default function Reports() {
     setLoading(true);
     setError(null);
     try {
-      const params = mode === 'all' ? { all_time: 1, _t: Date.now() } : { from: f, to: t, _t: Date.now() };
+      const params =
+        mode === 'all' ? { all_time: 1, _t: Date.now() } : { from: f, to: t, _t: Date.now() };
       const res = await api.get(`/reports/${tab}`, { params });
       setCache((prev) => ({ ...prev, [tab]: res.data }));
       if (mode === 'all' && res.data?.period) {
@@ -591,7 +592,9 @@ function BookingsPanel({ d }) {
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>
                     {b.preferred_date
-                      ? new Date(`${String(b.preferred_date).slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', {
+                      ? new Date(
+                          `${String(b.preferred_date).slice(0, 10)}T00:00:00`
+                        ).toLocaleDateString('en-US', {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',
