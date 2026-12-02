@@ -103,6 +103,7 @@ export default function Footer() {
                   '/maintenance',
                   translate(language, 'footer.link.maintenance', 'Outdoor Maintenance'),
                 ],
+                ['/portfolio', translate(language, 'footer.link.portfolio', 'Project Portfolio')],
                 [
                   '/about',
                   shortName ? `About ${shortName}` : translate(language, 'nav.about', 'About Us'),

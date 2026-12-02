@@ -9,6 +9,7 @@ import HomePage from './pages/HomePage';
 import ServicesPage from './pages/ServicesPage';
 import ServiceDetailPage from './pages/ServiceDetailPage';
 import MaintenancePage from './pages/MaintenancePage';
+import PortfolioPage from './pages/PortfolioPage';
 import AboutPage from './pages/AboutPage';
 import ContactPage from './pages/ContactPage';
 import BookingPage from './pages/BookingPage';
@@ -25,6 +26,7 @@ import Payments from './pages/admin/Payments';
 import Clients from './pages/admin/Clients';
 import ClientDetail from './pages/admin/ClientDetail';
 import Services from './pages/admin/Services';
+import Portfolio from './pages/admin/Portfolio';
 import Reviews from './pages/admin/Reviews';
 import Reports from './pages/admin/Reports';
 import Settings from './pages/admin/Settings';
@@ -41,6 +43,7 @@ function App() {
               <Route path="services" element={<ServicesPage />} />
               <Route path="services/:serviceId" element={<ServiceDetailPage />} />
               <Route path="maintenance" element={<MaintenancePage />} />
+              <Route path="portfolio" element={<PortfolioPage />} />
               <Route path="about" element={<AboutPage />} />
               <Route path="contact" element={<ContactPage />} />
               <Route path="book" element={<BookingPage />} />
@@ -70,6 +73,7 @@ function App() {
               <Route path="clients" element={<Clients />} />
               <Route path="clients/:id" element={<ClientDetail />} />
               <Route path="services" element={<Services />} />
+              <Route path="portfolio" element={<Portfolio />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="reports" element={<Reports />} />
               <Route path="settings" element={<Settings />} />

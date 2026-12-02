@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\InquiryController;
 use App\Http\Controllers\Api\NotificationLogController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PortfolioController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceController;
@@ -40,6 +41,11 @@ Route::get('/settings', [SettingController::class, 'index']);
 // Public reviews (approved only)
 Route::get('/reviews', [ReviewController::class, 'index']);
 Route::post('/reviews', [ReviewController::class, 'store']);
+
+// Public portfolio showcase (published only) & uploaded media delivery
+Route::get('/portfolio', [PortfolioController::class, 'index']);
+Route::get('/portfolio/media/{filename}', [PortfolioController::class, 'media'])
+    ->where('filename', '[A-Za-z0-9._-]+');
 
 // Public inquiries submission (contact / quote requests)
 Route::post('/inquiries', [InquiryController::class, 'store']);
@@ -109,6 +115,15 @@ Route::middleware(['auth:sanctum', EnforceSessionTimeout::class])->group(functio
     Route::put('/reviews/{id}', [ReviewController::class, 'update']);
     Route::patch('/reviews/{id}/status', [ReviewController::class, 'updateStatus']);
     Route::delete('/reviews/{id}', [ReviewController::class, 'destroy']);
+
+    // Portfolio Projects (admin showcase management: drafts, uploads & publish)
+    Route::get('/admin/portfolio', [PortfolioController::class, 'adminIndex']);
+    Route::post('/admin/portfolio/upload', [PortfolioController::class, 'upload']);
+    Route::post('/admin/portfolio/reorder', [PortfolioController::class, 'reorder']);
+    Route::post('/admin/portfolio', [PortfolioController::class, 'store']);
+    Route::put('/admin/portfolio/{id}', [PortfolioController::class, 'update']);
+    Route::patch('/admin/portfolio/{id}/status', [PortfolioController::class, 'updateStatus']);
+    Route::delete('/admin/portfolio/{id}', [PortfolioController::class, 'destroy']);
 
     // Inquiries (admin management & responses)
     Route::get('/admin/inquiries', [InquiryController::class, 'adminIndex']);

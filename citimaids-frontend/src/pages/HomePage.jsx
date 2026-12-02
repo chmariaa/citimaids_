@@ -398,6 +398,16 @@ export default function HomePage() {
               />
             </Reveal>
           </div>
+
+          <div className="text-center mt-12">
+            <Link
+              to="/portfolio"
+              className="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-[#0A2342] text-white font-bold text-sm shadow-lg hover:bg-[#1E3A8A] transition-all"
+            >
+              <span>Explore Full Project Portfolio</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
         </div>
       </section>
 

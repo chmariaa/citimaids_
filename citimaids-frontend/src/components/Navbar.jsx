@@ -49,6 +49,7 @@ export default function Navbar() {
     { to: '/', label: translate(lang, 'nav.home', 'Home') },
     { to: '/services', label: translate(lang, 'nav.services', 'Services') },
     { to: '/maintenance', label: translate(lang, 'nav.maintenance', 'Maintenance') },
+    { to: '/portfolio', label: translate(lang, 'nav.portfolio', 'Portfolio') },
     { to: '/track-booking', label: translate(lang, 'nav.trackBooking', 'Track Booking') },
     { to: '/about', label: translate(lang, 'nav.about', 'About Us') },
     { to: '/contact', label: translate(lang, 'nav.contact', 'Contact') },
@@ -65,31 +66,31 @@ export default function Navbar() {
           : 'bg-gradient-to-b from-black/70 via-black/30 to-transparent py-5'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 flex items-center justify-between">
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 flex items-center justify-between gap-4">
         {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-3.5 group">
+        <Link to="/" className="flex items-center gap-3 group flex-shrink-0">
           <img
             src="/images/citimaids-badge.png"
             alt="CitiMaids Logo"
-            className="w-11 h-11 rounded-full object-cover shadow-lg border border-white/20 transition-transform duration-200 group-hover:scale-105 flex-shrink-0"
+            className="w-10 h-10 xl:w-11 xl:h-11 rounded-full object-cover shadow-lg border border-white/20 transition-transform duration-200 group-hover:scale-105 flex-shrink-0"
           />
           <div>
-            <span className="block font-black text-white text-xl tracking-wider leading-none">
+            <span className="block font-black text-white text-lg xl:text-xl tracking-wider leading-none whitespace-nowrap">
               {brandName}
             </span>
-            <span className="block text-[11px] font-semibold tracking-widest uppercase text-sky-300 mt-1">
+            <span className="block text-[10px] xl:text-[11px] font-semibold tracking-wider xl:tracking-widest uppercase text-sky-300 mt-1 whitespace-nowrap">
               Cleaning Services • {city}
             </span>
           </div>
         </Link>
 
         {/* Desktop Nav Items */}
-        <nav className="hidden lg:flex items-center gap-8">
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-6">
           {links.map((l) => (
             <Link
               key={l.to}
               to={l.to}
-              className={`text-sm font-semibold tracking-wide transition-all duration-200 relative py-1 ${
+              className={`text-[13px] xl:text-sm font-semibold tracking-wide transition-all duration-200 relative py-1 whitespace-nowrap ${
                 isActive(l.to) ? 'text-sky-300 font-bold' : 'text-white/80 hover:text-white'
               }`}
             >
@@ -102,7 +103,7 @@ export default function Navbar() {
         </nav>
 
         {/* Desktop CTA */}
-        <div className="hidden lg:flex items-center gap-4">
+        <div className="hidden lg:flex items-center gap-3 xl:gap-4 flex-shrink-0">
           <Link
             to="/admin/login"
             className="flex items-center gap-1.5 text-xs font-medium text-white/60 hover:text-white transition-all duration-200 py-1 group"
