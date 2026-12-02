@@ -115,11 +115,12 @@ class PaymentController extends Controller
         $paymentMethod = $request->payment_method ?? 'cash';
 
         // Create payment record
+        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
         $payment = Payment::create([
             'booking_id' => $booking->id,
             'client_id' => $booking->client_id,
             'amount' => $amount,
-            'currency' => 'AED',
+            'currency' => $currency,
             'payment_method' => $paymentMethod,
             'status' => 'unpaid',
             'reference_number' => Payment::generateReference(),

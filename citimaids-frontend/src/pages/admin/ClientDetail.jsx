@@ -16,6 +16,7 @@ import {
 } from './adminStyles';
 import { useSettings } from '../../hooks/useSettings';
 import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { formatSystemDate } from '../../utils/formatters';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import AdminToast from '../../components/AdminToast';
 
@@ -546,11 +547,7 @@ export default function ClientDetail() {
                         {/* Date */}
                         <div style={{ fontSize: 12.5, color: '#374151', fontWeight: 500 }}>
                           {booking.preferred_date
-                            ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })
+                            ? formatSystemDate(booking.preferred_date, settings)
                             : '—'}
                         </div>
 

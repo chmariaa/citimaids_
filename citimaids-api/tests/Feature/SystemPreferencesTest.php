@@ -2,14 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Mail\SystemNotificationMail;
 use App\Models\Booking;
 use App\Models\Client;
 use App\Models\Payment;
+use App\Models\Review;
 use App\Models\Service;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\BookingNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -203,5 +207,66 @@ class SystemPreferencesTest extends TestCase
         $bookingsRes->assertStatus(200)
             ->assertJsonPath('per_page', 5);
         $this->assertCount(5, $bookingsRes->json('data'));
+
+        for ($i = 0; $i < 7; $i++) {
+            Review::create([
+                'name' => "Reviewer {$i}",
+                'location' => 'Abu Dhabi',
+                'stars' => 5,
+                'body' => "Great cleaning service experience #{$i}",
+                'status' => 'approved',
+            ]);
+        }
+
+        $reviewsRes = $this->getJson('/api/admin/reviews?page=1');
+        $reviewsRes->assertStatus(200)
+            ->assertJsonPath('per_page', 5);
+        $this->assertCount(5, $reviewsRes->json('data'));
+    }
+
+    public function test_configured_currency_applies_to_manual_payments_and_notification_emails(): void
+    {
+        Mail::fake();
+
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/settings', [
+            'currency' => 'USD',
+            'currency_symbol' => '$',
+            'business_email' => 'ops@citimaids.ae',
+        ])->assertStatus(200);
+
+        Setting::updateOrCreate(
+            ['key' => 'notification_preferences'],
+            ['value' => json_encode(['email_new_booking' => true])]
+        );
+
+        $client = Client::create([
+            'name' => 'Global Client',
+            'contact_number' => '+971 50 321 7777',
+            'address' => 'Dubai Marina',
+        ]);
+        $service = $this->createActiveService();
+        $booking = Booking::create([
+            'client_id' => $client->id,
+            'service_id' => $service->id,
+            'preferred_date' => Carbon::now('Asia/Dubai')->addDays(3)->toDateString(),
+            'address' => 'Dubai Marina',
+            'status' => 'pending',
+            'total_amount' => 300.00,
+        ]);
+
+        $paymentRes = $this->postJson("/api/bookings/{$booking->id}/payment", [
+            'amount' => 300.00,
+            'payment_method' => 'cash',
+        ]);
+        $paymentRes->assertStatus(201)->assertJsonPath('payment.currency', 'USD');
+
+        app(BookingNotificationService::class)->handleBookingCreated($booking);
+
+        Mail::assertSent(SystemNotificationMail::class, function (SystemNotificationMail $mail) {
+            return ($mail->metaItems['Total Rate'] ?? '') === '$300.00';
+        });
     }
 }

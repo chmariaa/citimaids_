@@ -17,7 +17,7 @@ import {
 } from './adminStyles';
 
 // ── Pure-CSS 7-Day Trend Chart ────────────────────────────────────────────────
-function MiniBarChart({ bars }) {
+function MiniBarChart({ bars, settings }) {
   const max = Math.max(...bars.map((b) => b.value), 1);
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 80, paddingTop: 10 }}>
@@ -56,7 +56,7 @@ function MiniBarChart({ bars }) {
                 transition: 'height 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
                 boxShadow: b.today ? '0 4px 10px rgba(37, 99, 235, 0.25)' : 'none',
               }}
-              title={`${b.label}: ${b.value} bookings (${b.revenue || 'AED 0'})`}
+              title={`${b.label}: ${b.value} bookings (${b.revenue || formatCurrency(0, settings, { compact: true })})`}
             />
             <span
               style={{
@@ -1371,7 +1371,7 @@ export default function Dashboard() {
               </span>
             </div>
             {weekTrend.length > 0 ? (
-              <MiniBarChart bars={weekTrend} />
+              <MiniBarChart bars={weekTrend} settings={settings} />
             ) : (
               <div
                 style={{

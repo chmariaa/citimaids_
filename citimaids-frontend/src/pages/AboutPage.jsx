@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import { useReviews } from '../hooks/useReviews';
 import Reveal from '../components/Reveal';
 import AnimatedCounter from '../components/AnimatedCounter';
@@ -37,6 +38,7 @@ const stats = [
 
 export default function AboutPage() {
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
   const { reviews } = useReviews();
 
   const dynamicRating =
@@ -77,7 +79,7 @@ export default function AboutPage() {
       >
         <div className="relative z-10 max-w-2xl mx-auto px-6">
           <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold uppercase tracking-widest mb-4 backdrop-blur-sm">
-            Our Story
+            {translate(language, 'about.badge', 'Our Story')}
           </span>
           <h1 className="text-4xl sm:text-5xl font-extrabold mb-3 tracking-tight">
             About {businessName}

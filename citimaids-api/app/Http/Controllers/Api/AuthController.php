@@ -220,17 +220,22 @@ class AuthController extends Controller
         $user->two_factor_enabled = $nextEnabled;
         $user->save();
 
-        $timeoutMinutes = (int) $validated['session_timeout_minutes'];
-        Setting::updateOrCreate(
-            ['key' => 'session_timeout_minutes'],
-            ['value' => (string) $timeoutMinutes]
-        );
+        $isAdminRole = in_array($user->role, ['super_admin', 'admin'], true);
+        $timeoutMinutes = $this->security->getSessionTimeoutMinutes();
 
-        $currentToken = $user->currentAccessToken();
-        $activeTokenId = ($currentToken instanceof PersonalAccessToken && $currentToken->exists)
-            ? $currentToken->getKey()
-            : null;
-        $this->security->syncTokensTimeout($timeoutMinutes, is_int($activeTokenId) ? $activeTokenId : null);
+        if ($isAdminRole) {
+            $timeoutMinutes = (int) $validated['session_timeout_minutes'];
+            Setting::updateOrCreate(
+                ['key' => 'session_timeout_minutes'],
+                ['value' => (string) $timeoutMinutes]
+            );
+
+            $currentToken = $user->currentAccessToken();
+            $activeTokenId = ($currentToken instanceof PersonalAccessToken && $currentToken->exists)
+                ? $currentToken->getKey()
+                : null;
+            $this->security->syncTokensTimeout($timeoutMinutes, is_int($activeTokenId) ? $activeTokenId : null);
+        }
 
         return response()->json([
             'message' => 'Security settings saved.',

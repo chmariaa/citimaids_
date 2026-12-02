@@ -583,6 +583,7 @@ export default function BookingPage() {
         phone: data.phone.trim(),
         email: isFieldEnabled('email') && data.email ? data.email.trim() : null,
         address: formattedAddress,
+        city: data.city?.trim() || null,
 
         // Booking Details
         service_id: data.serviceId,
@@ -807,7 +808,7 @@ export default function BookingPage() {
                       maxWidth: '100%',
                     }}
                   >
-                    {s.label}
+                    {translate(language, `booking.step.${s.key}`, s.label)}
                   </span>
                 </div>
                 {i < STEPS.length - 1 && (

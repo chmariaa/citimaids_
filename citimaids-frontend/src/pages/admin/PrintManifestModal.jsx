@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
 import { useSettings } from '../../hooks/useSettings';
 import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { formatCurrency, formatSystemDate, getCurrencyMeta } from '../../utils/formatters';
 
 /**
  * Redesigned Print Manifest Modal & Printable Sheet
@@ -25,20 +26,16 @@ export default function PrintManifestModal({ booking, onClose }) {
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
   const refCode = `CM-${String(booking.id).padStart(5, '0')}`;
 
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+
   const formattedDate = booking.preferred_date
-    ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
+    ? formatSystemDate(booking.preferred_date, settings, {
+        includeWeekday: true,
+        longMonth: true,
       })
     : 'To Be Scheduled';
 
-  const issueDate = new Date().toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  const issueDate = formatSystemDate(new Date(), settings);
 
   const baseStatus = statusMap[booking.status] || statusMap.pending;
   const currentStatus = {
@@ -714,7 +711,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         color: '#0A2342',
                       }}
                     >
-                      AED {basePrice.toFixed(2)}
+                      {formatCurrency(basePrice, settings)}
                     </td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
@@ -758,7 +755,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         fontFamily: fonts.heading,
                       }}
                     >
-                      TOTAL DUE (AED)
+                      TOTAL DUE ({currencyMeta.code})
                     </td>
                     <td
                       style={{
@@ -770,7 +767,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         fontFamily: fonts.heading,
                       }}
                     >
-                      AED {basePrice.toFixed(2)}
+                      {formatCurrency(basePrice, settings)}
                     </td>
                   </tr>
                 </tbody>

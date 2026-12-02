@@ -139,6 +139,7 @@ class BookingController extends Controller
             'phone' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:255',
             'address' => 'nullable|string',
+            'city' => 'nullable|string|max:100',
             'service_id' => 'required|exists:services,id',
             'preferred_date' => 'nullable|date',
             'date' => 'nullable|date',
@@ -199,6 +200,9 @@ class BookingController extends Controller
         $addressValue = trim((string) ($validated['address'] ?? ''));
 
         if (! $isAdmin) {
+            if ($cityError = $this->validatePublicCity($validated['city'] ?? null)) {
+                return $cityError;
+            }
             if ($fieldError = $this->validatePublicFormFieldRequirements($validated, $timeSlot, $addressValue)) {
                 return $fieldError;
             }
@@ -614,6 +618,29 @@ class BookingController extends Controller
                     'errors' => ['preferred_date' => ["Daily booking limit reached for {$bookingDay->toDateString()}."]],
                 ], 422);
             }
+        }
+
+        return null;
+    }
+
+    private function validatePublicCity(?string $city): ?JsonResponse
+    {
+        $normalizedCity = strtolower(trim((string) $city));
+        if ($normalizedCity === '') {
+            return null;
+        }
+
+        $rawCities = Setting::getValue('active_cities', 'Abu Dhabi, Dubai, Sharjah') ?: 'Abu Dhabi, Dubai, Sharjah';
+        $activeCities = array_values(array_filter(array_map(
+            static fn (string $item): string => strtolower(trim($item)),
+            explode(',', $rawCities)
+        )));
+
+        if ($activeCities !== [] && ! in_array($normalizedCity, $activeCities, true)) {
+            return response()->json([
+                'message' => 'Bookings are not currently available in the selected city.',
+                'errors' => ['city' => ['Selected city is outside active service territories.']],
+            ], 422);
         }
 
         return null;

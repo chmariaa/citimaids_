@@ -29,6 +29,12 @@ import {
   CustomSelect,
   CustomTimePicker,
 } from './BookingEditComponents';
+import {
+  formatCurrency,
+  formatSystemDate,
+  formatSystemDateTime,
+  getCurrencyMeta,
+} from '../../utils/formatters';
 import { useSettings } from '../../hooks/useSettings';
 
 const statusFlow = BOOKING_STATUS_KEYS;
@@ -350,23 +356,14 @@ export default function BookingDetail() {
     : 'CM';
   const avatarColor = getClientAvatarColor(booking.client);
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
+  const currencyMeta = getCurrencyMeta(settings?.currency);
   const preferredDate = booking.preferred_date
-    ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
+    ? formatSystemDate(booking.preferred_date, settings, {
+        includeWeekday: true,
+        longMonth: true,
       })
     : '—';
-  const createdAt = booking.created_at
-    ? new Date(booking.created_at).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '—';
+  const createdAt = booking.created_at ? formatSystemDateTime(booking.created_at, settings) : '—';
 
   return (
     <div style={{ fontFamily: fonts.body }}>
@@ -1506,7 +1503,7 @@ export default function BookingDetail() {
                             fontFamily: fonts.heading,
                           }}
                         >
-                          AED {Number(p.amount || booking.total_amount || 0).toLocaleString()}
+                          {formatCurrency(p.amount || booking.total_amount || 0, settings)}
                         </span>
                       </div>
                     </div>
@@ -1601,10 +1598,10 @@ export default function BookingDetail() {
                       fontFamily: fonts.heading,
                     }}
                   >
-                    AED{' '}
-                    {Number(
-                      booking.total_amount || booking.service?.base_price || 350
-                    ).toLocaleString()}
+                    {formatCurrency(
+                      booking.total_amount || booking.service?.base_price || 350,
+                      settings
+                    )}
                   </span>
                 </div>
 
@@ -1984,7 +1981,7 @@ export default function BookingDetail() {
                       }}
                       options={services.map((svc) => ({
                         value: svc.id,
-                        label: `${svc.name} ${svc.base_price ? `(AED ${svc.base_price})` : ''}`,
+                        label: `${svc.name} ${svc.base_price ? `(${formatCurrency(svc.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="Select a service..."
                       required
@@ -2060,7 +2057,7 @@ export default function BookingDetail() {
 
                 {/* Total Amount */}
                 <div>
-                  <FormLabel>Total Amount (AED)</FormLabel>
+                  <FormLabel>Total Amount ({currencyMeta.code})</FormLabel>
                   <input
                     type="number"
                     value={editForm.totalAmount}

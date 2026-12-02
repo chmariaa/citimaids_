@@ -230,4 +230,54 @@ class SecuritySettingsTest extends TestCase
         $staffHistory->assertStatus(200)->assertJsonCount(1);
         $this->assertSame($staff->id, $staffHistory->json('0.user_id'));
     }
+
+    public function test_staff_cannot_modify_global_settings_or_manage_admins_and_2fa_verify_is_throttled(): void
+    {
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'status' => 'active',
+            'two_factor_enabled' => false,
+        ]);
+
+        Setting::updateOrCreate(['key' => 'session_timeout_minutes'], ['value' => '60']);
+
+        Sanctum::actingAs($staff);
+
+        // Staff is blocked from global settings, admin accounts, and admin notification endpoints
+        $this->putJson('/api/settings', ['business_name' => 'Hijacked'])->assertStatus(403);
+        $this->getJson('/api/admin/users')->assertStatus(403);
+        $this->postJson('/api/admin/users', [
+            'name' => 'Rogue',
+            'email' => 'rogue@citimaids.com',
+            'role' => 'super_admin',
+            'password' => 'secret123',
+        ])->assertStatus(403);
+        $this->getJson('/api/admin/notifications/logs')->assertStatus(403);
+        $this->postJson('/api/admin/notifications/test')->assertStatus(403);
+
+        // Staff may update their own 2FA toggle, while global session timeout stays unchanged
+        $secRes = $this->putJson('/api/auth/security', [
+            'two_factor_enabled' => true,
+            'session_timeout_minutes' => 15,
+        ]);
+        $secRes->assertStatus(200)
+            ->assertJsonPath('two_factor_enabled', true)
+            ->assertJsonPath('session_timeout_minutes', 60);
+
+        $this->assertTrue((bool) $staff->fresh()->two_factor_enabled);
+        $this->assertSame('60', Setting::where('key', 'session_timeout_minutes')->value('value'));
+
+        // Public 2FA verification endpoint enforces rate limiting
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/auth/two-factor/verify', [
+                'challenge_token' => 'invalid-token',
+                'code' => '000000',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/auth/two-factor/verify', [
+            'challenge_token' => 'invalid-token',
+            'code' => '000000',
+        ])->assertStatus(429);
+    }
 }

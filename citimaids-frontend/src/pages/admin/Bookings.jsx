@@ -26,7 +26,13 @@ import PrintManifestModal from './PrintManifestModal';
 import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
 import { useSettings } from '../../hooks/useSettings';
-import { formatSystemDate, getItemsPerPage } from '../../utils/formatters';
+import {
+  formatCurrency,
+  formatSystemDate,
+  getCurrencyMeta,
+  getItemsPerPage,
+} from '../../utils/formatters';
+import { parseActiveCities } from '../../utils/bookingForm';
 import {
   formatUAEPhone,
   autoCompleteGmail,
@@ -146,6 +152,7 @@ export default function Bookings() {
   // Settings for time format (12h vs 24h) and dynamic booking statuses
   const { settings } = useSettings();
   const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const currencyMeta = getCurrencyMeta(settings?.currency);
   const BOOKING_STATUS_CONFIG = useMemo(
     () => getBookingStatusMap(settings?.booking_statuses),
     [settings?.booking_statuses]
@@ -1063,9 +1070,10 @@ export default function Bookings() {
                   onChange={(val) => setDraftEmirate(val)}
                   options={[
                     { value: 'all', label: 'All Emirates' },
-                    { value: 'Dubai', label: 'Dubai' },
-                    { value: 'Abu Dhabi', label: 'Abu Dhabi' },
-                    { value: 'Sharjah', label: 'Sharjah' },
+                    ...parseActiveCities(settings?.active_cities).map((city) => ({
+                      value: city,
+                      label: city,
+                    })),
                   ]}
                   menuZIndex={1100}
                 />
@@ -2130,7 +2138,7 @@ export default function Bookings() {
                       onChange={(val) => handleServiceChange(val)}
                       options={services.map((s) => ({
                         value: s.id,
-                        label: `${s.name}${s.base_price ? ` (AED ${s.base_price})` : ''}`,
+                        label: `${s.name}${s.base_price ? ` (${formatCurrency(s.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="-- Choose Service --"
                       required
@@ -2255,7 +2263,7 @@ export default function Bookings() {
                   </div>
 
                   <div>
-                    <FormLabel>Total Rate (AED)</FormLabel>
+                    <FormLabel>Total Rate ({currencyMeta.code})</FormLabel>
                     <input
                       type="number"
                       step="0.01"
@@ -2561,7 +2569,7 @@ export default function Bookings() {
                       onChange={handleEditServiceChange}
                       options={services.map((svc) => ({
                         value: svc.id,
-                        label: `${svc.name}${svc.base_price ? ` (AED ${svc.base_price})` : ''}`,
+                        label: `${svc.name}${svc.base_price ? ` (${formatCurrency(svc.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="Select a service..."
                       required
@@ -2638,7 +2646,7 @@ export default function Bookings() {
 
                 {/* Row 5: Total Amount */}
                 <div>
-                  <FormLabel>Total Due (AED)</FormLabel>
+                  <FormLabel>Total Due ({currencyMeta.code})</FormLabel>
                   <input
                     type="number"
                     step="0.01"

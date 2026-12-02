@@ -3,7 +3,7 @@ import api from '../../api/axios';
 import { useSettings } from '../../hooks/useSettings';
 import { getBookingStatusMap } from '../../utils/bookingStatuses';
 import { subscribeBookingsUpdated } from '../../utils/bookingSync';
-import { formatCurrency } from '../../utils/formatters';
+import { formatCurrency, formatSystemDate } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -539,6 +539,7 @@ export default function Reports() {
                   d={d}
                   statusMap={statusMap}
                   bookingStatusesRaw={settings?.booking_statuses}
+                  settings={settings}
                 />
               )}
               {active === 'clients' && <ClientsPanel d={d} settings={settings} />}
@@ -750,7 +751,7 @@ function OverviewPanel({ d, statusMap, settings }) {
 /* ═══════════════════════════════════════════════════════════
    BOOKINGS PANEL
 ═══════════════════════════════════════════════════════════ */
-function BookingsPanel({ d, statusMap, bookingStatusesRaw }) {
+function BookingsPanel({ d, statusMap, bookingStatusesRaw, settings }) {
   const s = d.summary,
     buckets = d.volume_buckets || [],
     dow = d.by_day_of_week || [],
@@ -855,15 +856,7 @@ function BookingsPanel({ d, statusMap, bookingStatusesRaw }) {
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>{b.service?.name}</div>
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {b.preferred_date
-                      ? new Date(
-                          `${String(b.preferred_date).slice(0, 10)}T00:00:00`
-                        ).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
-                      : '—'}
+                    {b.preferred_date ? formatSystemDate(b.preferred_date, settings) : '—'}
                   </div>
                   <span style={statusBadge(b.status, bookingStatusesRaw)}>
                     {statusMap[b.status]?.label ||

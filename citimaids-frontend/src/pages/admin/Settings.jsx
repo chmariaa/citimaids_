@@ -36,6 +36,7 @@ const TABS = [
   {
     id: 'general',
     label: 'General Settings',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -77,6 +78,7 @@ const TABS = [
   {
     id: 'admins',
     label: 'Admin Accounts',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -97,6 +99,7 @@ const TABS = [
   {
     id: 'booking-status',
     label: 'Booking Statuses',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -117,6 +120,7 @@ const TABS = [
   {
     id: 'booking-form',
     label: 'Booking Form',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -137,6 +141,7 @@ const TABS = [
   {
     id: 'notifications',
     label: 'Notifications',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -177,6 +182,7 @@ const TABS = [
   {
     id: 'preferences',
     label: 'System Preferences',
+    adminOnly: true,
     icon: (
       <svg
         width="16"
@@ -194,10 +200,17 @@ const TABS = [
 ];
 
 export default function Settings() {
+  const { user } = useAuth();
   const { tab } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState(tab || 'general');
+  const isStaff = user?.role === 'staff';
+  const visibleTabs = isStaff ? TABS.filter((t) => !t.adminOnly) : TABS;
+  const [activeTab, setActiveTab] = useState(tab || (isStaff ? 'profile' : 'general'));
   const [toast, setToast] = useState(null);
+
+  const effectiveTab = visibleTabs.some((t) => t.id === activeTab)
+    ? activeTab
+    : visibleTabs[0]?.id || 'profile';
 
   const changeTab = (id) => {
     setActiveTab(id);
@@ -382,8 +395,8 @@ export default function Settings() {
       >
         {/* Sidebar */}
         <div className="settings-subnav-sidebar" style={{ ...card, padding: 10 }}>
-          {TABS.map((t) => {
-            const act = activeTab === t.id;
+          {visibleTabs.map((t) => {
+            const act = effectiveTab === t.id;
             return (
               <button
                 key={t.id}
@@ -433,14 +446,14 @@ export default function Settings() {
 
         {/* Tab Content */}
         <div>
-          {activeTab === 'general' && <GeneralSettings showToast={showToast} />}
-          {activeTab === 'profile' && <ProfileSettings showToast={showToast} />}
-          {activeTab === 'admins' && <AdminAccounts showToast={showToast} />}
-          {activeTab === 'booking-status' && <BookingStatuses showToast={showToast} />}
-          {activeTab === 'booking-form' && <BookingForm showToast={showToast} />}
-          {activeTab === 'notifications' && <NotificationSettings showToast={showToast} />}
-          {activeTab === 'security' && <SecuritySettings showToast={showToast} />}
-          {activeTab === 'preferences' && <SystemPreferences showToast={showToast} />}
+          {effectiveTab === 'general' && <GeneralSettings showToast={showToast} />}
+          {effectiveTab === 'profile' && <ProfileSettings showToast={showToast} />}
+          {effectiveTab === 'admins' && <AdminAccounts showToast={showToast} />}
+          {effectiveTab === 'booking-status' && <BookingStatuses showToast={showToast} />}
+          {effectiveTab === 'booking-form' && <BookingForm showToast={showToast} />}
+          {effectiveTab === 'notifications' && <NotificationSettings showToast={showToast} />}
+          {effectiveTab === 'security' && <SecuritySettings showToast={showToast} />}
+          {effectiveTab === 'preferences' && <SystemPreferences showToast={showToast} />}
         </div>
       </div>
     </div>
@@ -462,10 +475,8 @@ const DEFAULT_GENERAL_FORM = {
   operating_hours_sunday: 'Sunday: 8:00 AM – 6:00 PM',
   response_time: 'under 15 minutes',
   homes_cleaned_base: '500',
-  timezone: 'Asia/Dubai',
-  date_format: 'MMM DD, YYYY',
-  time_format: '12h',
-  items_per_page: '10',
+  facebook_url: 'https://web.facebook.com/people/CitiMaids-Cleaning-Services/61550129471847/',
+  tiktok_url: 'https://www.tiktok.com/@citimaids?_t=8pO7VCQjaUy&_r=1',
 };
 
 function pickGeneralFields(source) {
@@ -652,61 +663,40 @@ function GeneralSettings({ showToast }) {
           </Field>
         </div>
 
-        <SectionHeader icon={<SlidersIcon />}>PREFERENCES</SectionHeader>
+        <SectionHeader icon={<GlobeIcon />}>SOCIAL MEDIA LINKS</SectionHeader>
         <div
-          className="settings-form-row-4"
+          className="settings-form-row-2"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
+            gridTemplateColumns: '1fr 1fr',
             gap: 16,
             marginBottom: 8,
           }}
         >
-          <Field label="Time Zone">
-            <select
-              value={form.timezone}
-              onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-              style={{ ...inputStyle, cursor: 'pointer' }}
-            >
-              <option value="Asia/Manila">(GMT+08:00) Asia/Manila</option>
-              <option value="Asia/Dubai">(GMT+04:00) Asia/Dubai</option>
-              <option value="UTC">(UTC+00:00) UTC</option>
-            </select>
+          <Field label="Facebook Page URL" htmlFor="gen-facebook-url">
+            <input
+              id="gen-facebook-url"
+              type="url"
+              value={form.facebook_url || ''}
+              onChange={(e) => setForm({ ...form, facebook_url: e.target.value })}
+              style={inputStyle}
+              placeholder="https://web.facebook.com/..."
+            />
           </Field>
-          <Field label="Date Format">
-            <select
-              value={form.date_format}
-              onChange={(e) => setForm({ ...form, date_format: e.target.value })}
-              style={{ ...inputStyle, cursor: 'pointer' }}
-            >
-              <option value="MMM DD, YYYY">May 18, 2025</option>
-              <option value="MM/DD/YYYY">05/18/2025</option>
-              <option value="DD/MM/YYYY">18/05/2025</option>
-            </select>
+          <Field label="TikTok Profile URL" htmlFor="gen-tiktok-url">
+            <input
+              id="gen-tiktok-url"
+              type="url"
+              value={form.tiktok_url || ''}
+              onChange={(e) => setForm({ ...form, tiktok_url: e.target.value })}
+              style={inputStyle}
+              placeholder="https://www.tiktok.com/@..."
+            />
           </Field>
-          <Field label="Time Format">
-            <select
-              value={form.time_format}
-              onChange={(e) => setForm({ ...form, time_format: e.target.value })}
-              style={{ ...inputStyle, cursor: 'pointer' }}
-            >
-              <option value="12h">12-Hour (AM/PM)</option>
-              <option value="24h">24-Hour</option>
-            </select>
-          </Field>
-          <Field label="Items per Page">
-            <select
-              value={form.items_per_page}
-              onChange={(e) => setForm({ ...form, items_per_page: e.target.value })}
-              style={{ ...inputStyle, cursor: 'pointer' }}
-            >
-              {['5', '10', '25', '50', '100'].map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </Field>
+        </div>
+        <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+          Localization (timezone, currency, date/time formats) and pagination defaults are managed
+          under the System Preferences tab.
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}>
@@ -3500,8 +3490,14 @@ function SecuritySettings({ showToast }) {
                 <select
                   id="security-session-timeout"
                   value={sessionTimeout}
+                  disabled={saving || !canMonitorAllAccounts}
                   onChange={(e) => setSessionTimeout(e.target.value)}
-                  style={{ ...inputStyle, maxWidth: 240, cursor: 'pointer' }}
+                  style={{
+                    ...inputStyle,
+                    maxWidth: 240,
+                    cursor: saving || !canMonitorAllAccounts ? 'not-allowed' : 'pointer',
+                    opacity: !canMonitorAllAccounts ? 0.7 : 1,
+                  }}
                 >
                   <option value="15">15 minutes</option>
                   <option value="30">30 minutes</option>
@@ -3510,6 +3506,11 @@ function SecuritySettings({ showToast }) {
                   <option value="480">8 hours</option>
                   <option value="0">Never</option>
                 </select>
+                {!canMonitorAllAccounts && (
+                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>
+                    Global session timeout is configured by administrators.
+                  </div>
+                )}
               </div>
 
               {/* Force logout */}

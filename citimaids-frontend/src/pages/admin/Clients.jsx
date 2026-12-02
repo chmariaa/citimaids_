@@ -6,6 +6,7 @@ import AdminToast from '../../components/AdminToast';
 import { CustomSelect } from './BookingEditComponents';
 import { useSettings } from '../../hooks/useSettings';
 import { getItemsPerPage } from '../../utils/formatters';
+import { parseActiveCities } from '../../utils/bookingForm';
 import {
   brand,
   fonts,
@@ -770,9 +771,10 @@ export default function Clients() {
                   onChange={(val) => setDraftEmirate(val)}
                   options={[
                     { value: 'all', label: 'All Emirates' },
-                    { value: 'Dubai', label: 'Dubai' },
-                    { value: 'Abu Dhabi', label: 'Abu Dhabi' },
-                    { value: 'Sharjah', label: 'Sharjah' },
+                    ...parseActiveCities(settings?.active_cities).map((city) => ({
+                      value: city,
+                      label: city,
+                    })),
                   ]}
                   menuZIndex={1100}
                 />

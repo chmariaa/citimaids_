@@ -138,4 +138,37 @@ class BookingFormSettingsTest extends TestCase
             'preferred_date' => $futureDate,
         ])->assertStatus(201);
     }
+
+    public function test_public_booking_enforces_active_cities_when_city_is_submitted(): void
+    {
+        $service = $this->createActiveService();
+        $futureDate = Carbon::now('Asia/Dubai')->addDays(5)->toDateString();
+
+        Setting::updateOrCreate(['key' => 'active_cities'], ['value' => 'Abu Dhabi, Khalifa City']);
+        Setting::updateOrCreate(
+            ['key' => 'booking_form_fields'],
+            ['value' => json_encode([
+                ['id' => 'preferred_time', 'enabled' => true, 'required' => false],
+                ['id' => 'address', 'enabled' => true, 'required' => false],
+            ])]
+        );
+
+        $this->postJson('/api/bookings', [
+            'name' => 'Outside Territory',
+            'contact_number' => '+971 50 987 1111',
+            'city' => 'Ajman',
+            'address' => 'Al Nuaimiya, Ajman',
+            'service_id' => $service->id,
+            'preferred_date' => $futureDate,
+        ])->assertStatus(422)->assertJsonValidationErrors(['city']);
+
+        $this->postJson('/api/bookings', [
+            'name' => 'Inside Territory',
+            'contact_number' => '+971 50 987 2222',
+            'city' => 'Khalifa City',
+            'address' => 'Street 12, Khalifa City',
+            'service_id' => $service->id,
+            'preferred_date' => $futureDate,
+        ])->assertStatus(201);
+    }
 }

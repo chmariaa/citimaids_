@@ -4,6 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import InquiriesPanel from './InquiriesPanel';
 import ActionMenu from './ActionMenu';
+import { useSettings } from '../../hooks/useSettings';
+import { formatSystemDateTime, getItemsPerPage } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -978,6 +980,7 @@ function ActionsDropdown({
 
 // ── Main Page Component ───────────────────────────────────────────────────────
 export default function Reviews() {
+  const { settings } = useSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSubTab = searchParams.get('tab') === 'inquiries' ? 'inquiries' : 'reviews';
   const setSubTab = (id) => setSearchParams(id === 'reviews' ? {} : { tab: id });
@@ -986,6 +989,7 @@ export default function Reviews() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
+  const [reviewPage, setReviewPage] = useState(1);
   const [statusTarget, setStatusTarget] = useState(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [actionLoading, setActionLoading] = useState({});
@@ -1055,6 +1059,14 @@ export default function Reviews() {
     }
     return list;
   }, [reviews, tab, search]);
+
+  const itemsPerPage = getItemsPerPage(settings, 10);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const currentPage = Math.min(reviewPage, totalPages);
+  const paginatedReviews = useMemo(
+    () => filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
+    [filtered, currentPage, itemsPerPage]
+  );
 
   // ── Quick status action ──────────────────────────────────────────────────
   const quickStatus = async (id, status) => {
@@ -1269,7 +1281,14 @@ export default function Reviews() {
                 {/* Tab pills */}
                 <div style={{ display: 'flex', gap: 6 }}>
                   {STATUS_TABS.map((t) => (
-                    <button key={t.key} onClick={() => setTab(t.key)} style={tabBtn(tab === t.key)}>
+                    <button
+                      key={t.key}
+                      onClick={() => {
+                        setTab(t.key);
+                        setReviewPage(1);
+                      }}
+                      style={tabBtn(tab === t.key)}
+                    >
                       {t.label}
                       {counts[t.key] > 0 && (
                         <span
@@ -1315,7 +1334,10 @@ export default function Reviews() {
                     style={searchInputToken}
                     placeholder="Search by name, location…"
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setReviewPage(1);
+                    }}
                   />
                 </div>
               </div>
@@ -1400,9 +1422,9 @@ export default function Reviews() {
                           : 'No reviews in this category yet.'}
                       </div>
                     ) : (
-                      filtered.map((r, index) => {
+                      paginatedReviews.map((r, index) => {
                         const isExpanded = expandedIds.has(r.id);
-                        const isLast = index === filtered.length - 1;
+                        const isLast = index === paginatedReviews.length - 1;
                         return (
                           <div
                             key={r.id}
@@ -1771,13 +1793,7 @@ export default function Reviews() {
                                         <span style={{ color: '#cbd5e1' }}>•</span>
                                         <span style={{ fontSize: 12, color: '#94a3b8' }}>
                                           Submitted on{' '}
-                                          {new Date(r.created_at).toLocaleDateString('en-AE', {
-                                            month: 'short',
-                                            day: 'numeric',
-                                            year: 'numeric',
-                                            hour: '2-digit',
-                                            minute: '2-digit',
-                                          })}
+                                          {formatSystemDateTime(r.created_at, settings)}
                                         </span>
                                       </>
                                     )}
@@ -1985,6 +2001,62 @@ export default function Reviews() {
                     )}
                   </div>
                 </div>
+                {filtered.length > 0 && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '12px 20px',
+                      borderTop: `1px solid ${brand.border}`,
+                      fontSize: 12,
+                      color: '#64748b',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                    }}
+                  >
+                    <span>
+                      Showing {(currentPage - 1) * itemsPerPage + 1}–
+                      {Math.min(currentPage * itemsPerPage, filtered.length)} of {filtered.length}{' '}
+                      reviews ({itemsPerPage} per page)
+                    </span>
+                    {totalPages > 1 && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                          type="button"
+                          disabled={currentPage <= 1}
+                          onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+                          style={{
+                            ...outlineBtnToken,
+                            padding: '6px 12px',
+                            fontSize: 12,
+                            opacity: currentPage <= 1 ? 0.5 : 1,
+                            cursor: currentPage <= 1 ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          Previous
+                        </button>
+                        <span style={{ fontWeight: 700, color: brand.navy }}>
+                          Page {currentPage} of {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={currentPage >= totalPages}
+                          onClick={() => setReviewPage((p) => Math.min(totalPages, p + 1))}
+                          style={{
+                            ...outlineBtnToken,
+                            padding: '6px 12px',
+                            fontSize: 12,
+                            opacity: currentPage >= totalPages ? 0.5 : 1,
+                            cursor: currentPage >= totalPages ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           )}

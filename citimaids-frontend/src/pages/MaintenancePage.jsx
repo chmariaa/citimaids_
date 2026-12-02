@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import Reveal from '../components/Reveal';
 import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';
+import { formatCurrency } from '../utils/formatters';
+import { translate } from '../utils/i18n';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
 
 const defaultMaintenanceServices = [
@@ -61,6 +63,7 @@ const defaultMaintenanceServices = [
 export default function MaintenancePage() {
   const { services, loading, error, refetch } = useServices();
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
 
   // Dynamic filter: active maintenance services from API or fallback to defaults
   const fromApi = services.filter((s) => s.category === 'maintenance');
@@ -96,14 +99,17 @@ export default function MaintenancePage() {
       >
         <div className="relative z-10 max-w-2xl mx-auto px-6">
           <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold uppercase tracking-widest mb-4 backdrop-blur-sm">
-            Villa & Outdoor Solutions
+            {translate(language, 'maintenance.badgePage', 'Villa & Outdoor Solutions')}
           </span>
           <h1 className="text-4xl sm:text-5xl font-extrabold mb-3 tracking-tight">
-            Maintenance Services
+            {translate(language, 'maintenance.titlePage', 'Maintenance Services')}
           </h1>
           <p className="text-blue-100 text-sm sm:text-base leading-relaxed">
-            Professional landscape contracting, weekly garden care, and swimming pool maintenance
-            across Abu Dhabi.
+            {translate(
+              language,
+              'maintenance.subtitlePage',
+              'Professional landscape contracting, weekly garden care, and swimming pool maintenance across Abu Dhabi.'
+            )}
           </p>
         </div>
       </div>
@@ -159,7 +165,10 @@ export default function MaintenancePage() {
                 s.image ||
                 'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?w=800&h=600&fit=crop&auto=format';
               const startingPrice =
-                s.startingPrice || (s.basePrice > 0 ? `AED ${s.basePrice} / session` : null);
+                s.startingPrice ||
+                (s.basePrice > 0
+                  ? `${formatCurrency(s.basePrice, settings, { compact: true })} / session`
+                  : null);
 
               return (
                 <Reveal
