@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { formatSystemTime } from '../../utils/formatters';
 
 /**
  * Standard quick shortcuts for CitiMaids booking
@@ -122,17 +123,39 @@ export function isSlotPassedToday(dateStr, timeStr, bufferMinutes = SAME_DAY_BUF
 
   // If selected date is prior to today in GST, the slot has passed
   if (dateStr < nowGst.ymd) return true;
-  // If selected date is after today in GST, the slot is in the future
-  if (dateStr > nowGst.ymd) return false;
 
   const slotMinutes = parseTimeToMinutes(timeStr);
   if (slotMinutes === null) return false;
 
-  // Slot is unavailable if it is earlier than (current GST time + lead buffer)
-  return slotMinutes < nowGst.minutesFromMidnight + bufferMinutes;
+  const parts = String(dateStr)
+    .slice(0, 10)
+    .split('-')
+    .map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return dateStr === nowGst.ymd && slotMinutes < nowGst.minutesFromMidnight + bufferMinutes;
+  }
+
+  const slotUtcDay = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  const nowUtcDay = Date.UTC(nowGst.year, nowGst.month - 1, nowGst.day);
+  const diffDays = Math.round((slotUtcDay - nowUtcDay) / 86400000);
+  const slotOffsetMinutes = diffDays * 1440 + slotMinutes;
+
+  return slotOffsetMinutes < nowGst.minutesFromMidnight + bufferMinutes;
 }
 
-export default function TimePicker({ value, onChange, selectedDate, slots = DEFAULT_TIME_SLOTS }) {
+export default function TimePicker({
+  value,
+  onChange,
+  selectedDate,
+  slots = DEFAULT_TIME_SLOTS,
+  minAdvanceHours = 2,
+  timeFormat = '12h',
+}) {
+  const leadHours = Math.max(
+    0,
+    Number.isFinite(Number(minAdvanceHours)) ? Number(minAdvanceHours) : 2
+  );
+  const bufferMinutes = leadHours * 60;
   const isCustomTime = value && !slots.includes(value);
   const [showCustomPicker, setShowCustomPicker] = useState(() => isCustomTime);
 
@@ -194,14 +217,14 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
       );
       return;
     }
-    if (isSlotPassedToday(selectedDate, value)) {
+    if (isSlotPassedToday(selectedDate, value, bufferMinutes)) {
       setInlineError(
-        'Selected time is unavailable for today (requires at least 2 hours advance notice). Please select an upcoming slot.'
+        `Selected time is unavailable (requires at least ${leadHours} hour${leadHours === 1 ? '' : 's'} advance notice). Please select a later slot.`
       );
       return;
     }
     setInlineError(null);
-  }, [selectedDate, value]);
+  }, [selectedDate, value, bufferMinutes, leadHours]);
 
   /**
    * Validate user-typed time and update parent only if valid
@@ -239,10 +262,10 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
       return;
     }
 
-    // Check if time has passed for today
-    if (isSlotPassedToday(selectedDate, formattedTime)) {
+    // Check if time has passed for lead notice window
+    if (isSlotPassedToday(selectedDate, formattedTime, bufferMinutes)) {
       setInlineError(
-        'Selected time has passed or falls within our 2-hour travel & security pass lead buffer for today. Please select a later time.'
+        `Selected time is unavailable (minimum ${leadHours}-hour advance notice required). Please select a later slot or date.`
       );
       return;
     }
@@ -283,9 +306,9 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
   };
 
   const handleSelectQuickSlot = (slot) => {
-    if (isSlotPassedToday(selectedDate, slot)) {
+    if (isSlotPassedToday(selectedDate, slot, bufferMinutes)) {
       setInlineError(
-        `The ${slot} slot is unavailable for today (minimum 2-hour advance notice required). Please select a later slot.`
+        `The ${formatSystemTime(slot, { time_format: timeFormat })} slot is unavailable (minimum ${leadHours}-hour advance notice required). Please select a later slot.`
       );
       return;
     }
@@ -295,8 +318,10 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
   };
 
   const allQuickSlotsPassed = useMemo(() => {
-    return slots.length > 0 && slots.every((s) => isSlotPassedToday(selectedDate, s));
-  }, [slots, selectedDate]);
+    return (
+      slots.length > 0 && slots.every((s) => isSlotPassedToday(selectedDate, s, bufferMinutes))
+    );
+  }, [slots, selectedDate, bufferMinutes]);
 
   return (
     <div style={{ marginTop: 24 }}>
@@ -319,7 +344,8 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {slots.map((t) => {
           const isActive = value === t;
-          const isPassed = isSlotPassedToday(selectedDate, t);
+          const isPassed = isSlotPassedToday(selectedDate, t, bufferMinutes);
+          const displayLabel = formatSystemTime(t, { time_format: timeFormat });
 
           return (
             <button
@@ -358,9 +384,9 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                   e.currentTarget.style.background = '#ffffff';
                 }
               }}
-              aria-label={`Select time slot ${t}${isPassed ? ' (Already passed)' : ''}`}
+              aria-label={`Select time slot ${displayLabel}${isPassed ? ' (Already passed)' : ''}`}
             >
-              <div>{t}</div>
+              <div>{displayLabel}</div>
               {isPassed && (
                 <div
                   style={{
@@ -411,8 +437,8 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
             />
           </svg>
           <span>
-            Today's standard slots have concluded (2-hour lead buffer required). You can enter an
-            evening time below (up to 8:00 PM GST) or pick an upcoming date.
+            No quick slots are available on the selected date ({leadHours}-hour advance notice
+            required). Pick an upcoming date or enter a later time below.
           </span>
         </div>
       )}

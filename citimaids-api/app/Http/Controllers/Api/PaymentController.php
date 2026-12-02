@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\Setting;
 use App\Models\Transaction;
 use App\Services\AdcbPacePayService;
 use Illuminate\Http\JsonResponse;
@@ -71,7 +72,7 @@ class PaymentController extends Controller
             });
         }
 
-        $payments = $query->paginate($request->get('per_page', 15));
+        $payments = $query->paginate(Setting::resolvePerPage($request, 15));
 
         return response()->json($payments);
     }

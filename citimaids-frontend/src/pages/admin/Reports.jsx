@@ -1,6 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import api from '../../api/axios';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
 import { subscribeBookingsUpdated } from '../../utils/bookingSync';
+import { formatCurrency } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -13,8 +16,7 @@ import {
 } from './adminStyles';
 
 /* ── Helpers ─────────────────────────────────── */
-const AED = (v) =>
-  `AED ${Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const formatReportMoney = (v, settings) => formatCurrency(v, settings, { decimals: 0 });
 const pct = (v) => `${Number(v || 0).toFixed(1)}%`;
 const chg = (v) => (v == null ? '—  vs prev' : `${v >= 0 ? '+' : ''}${v}% vs prev`);
 const PAL = [
@@ -53,6 +55,11 @@ const TABS = [
    ROOT COMPONENT
 ═══════════════════════════════════════════════════════════ */
 export default function Reports() {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
   const [active, setActive] = useState('overview');
   const [rangeMode, setRangeMode] = useState('all'); // 'all' | 'month' | '30d' | 'custom'
   const [from, setFrom] = useState('');
@@ -519,11 +526,24 @@ export default function Reports() {
             </div>
           ) : (
             <>
-              {active === 'overview' && <OverviewPanel d={d} />}
-              {active === 'bookings' && <BookingsPanel d={d} />}
-              {active === 'clients' && <ClientsPanel d={d} />}
-              {active === 'services' && <ServicesPanel d={d} />}
-              {active === 'revenue' && <RevenuePanel d={d} />}
+              {active === 'overview' && (
+                <OverviewPanel
+                  d={d}
+                  statusMap={statusMap}
+                  bookingStatusesRaw={settings?.booking_statuses}
+                  settings={settings}
+                />
+              )}
+              {active === 'bookings' && (
+                <BookingsPanel
+                  d={d}
+                  statusMap={statusMap}
+                  bookingStatusesRaw={settings?.booking_statuses}
+                />
+              )}
+              {active === 'clients' && <ClientsPanel d={d} settings={settings} />}
+              {active === 'services' && <ServicesPanel d={d} settings={settings} />}
+              {active === 'revenue' && <RevenuePanel d={d} settings={settings} />}
             </>
           )}
         </div>
@@ -628,7 +648,7 @@ function ReportSkeleton() {
 /* ═══════════════════════════════════════════════════════════
    OVERVIEW PANEL
 ═══════════════════════════════════════════════════════════ */
-function OverviewPanel({ d }) {
+function OverviewPanel({ d, statusMap, settings }) {
   const b = d.bookings,
     r = d.revenue,
     c = d.clients,
@@ -640,10 +660,10 @@ function OverviewPanel({ d }) {
       <Grid4>
         <Kpi label="Total Bookings" value={b.total} sub={chg(b.change)} clr="#2563eb" />
         <Kpi
-          label="Completed"
+          label={statusMap.completed.label}
           value={b.completed}
           sub={pct(b.completion_rate) + ' rate'}
-          clr="#059669"
+          clr={statusMap.completed.hex || '#059669'}
         />
         <Kpi
           label="New Clients (Period)"
@@ -651,17 +671,34 @@ function OverviewPanel({ d }) {
           sub={`${c.total} total`}
           clr="#7c3aed"
         />
-        <Kpi label="Revenue (Period)" value={AED(r.total)} sub={chg(r.change)} clr="#d97706" />
+        <Kpi
+          label="Revenue (Period)"
+          value={formatReportMoney(r.total, settings)}
+          sub={chg(r.change)}
+          clr="#d97706"
+        />
       </Grid4>
 
       <Grid2 left="1fr" right="1.7fr">
         {/* Status funnel */}
         <Pane title="Booking Status Funnel" sub="Distribution in selected period">
           {[
-            { label: 'Pending', v: b.pending, c: '#d97706' },
-            { label: 'Confirmed', v: b.confirmed, c: '#2563eb' },
-            { label: 'Completed', v: b.completed, c: '#059669' },
-            { label: 'Cancelled', v: b.cancelled, c: '#dc2626' },
+            { label: statusMap.pending.label, v: b.pending, c: statusMap.pending.hex || '#d97706' },
+            {
+              label: statusMap.confirmed.label,
+              v: b.confirmed,
+              c: statusMap.confirmed.hex || '#2563eb',
+            },
+            {
+              label: statusMap.completed.label,
+              v: b.completed,
+              c: statusMap.completed.hex || '#059669',
+            },
+            {
+              label: statusMap.cancelled.label,
+              v: b.cancelled,
+              c: statusMap.cancelled.hex || '#dc2626',
+            },
           ].map((s) => (
             <div key={s.label} style={{ marginBottom: 14 }}>
               <div
@@ -685,7 +722,7 @@ function OverviewPanel({ d }) {
         </Pane>
 
         {/* Weekly trend SVG grouped bar chart */}
-        <GroupedBarChart weeks={weeks} />
+        <GroupedBarChart weeks={weeks} statusMap={statusMap} />
       </Grid2>
 
       <Grid3>
@@ -696,12 +733,12 @@ function OverviewPanel({ d }) {
         />
         <StatTile
           label="Potential Revenue"
-          value={AED(r.potential ?? (b.confirmed + b.pending) * 350)}
+          value={formatReportMoney(r.potential ?? (b.confirmed + b.pending) * 350, settings)}
           suffix="outstanding jobs"
         />
         <StatTile
           label="Cancellation Loss"
-          value={AED(r.lost ?? b.cancelled * 350)}
+          value={formatReportMoney(r.lost ?? b.cancelled * 350, settings)}
           suffix="estimated lost"
           red
         />
@@ -713,7 +750,7 @@ function OverviewPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    BOOKINGS PANEL
 ═══════════════════════════════════════════════════════════ */
-function BookingsPanel({ d }) {
+function BookingsPanel({ d, statusMap, bookingStatusesRaw }) {
   const s = d.summary,
     buckets = d.volume_buckets || [],
     dow = d.by_day_of_week || [],
@@ -724,8 +761,16 @@ function BookingsPanel({ d }) {
     <Col>
       <Grid4>
         <Kpi label="Total Bookings" value={s.total} clr="#2563eb" />
-        <Kpi label="Completed" value={s.completed} clr="#059669" />
-        <Kpi label="Cancelled" value={s.cancelled} clr="#dc2626" />
+        <Kpi
+          label={statusMap.completed.label}
+          value={s.completed}
+          clr={statusMap.completed.hex || '#059669'}
+        />
+        <Kpi
+          label={statusMap.cancelled.label}
+          value={s.cancelled}
+          clr={statusMap.cancelled.hex || '#dc2626'}
+        />
         <Kpi label="Avg Lead Time" value={`${s.avg_lead_days}d`} sub="booking→appt" clr="#7c3aed" />
       </Grid4>
 
@@ -820,8 +865,9 @@ function BookingsPanel({ d }) {
                         })
                       : '—'}
                   </div>
-                  <span style={statusBadge(b.status)}>
-                    {b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
+                  <span style={statusBadge(b.status, bookingStatusesRaw)}>
+                    {statusMap[b.status]?.label ||
+                      b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
                   </span>
                 </div>
               ))
@@ -836,7 +882,7 @@ function BookingsPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    CLIENTS PANEL
 ═══════════════════════════════════════════════════════════ */
-function ClientsPanel({ d }) {
+function ClientsPanel({ d, settings }) {
   const s = d.summary,
     top = d.top_clients || [],
     growth = d.monthly_growth || [];
@@ -924,7 +970,7 @@ function ClientsPanel({ d }) {
                     <Bar pct={(c.bookings_count / maxBk) * 100} color={PAL[i % PAL.length]} />
                     {c.lifetime_value > 0 && (
                       <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>
-                        LTV: {AED(c.lifetime_value)}
+                        LTV: {formatReportMoney(c.lifetime_value, settings)}
                       </div>
                     )}
                   </div>
@@ -1102,7 +1148,7 @@ function ClientsPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    SERVICES PANEL
 ═══════════════════════════════════════════════════════════ */
-function ServicesPanel({ d }) {
+function ServicesPanel({ d, settings }) {
   const s = d.summary,
     svcs = d.services || [];
   const maxBk = Math.max(...svcs.map((s) => s.total_bookings), 1);
@@ -1113,7 +1159,11 @@ function ServicesPanel({ d }) {
         <Kpi label="Total Services" value={s.total} clr="#2563eb" />
         <Kpi label="Active" value={s.active} clr="#059669" />
         <Kpi label="Total Bookings" value={s.total_bookings} clr="#7c3aed" />
-        <Kpi label="Total Revenue" value={AED(s.total_revenue)} clr="#d97706" />
+        <Kpi
+          label="Total Revenue"
+          value={formatReportMoney(s.total_revenue, settings)}
+          clr="#d97706"
+        />
       </Grid4>
 
       {s.top_service && (
@@ -1224,7 +1274,7 @@ function ServicesPanel({ d }) {
                   >
                     {pct(svc.completion_rate)}
                   </span>
-                  <span style={num}>{AED(svc.revenue)}</span>
+                  <span style={num}>{formatReportMoney(svc.revenue, settings)}</span>
                   <span style={{ ...num, color: '#64748b' }}>{pct(svc.booking_share)}</span>
                 </div>
               ))
@@ -1239,7 +1289,7 @@ function ServicesPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    REVENUE PANEL
 ═══════════════════════════════════════════════════════════ */
-function RevenuePanel({ d }) {
+function RevenuePanel({ d, settings }) {
   const s = d.summary,
     monthly = d.monthly_trend || [],
     bySvc = d.by_service || [];
@@ -1251,20 +1301,25 @@ function RevenuePanel({ d }) {
       <Grid4>
         <Kpi
           label="Gross Revenue"
-          value={AED(s.gross_revenue)}
+          value={formatReportMoney(s.gross_revenue, settings)}
           sub={`${s.completed_bookings} jobs`}
           clr="#059669"
         />
-        <Kpi label="Outstanding" value={AED(s.outstanding)} sub="confirmed ahead" clr="#2563eb" />
+        <Kpi
+          label="Outstanding"
+          value={formatReportMoney(s.outstanding, settings)}
+          sub="confirmed ahead"
+          clr="#2563eb"
+        />
         <Kpi
           label="Lost (Cancellations)"
-          value={AED(s.lost_revenue)}
+          value={formatReportMoney(s.lost_revenue, settings)}
           sub="estimated"
           clr="#dc2626"
         />
         <Kpi
           label="Avg Booking Value"
-          value={AED(s.avg_booking_value)}
+          value={formatReportMoney(s.avg_booking_value, settings)}
           sub="per completed job"
           clr="#d97706"
         />
@@ -1291,7 +1346,12 @@ function RevenuePanel({ d }) {
                   }}
                 >
                   <span style={{ fontSize: 10, fontWeight: 700, color: '#059669' }}>
-                    {Number(m.revenue) > 0 ? AED(m.revenue).replace('AED ', '') : '—'}
+                    {Number(m.revenue) > 0
+                      ? Number(m.revenue).toLocaleString('en-US', {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 0,
+                        })
+                      : '—'}
                   </span>
                   <div
                     style={{
@@ -1326,7 +1386,9 @@ function RevenuePanel({ d }) {
                   }}
                 >
                   <span style={{ color: brand.navy }}>{s.name}</span>
-                  <span style={{ color: PAL[i % PAL.length] }}>{AED(s.revenue)}</span>
+                  <span style={{ color: PAL[i % PAL.length] }}>
+                    {formatReportMoney(s.revenue, settings)}
+                  </span>
                 </div>
                 <Bar
                   pct={svcTot > 0 ? (s.revenue / svcTot) * 100 : 0}
@@ -1341,7 +1403,7 @@ function RevenuePanel({ d }) {
       <Grid3>
         <StatTile
           label="Projected (if all confirmed complete)"
-          value={AED(s.gross_revenue + s.outstanding)}
+          value={formatReportMoney(s.gross_revenue + s.outstanding, settings)}
           clr="#2563eb"
         />
         <StatTile
@@ -1355,7 +1417,7 @@ function RevenuePanel({ d }) {
         />
         <StatTile
           label="30% Win-back Estimate"
-          value={AED(s.lost_revenue * 0.3)}
+          value={formatReportMoney(s.lost_revenue * 0.3, settings)}
           suffix="recovery"
           clr="#d97706"
         />
@@ -1580,7 +1642,7 @@ function VolumeBarChart({ buckets }) {
   );
 }
 
-function GroupedBarChart({ weeks }) {
+function GroupedBarChart({ weeks, statusMap }) {
   if (!weeks?.length) return <Empty />;
   const W = 480,
     H = 240;
@@ -1595,10 +1657,22 @@ function GroupedBarChart({ weeks }) {
   const stepX = usableW / Math.max(weeks.length, 1);
 
   const colors = {
-    new: { hex: '#3b82f6', label: 'Pending / New' },
-    confirmed: { hex: '#f59e0b', label: 'Confirmed' },
-    completed: { hex: '#10b981', label: 'Completed' },
-    cancelled: { hex: '#ef4444', label: 'Cancelled' },
+    new: {
+      hex: statusMap?.pending?.hex || '#f59e0b',
+      label: statusMap?.pending?.label || 'Pending',
+    },
+    confirmed: {
+      hex: statusMap?.confirmed?.hex || '#3b82f6',
+      label: statusMap?.confirmed?.label || 'Confirmed',
+    },
+    completed: {
+      hex: statusMap?.completed?.hex || '#10b981',
+      label: statusMap?.completed?.label || 'Completed',
+    },
+    cancelled: {
+      hex: statusMap?.cancelled?.hex || '#ef4444',
+      label: statusMap?.cancelled?.label || 'Cancelled',
+    },
   };
 
   const toY = (v) => H - 52 - (v / mx) * (H - 72);

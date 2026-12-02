@@ -4,6 +4,8 @@ import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
 import { CustomSelect } from './BookingEditComponents';
+import { useSettings } from '../../hooks/useSettings';
+import { getItemsPerPage } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -21,6 +23,7 @@ import {
 
 export default function Clients() {
   const navigate = useNavigate();
+  const { settings } = useSettings();
   const [clients, setClients] = useState([]);
   const [meta, setMeta] = useState({});
   const [loading, setLoading] = useState(true);
@@ -71,7 +74,7 @@ export default function Clients() {
 
   useEffect(() => {
     fetchClients();
-  }, [page, filters]);
+  }, [page, filters, settings?.items_per_page]);
   useEffect(() => {
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
@@ -104,7 +107,7 @@ export default function Clients() {
         sort_dir = 'asc';
       }
 
-      const params = { page, sort_by, sort_dir };
+      const params = { page, per_page: getItemsPerPage(settings, 15), sort_by, sort_dir };
       if (filters.emirate && filters.emirate !== 'all') {
         params.emirate = filters.emirate;
       }

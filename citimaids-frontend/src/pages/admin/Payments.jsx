@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import AdminToast from '../../components/AdminToast';
+import { useSettings } from '../../hooks/useSettings';
+import { formatCurrency, getCurrencyMeta, getItemsPerPage } from '../../utils/formatters';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import { CustomSelect } from './BookingEditComponents';
 import {
@@ -195,6 +197,7 @@ const normalizePaymentMethodFormValue = (method) => {
 };
 
 function GatewayPayloadViewer({ payload, onClose }) {
+  const { settings } = useSettings();
   if (!payload) return null;
 
   const formatKeyLabel = (key) => {
@@ -225,7 +228,7 @@ function GatewayPayloadViewer({ payload, onClose }) {
     if (val === null || val === undefined) return '—';
     if (typeof val === 'boolean') return val ? 'Yes' : 'No';
     if (key === 'amount' && (typeof val === 'number' || !isNaN(parseFloat(val)))) {
-      return `AED ${parseFloat(val).toFixed(2)}`;
+      return formatCurrency(val, settings);
     }
     if (key === 'status') {
       const s = String(val).toLowerCase();
@@ -428,6 +431,9 @@ function GatewayPayloadViewer({ payload, onClose }) {
 export default function Payments({ defaultTab = 'payments' }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { settings } = useSettings();
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+  const currencyPrefix = currencyMeta.space ? `${currencyMeta.symbol} ` : currencyMeta.symbol;
 
   const queryParams = new URLSearchParams(location.search);
   const initialTab = queryParams.get('tab') || defaultTab;
@@ -617,6 +623,7 @@ export default function Payments({ defaultTab = 'payments' }) {
     debouncedPaymentSearch,
     invoiceSortOrder,
     serviceFilter,
+    settings?.items_per_page,
   ]);
 
   // Fetch Transactions
@@ -632,12 +639,13 @@ export default function Payments({ defaultTab = 'payments' }) {
     debouncedTxSearch,
     txSortOrder,
     serviceFilter,
+    settings?.items_per_page,
   ]);
 
   const fetchPayments = async () => {
     setPaymentsLoading(true);
     try {
-      const params = { page: paymentsPage, per_page: 12 };
+      const params = { page: paymentsPage, per_page: getItemsPerPage(settings, 12) };
       if (paymentStatusFilter !== 'all') params.status = paymentStatusFilter;
       if (debouncedPaymentSearch) params.search = debouncedPaymentSearch;
       if (invoiceSortOrder) params.sort_dir = invoiceSortOrder;
@@ -658,7 +666,7 @@ export default function Payments({ defaultTab = 'payments' }) {
   const fetchTransactions = async () => {
     setTransactionsLoading(true);
     try {
-      const params = { page: transactionsPage, per_page: 15 };
+      const params = { page: transactionsPage, per_page: getItemsPerPage(settings, 15) };
       if (txTypeFilter !== 'all') params.type = txTypeFilter;
       if (txStatusFilter !== 'all') params.status = txStatusFilter;
       if (debouncedTxSearch) params.search = debouncedTxSearch;
@@ -1305,7 +1313,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           <div
             style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
           >
-            AED{' '}
+            {currencyPrefix}
             {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
@@ -2447,7 +2455,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 fontFamily: fonts.heading,
                               }}
                             >
-                              AED{' '}
+                              {currencyPrefix}
                               <HighlightText
                                 text={parseFloat(p.amount).toFixed(2)}
                                 query={paymentSearch}
@@ -3207,7 +3215,8 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 fontSize: 13.5,
                               }}
                             >
-                              {tx.type === 'refund' ? '-' : '+'}AED{' '}
+                              {tx.type === 'refund' ? '-' : '+'}
+                              {currencyPrefix}
                               <HighlightText
                                 text={parseFloat(tx.amount).toFixed(2)}
                                 query={txSearch}
