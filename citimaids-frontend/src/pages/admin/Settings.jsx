@@ -5,6 +5,16 @@ import { clearSettingsCache } from '../../hooks/useSettings';
 import api from '../../api/axios';
 import { formatUAEPhone } from '../../utils/formatters';
 import AdminToast from '../../components/AdminToast';
+import {
+  brand,
+  fonts,
+  pageTitle,
+  pageSubtitle,
+  card,
+  solidBtn as sharedSolidBtn,
+  outlineBtn as sharedOutlineBtn,
+  inputStyle as sharedInputStyle,
+} from './adminStyles';
 
 const TABS = [
   {
@@ -184,11 +194,122 @@ export default function Settings() {
   };
 
   return (
-    <div style={{ fontFamily: "'Inter', -apple-system, sans-serif" }}>
+    <div className="settings-scope" style={{ fontFamily: fonts.body }}>
       <style>{`
+                .settings-scope input:not([type="color"]):not([type="checkbox"]):not([type="radio"]),
+                .settings-scope select,
+                .settings-scope textarea {
+                    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+                }
+                .settings-scope input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):hover:not(:disabled),
+                .settings-scope select:hover:not(:disabled),
+                .settings-scope textarea:hover:not(:disabled) {
+                    border-color: #cbd5e1 !important;
+                    background-color: #ffffff !important;
+                }
+                .settings-scope input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):focus,
+                .settings-scope select:focus,
+                .settings-scope textarea:focus {
+                    border-color: ${brand.royal} !important;
+                    background-color: #ffffff !important;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+                    outline: none !important;
+                }
+                .settings-input-wrap {
+                    position: relative;
+                    display: flex;
+                    align-items: center;
+                }
+                .settings-input-icon {
+                    position: absolute;
+                    left: 13px;
+                    color: #94a3b8;
+                    display: inline-flex;
+                    align-items: center;
+                    pointer-events: none;
+                    transition: color 0.18s ease;
+                }
+                .settings-input-wrap:focus-within .settings-input-icon {
+                    color: ${brand.royal};
+                }
+                .settings-tab-btn {
+                    transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+                }
+                .settings-tab-btn:not(.tab-active):hover {
+                    background: #f1f5f9 !important;
+                    color: ${brand.navy} !important;
+                }
+                .settings-tab-btn:focus-visible {
+                    outline: none;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+                }
+                .settings-btn-primary {
+                    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease !important;
+                }
+                .settings-btn-primary:hover:not(:disabled) {
+                    transform: translateY(-1px);
+                    box-shadow: 0 6px 18px rgba(10, 35, 66, 0.28) !important;
+                    filter: brightness(1.06);
+                }
+                .settings-btn-primary:active:not(:disabled) {
+                    transform: translateY(0);
+                }
+                .settings-btn-primary:focus-visible {
+                    outline: none;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3) !important;
+                }
+                .settings-btn-outline {
+                    transition: all 0.16s ease !important;
+                }
+                .settings-btn-outline:hover:not(:disabled) {
+                    border-color: #cbd5e1 !important;
+                    background: #f8fafc !important;
+                    color: ${brand.navy} !important;
+                }
+                .settings-btn-outline:focus-visible {
+                    outline: none;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+                }
+                .settings-small-btn {
+                    transition: all 0.15s ease !important;
+                }
+                .settings-small-btn:hover {
+                    border-color: #93c5fd !important;
+                    background: #eff6ff !important;
+                    color: ${brand.royal} !important;
+                    transform: translateY(-1px);
+                }
+                .settings-small-btn:focus-visible {
+                    outline: none;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+                }
+                .settings-notif-row {
+                    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+                }
+                .settings-notif-row:hover {
+                    border-color: #cbd5e1 !important;
+                    box-shadow: 0 4px 12px rgba(10, 35, 66, 0.04);
+                }
+                .settings-toggle {
+                    transition: background 0.2s ease, box-shadow 0.18s ease, filter 0.15s ease !important;
+                }
+                .settings-toggle:hover:not(:disabled) {
+                    filter: brightness(0.95);
+                }
+                .settings-toggle:focus-visible {
+                    outline: none;
+                    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+                }
+                .settings-table-row {
+                    transition: background-color 0.15s ease;
+                }
+                .settings-table-row:hover {
+                    background-color: #f8fafc;
+                }
                 @media (max-width: 1024px) {
                     .settings-layout-grid {
                         grid-template-columns: 1fr !important;
+                        gap: 16px !important;
                     }
                     .settings-subnav-sidebar {
                         display: flex !important;
@@ -196,20 +317,14 @@ export default function Settings() {
                         overflow-x: auto !important;
                         white-space: nowrap !important;
                         gap: 6px !important;
-                        padding: 6px !important;
+                        padding: 8px !important;
                         -webkit-overflow-scrolling: touch !important;
                     }
                     .settings-subnav-sidebar button {
                         width: auto !important;
                         flex-shrink: 0 !important;
-                        border-left: none !important;
-                        border-bottom: 3px solid transparent !important;
                         margin-bottom: 0 !important;
-                        padding: 8px 14px !important;
-                    }
-                    .settings-subnav-sidebar button.tab-active {
-                        border-left: none !important;
-                        border-bottom: 3px solid #3b82f6 !important;
+                        padding: 9px 14px !important;
                     }
                 }
                 @media (max-width: 768px) {
@@ -220,7 +335,7 @@ export default function Settings() {
                         grid-template-columns: 1fr !important;
                     }
                     .settings-card-pad {
-                        padding: 16px !important;
+                        padding: 18px !important;
                     }
                 }
                 @media (max-width: 600px) {
@@ -234,67 +349,70 @@ export default function Settings() {
       <AdminToast toast={toast} />
 
       {/* Page Header */}
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, color: '#1a1f37', margin: 0 }}>Settings</h1>
-        <p style={{ color: '#64748b', fontSize: 14, margin: '4px 0 0' }}>
-          Manage system settings and preferences
-        </p>
+      <div style={{ marginBottom: 28 }}>
+        <h1 style={pageTitle}>Settings</h1>
+        <p style={pageSubtitle}>Manage system settings and preferences</p>
       </div>
 
       {/* Layout */}
       <div
         className="settings-layout-grid"
-        style={{ display: 'grid', gridTemplateColumns: '220px 1fr', gap: 20, alignItems: 'start' }}
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '232px minmax(0, 1fr)',
+          gap: 24,
+          alignItems: 'start',
+        }}
       >
         {/* Sidebar */}
-        <div
-          className="settings-subnav-sidebar"
-          style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 8 }}
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => changeTab(t.id)}
-              className={activeTab === t.id ? 'tab-active' : ''}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                padding: '11px 14px',
-                border: 'none',
-                borderRadius: 8,
-                background: activeTab === t.id ? '#eff6ff' : 'transparent',
-                cursor: 'pointer',
-                marginBottom: 2,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                borderLeft: activeTab === t.id ? '3px solid #3b82f6' : '3px solid transparent',
-                transition: 'all 0.15s',
-              }}
-            >
-              <span style={{ fontSize: 15 }}>{t.icon}</span>
-              <span
+        <div className="settings-subnav-sidebar" style={{ ...card, padding: 10 }}>
+          {TABS.map((t) => {
+            const act = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => changeTab(t.id)}
+                className={`settings-tab-btn ${act ? 'tab-active' : ''}`}
                 style={{
-                  fontSize: 13,
-                  fontWeight: activeTab === t.id ? 600 : 400,
-                  color: activeTab === t.id ? '#1d4ed8' : '#374151',
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '11px 14px',
+                  border: 'none',
+                  borderRadius: 12,
+                  background: act
+                    ? `linear-gradient(135deg, ${brand.navy}, ${brand.midBlue})`
+                    : 'transparent',
+                  color: act ? '#fff' : brand.navy,
+                  boxShadow: act ? '0 4px 12px rgba(10,35,66,0.2)' : 'none',
+                  cursor: 'pointer',
+                  marginBottom: 4,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
                 }}
               >
-                {t.label}
-              </span>
-              {activeTab === t.id && (
                 <span
                   style={{
-                    marginLeft: 'auto',
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: '#3b82f6',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    color: act ? brand.skyLight : '#64748b',
                   }}
-                />
-              )}
-            </button>
-          ))}
+                >
+                  {t.icon}
+                </span>
+                <span
+                  style={{
+                    fontSize: 13.5,
+                    fontWeight: act ? 700 : 500,
+                    color: act ? '#fff' : '#334155',
+                  }}
+                >
+                  {t.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Tab Content */}
@@ -367,25 +485,32 @@ function GeneralSettings({ showToast }) {
       <SettingsCard
         title="General Settings"
         subtitle="Update your business information and branding."
+        icon={TABS[0].icon}
       >
-        <SectionHeader>BUSINESS INFORMATION</SectionHeader>
+        <SectionHeader icon={<BuildingIcon />}>BUSINESS INFORMATION</SectionHeader>
         <div
           className="settings-form-row-2"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}
         >
           <Field label="Business Name">
-            <input
-              value={form.business_name}
-              onChange={(e) => setForm({ ...form, business_name: e.target.value })}
-              style={inputStyle}
-            />
+            <IconInput icon={<BuildingIcon />}>
+              <input
+                value={form.business_name}
+                onChange={(e) => setForm({ ...form, business_name: e.target.value })}
+                style={iconInputStyle}
+              />
+            </IconInput>
           </Field>
           <Field label="Contact Number">
-            <input
-              value={form.contact_number}
-              onChange={(e) => setForm({ ...form, contact_number: formatUAEPhone(e.target.value) })}
-              style={inputStyle}
-            />
+            <IconInput icon={<PhoneIcon />}>
+              <input
+                value={form.contact_number}
+                onChange={(e) =>
+                  setForm({ ...form, contact_number: formatUAEPhone(e.target.value) })
+                }
+                style={iconInputStyle}
+              />
+            </IconInput>
           </Field>
         </div>
         <div
@@ -393,22 +518,26 @@ function GeneralSettings({ showToast }) {
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}
         >
           <Field label="Business Email">
-            <input
-              type="email"
-              value={form.business_email}
-              onChange={(e) => setForm({ ...form, business_email: e.target.value })}
-              style={inputStyle}
-            />
+            <IconInput icon={<MailIcon />}>
+              <input
+                type="email"
+                value={form.business_email}
+                onChange={(e) => setForm({ ...form, business_email: e.target.value })}
+                style={iconInputStyle}
+              />
+            </IconInput>
           </Field>
           <Field label="Additional Number">
-            <input
-              value={form.additional_number || ''}
-              onChange={(e) =>
-                setForm({ ...form, additional_number: formatUAEPhone(e.target.value) })
-              }
-              style={inputStyle}
-              placeholder="Optional"
-            />
+            <IconInput icon={<PhoneIcon />}>
+              <input
+                value={form.additional_number || ''}
+                onChange={(e) =>
+                  setForm({ ...form, additional_number: formatUAEPhone(e.target.value) })
+                }
+                style={iconInputStyle}
+                placeholder="Optional"
+              />
+            </IconInput>
           </Field>
         </div>
         <div
@@ -416,22 +545,26 @@ function GeneralSettings({ showToast }) {
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}
         >
           <Field label="Additional Email">
-            <input
-              type="email"
-              value={form.additional_email || ''}
-              onChange={(e) => setForm({ ...form, additional_email: e.target.value })}
-              style={inputStyle}
-              placeholder="Optional"
-            />
+            <IconInput icon={<MailIcon />}>
+              <input
+                type="email"
+                value={form.additional_email || ''}
+                onChange={(e) => setForm({ ...form, additional_email: e.target.value })}
+                style={iconInputStyle}
+                placeholder="Optional"
+              />
+            </IconInput>
           </Field>
         </div>
         <div style={{ marginBottom: 16 }}>
           <Field label="Business Address">
-            <input
-              value={form.business_address}
-              onChange={(e) => setForm({ ...form, business_address: e.target.value })}
-              style={inputStyle}
-            />
+            <IconInput icon={<MapPinIcon />}>
+              <input
+                value={form.business_address}
+                onChange={(e) => setForm({ ...form, business_address: e.target.value })}
+                style={iconInputStyle}
+              />
+            </IconInput>
           </Field>
         </div>
         <div style={{ marginBottom: 24 }}>
@@ -445,7 +578,7 @@ function GeneralSettings({ showToast }) {
           </Field>
         </div>
 
-        <SectionHeader>SCHEDULE & MARKETING MILESTONES</SectionHeader>
+        <SectionHeader icon={<ClockIcon />}>SCHEDULE & MARKETING MILESTONES</SectionHeader>
         <div
           className="settings-form-row-2"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 16 }}
@@ -491,7 +624,7 @@ function GeneralSettings({ showToast }) {
           </Field>
         </div>
 
-        <SectionHeader>PREFERENCES</SectionHeader>
+        <SectionHeader icon={<SlidersIcon />}>PREFERENCES</SectionHeader>
         <div
           className="settings-form-row-4"
           style={{
@@ -549,7 +682,7 @@ function GeneralSettings({ showToast }) {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}>
-          <button type="submit" disabled={saving} style={saveBtn}>
+          <button type="submit" disabled={saving} className="settings-btn-primary" style={saveBtn}>
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
@@ -679,10 +812,11 @@ function ProfileSettings({ showToast }) {
   return (
     <form onSubmit={handleSave}>
       <SettingsCard
+        icon={TABS[1].icon}
         title="Profile Settings"
         subtitle="Update your personal account credentials and password."
       >
-        <SectionHeader>ACCOUNT INFORMATION</SectionHeader>
+        <SectionHeader icon={TABS[1].icon}>ACCOUNT INFORMATION</SectionHeader>
         <div
           style={{
             display: 'flex',
@@ -712,7 +846,7 @@ function ProfileSettings({ showToast }) {
             {initials}
           </div>
           <div>
-            <div style={{ fontSize: 16, fontWeight: 700, color: '#1a1f37' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: '#0A2342' }}>
               {form.name || 'Administrator'}
             </div>
             <div style={{ fontSize: 13, color: '#64748b', textTransform: 'capitalize' }}>
@@ -743,7 +877,7 @@ function ProfileSettings({ showToast }) {
           </Field>
         </div>
 
-        <SectionHeader>CHANGE PASSWORD</SectionHeader>
+        <SectionHeader icon={TABS[6].icon}>CHANGE PASSWORD</SectionHeader>
         <div
           className="settings-form-row-3"
           style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 8 }}
@@ -781,7 +915,7 @@ function ProfileSettings({ showToast }) {
         </p>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <button type="submit" disabled={saving} style={saveBtn}>
+          <button type="submit" disabled={saving} className="settings-btn-primary" style={saveBtn}>
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
@@ -867,11 +1001,16 @@ function AdminAccounts({ showToast }) {
               <button
                 type="button"
                 onClick={() => setAddModal(false)}
+                className="settings-btn-outline"
                 style={{ ...outlineBtn, flex: 1 }}
               >
                 Cancel
               </button>
-              <button type="submit" style={{ ...saveBtn, flex: 1 }}>
+              <button
+                type="submit"
+                className="settings-btn-primary"
+                style={{ ...saveBtn, flex: 1 }}
+              >
                 Add Account
               </button>
             </div>
@@ -879,9 +1018,17 @@ function AdminAccounts({ showToast }) {
         </Overlay>
       )}
 
-      <SettingsCard title="Admin Accounts" subtitle="Manage administrator accounts and roles.">
+      <SettingsCard
+        icon={TABS[2].icon}
+        title="Admin Accounts"
+        subtitle="Manage administrator accounts and roles."
+      >
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-          <button onClick={() => setAddModal(true)} style={saveBtn}>
+          <button
+            onClick={() => setAddModal(true)}
+            className="settings-btn-primary"
+            style={saveBtn}
+          >
             + Add Admin
           </button>
         </div>
@@ -945,7 +1092,7 @@ function AdminAccounts({ showToast }) {
                         .slice(0, 2)}
                     </div>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: '#1a1f37' }}>
+                      <div style={{ fontSize: 14, fontWeight: 600, color: '#0A2342' }}>
                         {admin.name}
                       </div>
                       <div style={{ fontSize: 12, color: '#94a3b8' }}>{admin.email}</div>
@@ -1070,7 +1217,11 @@ function BookingStatuses({ showToast }) {
   };
 
   return (
-    <SettingsCard title="Booking Statuses" subtitle="Configure booking status labels and colors.">
+    <SettingsCard
+      icon={TABS[3].icon}
+      title="Booking Statuses"
+      subtitle="Configure booking status labels and colors."
+    >
       <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
         <div
           style={{
@@ -1140,7 +1291,11 @@ function BookingStatuses({ showToast }) {
         </div>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button onClick={() => showToast('Booking statuses saved!')} style={saveBtn}>
+        <button
+          onClick={() => showToast('Booking statuses saved!')}
+          className="settings-btn-primary"
+          style={saveBtn}
+        >
           Save Changes
         </button>
       </div>
@@ -1409,7 +1564,7 @@ function BookingForm({ showToast }) {
         subtitle="Manage active Emirates, appointment time slots, and form fields on the customer booking portal."
       >
         {/* Section 1: Active Service Territories */}
-        <SectionHeader>ACTIVE SERVICE TERRITORIES</SectionHeader>
+        <SectionHeader icon={<MapPinIcon />}>ACTIVE SERVICE TERRITORIES</SectionHeader>
         <p style={{ fontSize: 13, color: '#64748b', margin: '-6px 0 16px' }}>
           Configure which UAE Emirates and cities CitiMaids accepts bookings in. Only active cities
           will appear in the customer booking dropdown.
@@ -1547,7 +1702,7 @@ function BookingForm({ showToast }) {
         </div>
 
         {/* Section 2: Time Slot Presets */}
-        <SectionHeader>BOOKING TIME SLOT SHORTCUTS</SectionHeader>
+        <SectionHeader icon={<ClockIcon />}>BOOKING TIME SLOT SHORTCUTS</SectionHeader>
         <p style={{ fontSize: 13, color: '#64748b', margin: '-6px 0 16px' }}>
           These preset shortcut pills appear on the booking portal for fast customer selection.
           Customers can also enter custom times within operating hours.
@@ -1689,7 +1844,7 @@ function BookingForm({ showToast }) {
         </div>
 
         {/* Section 3: Form Fields Customization */}
-        <SectionHeader>FORM FIELD REQUIREMENTS</SectionHeader>
+        <SectionHeader icon={TABS[4].icon}>FORM FIELD REQUIREMENTS</SectionHeader>
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
           <div style={{ minWidth: 420 }}>
             <div
@@ -1717,7 +1872,7 @@ function BookingForm({ showToast }) {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 500, color: '#1a1f37' }}>{f.label}</div>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: '#0A2342' }}>{f.label}</div>
                   {f.locked && (
                     <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
                       Required system field
@@ -1743,7 +1898,7 @@ function BookingForm({ showToast }) {
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 24 }}>
-          <button type="submit" disabled={saving} style={saveBtn}>
+          <button type="submit" disabled={saving} className="settings-btn-primary" style={saveBtn}>
             {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
@@ -1896,7 +2051,11 @@ function NotificationSettings({ showToast }) {
   ];
 
   return (
-    <SettingsCard title="Notifications" subtitle="Configure when and how notifications are sent.">
+    <SettingsCard
+      icon={TABS[5].icon}
+      title="Notifications"
+      subtitle="Configure when and how notifications are sent."
+    >
       {groups.map((g) => (
         <div key={g.title} style={{ marginBottom: 24 }}>
           <div
@@ -1925,7 +2084,7 @@ function NotificationSettings({ showToast }) {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 500, color: '#1a1f37' }}>
+                  <div style={{ fontSize: 14, fontWeight: 500, color: '#0A2342' }}>
                     {item.label}
                   </div>
                   <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{item.desc}</div>
@@ -1937,7 +2096,11 @@ function NotificationSettings({ showToast }) {
         </div>
       ))}
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button onClick={() => showToast('Notification preferences saved!')} style={saveBtn}>
+        <button
+          onClick={() => showToast('Notification preferences saved!')}
+          className="settings-btn-primary"
+          style={saveBtn}
+        >
           Save Changes
         </button>
       </div>
@@ -1981,6 +2144,7 @@ function SecuritySettings({ showToast }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <SettingsCard
+        icon={TABS[6].icon}
         title="Security"
         subtitle="Configure security settings and monitor account access."
       >
@@ -1997,7 +2161,7 @@ function SecuritySettings({ showToast }) {
           }}
         >
           <div>
-            <div style={{ fontSize: 15, fontWeight: 600, color: '#1a1f37' }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: '#0A2342' }}>
               Two-Factor Authentication
             </div>
             <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>
@@ -2016,7 +2180,7 @@ function SecuritySettings({ showToast }) {
             marginBottom: 16,
           }}
         >
-          <div style={{ fontSize: 15, fontWeight: 600, color: '#1a1f37', marginBottom: 8 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: '#0A2342', marginBottom: 8 }}>
             Session Timeout
           </div>
           <div style={{ fontSize: 13, color: '#64748b', marginBottom: 12 }}>
@@ -2058,6 +2222,7 @@ function SecuritySettings({ showToast }) {
           </div>
           <button
             onClick={() => showToast('All sessions have been terminated.', 'error')}
+            className="settings-btn-outline"
             style={{ ...outlineBtn, borderColor: '#ef4444', color: '#ef4444', background: '#fff' }}
           >
             Force Logout
@@ -2065,14 +2230,22 @@ function SecuritySettings({ showToast }) {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}>
-          <button onClick={() => showToast('Security settings saved!')} style={saveBtn}>
+          <button
+            onClick={() => showToast('Security settings saved!')}
+            className="settings-btn-primary"
+            style={saveBtn}
+          >
             Save Changes
           </button>
         </div>
       </SettingsCard>
 
       {/* Login History */}
-      <SettingsCard title="Login History" subtitle="Recent login attempts to your admin account.">
+      <SettingsCard
+        icon={<ClockIcon />}
+        title="Login History"
+        subtitle="Recent login attempts to your admin account."
+      >
         <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
             <div style={{ minWidth: 520 }}>
@@ -2102,7 +2275,7 @@ function SecuritySettings({ showToast }) {
                     alignItems: 'center',
                   }}
                 >
-                  <span style={{ fontSize: 14, color: '#1a1f37' }}>{l.device}</span>
+                  <span style={{ fontSize: 14, color: '#0A2342' }}>{l.device}</span>
                   <span style={{ fontSize: 13, color: '#64748b', fontFamily: 'monospace' }}>
                     {l.ip}
                   </span>
@@ -2152,10 +2325,11 @@ function SystemPreferences({ showToast }) {
 
   return (
     <SettingsCard
+      icon={TABS[7].icon}
       title="System Preferences"
       subtitle="Configure global system behavior and display settings."
     >
-      <SectionHeader>LOCALIZATION</SectionHeader>
+      <SectionHeader icon={<GlobeIcon />}>LOCALIZATION</SectionHeader>
       <div
         className="settings-form-row-3"
         style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}
@@ -2196,7 +2370,7 @@ function SystemPreferences({ showToast }) {
         </Field>
       </div>
 
-      <SectionHeader>PAGINATION & DISPLAY</SectionHeader>
+      <SectionHeader icon={<SlidersIcon />}>PAGINATION & DISPLAY</SectionHeader>
       <div
         className="settings-form-row-2"
         style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}
@@ -2224,7 +2398,7 @@ function SystemPreferences({ showToast }) {
         </Field>
       </div>
 
-      <SectionHeader>BOOKING RULES</SectionHeader>
+      <SectionHeader icon={TABS[4].icon}>BOOKING RULES</SectionHeader>
       <div
         className="settings-form-row-3"
         style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, marginBottom: 24 }}
@@ -2255,7 +2429,7 @@ function SystemPreferences({ showToast }) {
         </Field>
       </div>
 
-      <SectionHeader>SYSTEM</SectionHeader>
+      <SectionHeader icon={TABS[7].icon}>SYSTEM</SectionHeader>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
         <NotifRow
           label="Maintenance Mode"
@@ -2273,7 +2447,11 @@ function SystemPreferences({ showToast }) {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button onClick={() => showToast('System preferences saved!')} style={saveBtn}>
+        <button
+          onClick={() => showToast('System preferences saved!')}
+          className="settings-btn-primary"
+          style={saveBtn}
+        >
           Save Changes
         </button>
       </div>
@@ -2284,16 +2462,43 @@ function SystemPreferences({ showToast }) {
 /* ─────────────────────────────────────────────── */
 /* Shared UI components                             */
 /* ─────────────────────────────────────────────── */
-function SettingsCard({ title, subtitle, children }) {
+function SettingsCard({ title, subtitle, icon, children }) {
   return (
-    <div
-      className="settings-card-pad"
-      style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 28 }}
-    >
-      <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1a1f37', margin: '0 0 4px' }}>
-        {title}
-      </h2>
-      <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 24px' }}>{subtitle}</p>
+    <div className="settings-card-pad" style={{ ...card, padding: 28 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        {icon && (
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 12,
+              background: '#eff6ff',
+              border: '1px solid #dbeafe',
+              color: brand.royal,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {icon}
+          </div>
+        )}
+        <div>
+          <h2
+            style={{
+              fontSize: 18,
+              fontWeight: 800,
+              color: brand.navy,
+              margin: '0 0 2px',
+              fontFamily: fonts.heading,
+            }}
+          >
+            {title}
+          </h2>
+          <p style={{ fontSize: 13, color: '#64748b', margin: 0 }}>{subtitle}</p>
+        </div>
+      </div>
       {children}
     </div>
   );
@@ -2305,9 +2510,9 @@ function Field({ label, required, children }) {
       <label
         style={{
           display: 'block',
-          fontSize: 13,
-          fontWeight: 600,
-          color: '#374151',
+          fontSize: 12.5,
+          fontWeight: 700,
+          color: '#334155',
           marginBottom: 6,
         }}
       >
@@ -2319,21 +2524,38 @@ function Field({ label, required, children }) {
   );
 }
 
-function SectionHeader({ children }) {
+function IconInput({ icon, children }) {
+  return (
+    <div className="settings-input-wrap">
+      <span className="settings-input-icon">{icon}</span>
+      {children}
+    </div>
+  );
+}
+
+function SectionHeader({ icon, children }) {
   return (
     <div
       style={{
-        fontSize: 12,
-        fontWeight: 700,
-        color: '#94a3b8',
-        letterSpacing: 1,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        fontSize: 11.5,
+        fontWeight: 800,
+        color: '#64748b',
+        letterSpacing: 0.9,
         textTransform: 'uppercase',
-        marginBottom: 14,
+        marginBottom: 16,
         borderBottom: '1px solid #f1f5f9',
-        paddingBottom: 8,
+        paddingBottom: 10,
       }}
     >
-      {children}
+      {icon && (
+        <span style={{ color: brand.royal, display: 'inline-flex', alignItems: 'center' }}>
+          {icon}
+        </span>
+      )}
+      <span>{children}</span>
     </div>
   );
 }
@@ -2342,6 +2564,7 @@ function Toggle({ on, onToggle, disabled }) {
   return (
     <button
       type="button"
+      className="settings-toggle"
       onClick={!disabled ? onToggle : undefined}
       style={{
         width: 44,
@@ -2349,9 +2572,8 @@ function Toggle({ on, onToggle, disabled }) {
         borderRadius: 12,
         border: 'none',
         cursor: disabled ? 'default' : 'pointer',
-        background: on ? '#3b82f6' : '#e2e8f0',
+        background: on ? brand.royal : '#cbd5e1',
         position: 'relative',
-        transition: 'background 0.2s',
         flexShrink: 0,
         opacity: disabled ? 0.5 : 1,
       }}
@@ -2376,21 +2598,25 @@ function Toggle({ on, onToggle, disabled }) {
 function NotifRow({ label, desc, on, onToggle, danger }) {
   return (
     <div
+      className="settings-notif-row"
       style={{
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
+        gap: 16,
         padding: '16px 20px',
-        border: `1px solid ${danger && on ? '#fee2e2' : '#e2e8f0'}`,
-        borderRadius: 10,
+        border: `1px solid ${danger && on ? '#fecaca' : brand.border}`,
+        borderRadius: 12,
         background: danger && on ? '#fef2f2' : '#fff',
       }}
     >
       <div>
-        <div style={{ fontSize: 14, fontWeight: 500, color: danger && on ? '#dc2626' : '#1a1f37' }}>
+        <div
+          style={{ fontSize: 14, fontWeight: 600, color: danger && on ? '#dc2626' : brand.navy }}
+        >
           {label}
         </div>
-        <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{desc}</div>
+        <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>{desc}</div>
       </div>
       <Toggle on={on} onToggle={onToggle} />
     </div>
@@ -2403,7 +2629,8 @@ function Overlay({ children, onClose, title }) {
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,0.45)',
+        background: 'rgba(10,35,66,0.55)',
+        backdropFilter: 'blur(4px)',
         zIndex: 1000,
         display: 'flex',
         alignItems: 'center',
@@ -2414,15 +2641,24 @@ function Overlay({ children, onClose, title }) {
       <div
         style={{
           background: '#fff',
-          borderRadius: 16,
+          borderRadius: 18,
+          border: `1px solid ${brand.border}`,
           padding: 28,
           width: 440,
           maxWidth: '90vw',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.2)',
+          boxShadow: '0 25px 60px rgba(10,35,66,0.22)',
         }}
       >
         {title && (
-          <h3 style={{ margin: '0 0 20px', fontSize: 18, fontWeight: 700, color: '#1a1f37' }}>
+          <h3
+            style={{
+              margin: '0 0 20px',
+              fontSize: 18,
+              fontWeight: 800,
+              color: brand.navy,
+              fontFamily: fonts.heading,
+            }}
+          >
             {title}
           </h3>
         )}
@@ -2435,14 +2671,17 @@ function Overlay({ children, onClose, title }) {
 function SmallBtn({ title, onClick, icon }) {
   return (
     <button
+      type="button"
+      className="settings-small-btn"
       title={title}
       onClick={onClick}
       style={{
-        width: 30,
-        height: 30,
-        borderRadius: 6,
-        border: '1px solid #e2e8f0',
+        width: 32,
+        height: 32,
+        borderRadius: 8,
+        border: `1px solid ${brand.border}`,
         background: '#fff',
+        color: '#475569',
         cursor: 'pointer',
         display: 'flex',
         alignItems: 'center',
@@ -2455,39 +2694,86 @@ function SmallBtn({ title, onClick, icon }) {
   );
 }
 
+/* ── Crisp inline icons for Settings sections & fields ── */
+const BuildingIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4"
+    />
+  </svg>
+);
+const PhoneIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z"
+    />
+  </svg>
+);
+const MailIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M22 7l-10 7L2 7" />
+  </svg>
+);
+const MapPinIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"
+    />
+    <circle cx="12" cy="10" r="3" />
+  </svg>
+);
+const ClockIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="12" r="10" />
+    <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l4 2" />
+  </svg>
+);
+const SlidersIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"
+    />
+  </svg>
+);
+const GlobeIcon = () => (
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="12" r="10" />
+    <path
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"
+    />
+  </svg>
+);
+
 /* ─────────────────────────────────────────────── */
 /* Shared styles                                    */
 /* ─────────────────────────────────────────────── */
 const inputStyle = {
-  width: '100%',
-  padding: '10px 12px',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 14,
-  color: '#1a1f37',
-  outline: 'none',
-  boxSizing: 'border-box',
+  ...sharedInputStyle,
+};
+const iconInputStyle = {
+  ...sharedInputStyle,
+  paddingLeft: 38,
 };
 const saveBtn = {
-  background: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
-  color: '#fff',
-  border: 'none',
-  borderRadius: 10,
+  ...sharedSolidBtn,
   padding: '10px 24px',
   fontSize: 13.5,
-  fontWeight: 700,
-  cursor: 'pointer',
-  boxShadow: '0 4px 14px rgba(10,35,66,0.2)',
 };
 const outlineBtn = {
-  background: '#fff',
-  color: '#374151',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
+  ...sharedOutlineBtn,
   padding: '10px 20px',
-  fontSize: 14,
-  fontWeight: 600,
-  cursor: 'pointer',
+  fontSize: 13.5,
 };
 const thStyle = {
   fontSize: 11,
