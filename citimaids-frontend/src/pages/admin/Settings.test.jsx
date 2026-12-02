@@ -8,16 +8,17 @@ import Settings from './Settings';
 
 const mockUpdateUser = vi.fn();
 const mockClearLocalSession = vi.fn();
+let mockAuthUser = {
+  id: 1,
+  name: 'Primary Admin',
+  email: 'admin@citimaids.com',
+  role: 'super_admin',
+  status: 'active',
+};
 
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
-    user: {
-      id: 1,
-      name: 'Primary Admin',
-      email: 'admin@citimaids.com',
-      role: 'super_admin',
-      status: 'active',
-    },
+    user: mockAuthUser,
     updateUser: mockUpdateUser,
     clearLocalSession: mockClearLocalSession,
   }),
@@ -47,6 +48,13 @@ describe('Settings Admin Accounts Tab', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
     dbAdmins = [
       {
         id: 1,
@@ -201,6 +209,13 @@ describe('Settings Admin Accounts Tab', () => {
 describe('Settings Booking Statuses Tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
   });
 
   it('loads saved booking statuses, saves updates to /settings, and resets defaults', async () => {
@@ -272,6 +287,13 @@ describe('Settings Booking Statuses Tab', () => {
 describe('Settings Notifications Tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
   });
 
   it('loads saved preferences and logs, saves toggles, and sends test notification', async () => {
@@ -390,6 +412,13 @@ describe('Settings Notifications Tab', () => {
 describe('Settings Security Tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
     vi.spyOn(useSettingsModule, 'clearSettingsCache').mockImplementation(() => {});
   });
 
@@ -524,6 +553,13 @@ describe('Settings Security Tab', () => {
 describe('Settings System Preferences Tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
     vi.spyOn(useSettingsModule, 'clearSettingsCache').mockImplementation(() => {});
   });
 
@@ -612,16 +648,26 @@ describe('Settings System Preferences Tab', () => {
 describe('Settings General & Profile Tabs', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
     vi.spyOn(useSettingsModule, 'clearSettingsCache').mockImplementation(() => {});
   });
 
-  it('loads General Settings and saves only general fields without overwriting unrelated keys', async () => {
+  it('loads General Settings with social URLs and saves only general fields without overwriting system preferences', async () => {
     api.get.mockResolvedValue({
       data: {
         business_name: 'CitiMaids Cleaning Services',
+        facebook_url: 'https://web.facebook.com/citimaids',
+        tiktok_url: 'https://www.tiktok.com/@citimaids',
         completed_cleanings_count: '542',
         maintenance_mode: 'false',
-        currency: 'AED',
+        currency: 'USD',
+        timezone: 'Asia/Dubai',
       },
     });
     api.put.mockResolvedValue({ data: { message: 'Settings saved.' } });
@@ -638,15 +684,23 @@ describe('Settings General & Profile Tabs', () => {
 
     const businessInput = await screen.findByLabelText('Business Name');
     expect(businessInput).toHaveValue('CitiMaids Cleaning Services');
+    const facebookInput = screen.getByLabelText('Facebook Page URL');
+    expect(facebookInput).toHaveValue('https://web.facebook.com/citimaids');
 
     await user.clear(businessInput);
     await user.type(businessInput, 'CitiMaids Premium Cleaning');
+    await user.clear(facebookInput);
+    await user.type(facebookInput, 'https://facebook.com/citimaids-uae');
     await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
     await waitFor(() => {
       expect(api.put).toHaveBeenCalledWith(
         '/settings',
-        expect.objectContaining({ business_name: 'CitiMaids Premium Cleaning' })
+        expect.objectContaining({
+          business_name: 'CitiMaids Premium Cleaning',
+          facebook_url: 'https://facebook.com/citimaids-uae',
+          tiktok_url: 'https://www.tiktok.com/@citimaids',
+        })
       );
     });
 
@@ -654,7 +708,54 @@ describe('Settings General & Profile Tabs', () => {
     expect(submittedPayload).not.toHaveProperty('completed_cleanings_count');
     expect(submittedPayload).not.toHaveProperty('maintenance_mode');
     expect(submittedPayload).not.toHaveProperty('currency');
+    expect(submittedPayload).not.toHaveProperty('timezone');
+    expect(submittedPayload).not.toHaveProperty('date_format');
+    expect(submittedPayload).not.toHaveProperty('time_format');
+    expect(submittedPayload).not.toHaveProperty('items_per_page');
     expect(useSettingsModule.clearSettingsCache).toHaveBeenCalled();
+  });
+
+  it('restricts staff users to Profile and Security tabs and locks global session timeout', async () => {
+    mockAuthUser = {
+      id: 7,
+      name: 'Desk Staff',
+      email: 'staff@citimaids.com',
+      role: 'staff',
+      status: 'active',
+    };
+    api.get.mockImplementation(async (url) => {
+      if (url === '/auth/security') {
+        return {
+          data: {
+            two_factor_enabled: false,
+            session_timeout_minutes: 60,
+            active_sessions_count: 1,
+            recovery_codes_remaining: 0,
+          },
+        };
+      }
+      if (url === '/auth/login-history') return { data: [] };
+      return { data: mockAuthUser };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/settings/admins']}>
+        <Routes>
+          <Route path="/admin/settings/:tab" element={<Settings />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Profile Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Security' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Admin Accounts' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'General Settings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'System Preferences' })).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Security' }));
+    const timeoutSelect = await screen.findByLabelText('Session Timeout');
+    expect(timeoutSelect).toBeDisabled();
   });
 
   it('updates profile info and password on Profile Settings tab', async () => {
@@ -716,6 +817,13 @@ describe('Settings General & Profile Tabs', () => {
 describe('Settings Booking Form Tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAuthUser = {
+      id: 1,
+      name: 'Primary Admin',
+      email: 'admin@citimaids.com',
+      role: 'super_admin',
+      status: 'active',
+    };
     vi.spyOn(useSettingsModule, 'clearSettingsCache').mockImplementation(() => {});
   });
 

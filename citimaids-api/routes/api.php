@@ -14,12 +14,15 @@ use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Middleware\EnforceSessionTimeout;
+use App\Http\Middleware\EnsureAdminRole;
 use Illuminate\Support\Facades\Route;
 
 // ─── Public Routes ────────────────────────────────────────────────────────────
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/two-factor/verify', [AuthController::class, 'verifyTwoFactor']);
-Route::post('/auth/two-factor/resend', [AuthController::class, 'resendTwoFactor']);
+Route::post('/auth/two-factor/verify', [AuthController::class, 'verifyTwoFactor'])
+    ->middleware('throttle:10,1');
+Route::post('/auth/two-factor/resend', [AuthController::class, 'resendTwoFactor'])
+    ->middleware('throttle:5,1');
 
 // Public booking submission (customers) & calendar availability
 Route::get('/bookings/availability', [BookingController::class, 'availability']);
@@ -85,18 +88,20 @@ Route::middleware(['auth:sanctum', EnforceSessionTimeout::class])->group(functio
     Route::delete('/services/{id}', [ServiceController::class, 'destroy']);
     Route::post('/services/reorder', [ServiceController::class, 'reorder']);
 
-    // Settings (admin CRUD)
-    Route::put('/settings', [SettingController::class, 'update']);
+    // Admin-only Settings, Account Management & Notifications
+    Route::middleware(EnsureAdminRole::class)->group(function () {
+        Route::put('/settings', [SettingController::class, 'update']);
 
-    // Admin Accounts (user CRUD)
-    Route::get('/admin/users', [AdminAccountController::class, 'index']);
-    Route::post('/admin/users', [AdminAccountController::class, 'store']);
-    Route::put('/admin/users/{id}', [AdminAccountController::class, 'update']);
-    Route::delete('/admin/users/{id}', [AdminAccountController::class, 'destroy']);
+        // Admin Accounts (user CRUD)
+        Route::get('/admin/users', [AdminAccountController::class, 'index']);
+        Route::post('/admin/users', [AdminAccountController::class, 'store']);
+        Route::put('/admin/users/{id}', [AdminAccountController::class, 'update']);
+        Route::delete('/admin/users/{id}', [AdminAccountController::class, 'destroy']);
 
-    // Notification Logs & Test Dispatch
-    Route::get('/admin/notifications/logs', [NotificationLogController::class, 'index']);
-    Route::post('/admin/notifications/test', [NotificationLogController::class, 'sendTest']);
+        // Notification Logs & Test Dispatch
+        Route::get('/admin/notifications/logs', [NotificationLogController::class, 'index']);
+        Route::post('/admin/notifications/test', [NotificationLogController::class, 'sendTest']);
+    });
 
     // Reviews (admin management)
     Route::get('/admin/reviews', [ReviewController::class, 'adminIndex']);

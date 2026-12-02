@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import { useReviews } from '../hooks/useReviews';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
 import Reveal from '../components/Reveal';
@@ -127,6 +128,7 @@ function FAQCard({ q, a, index }) {
 
 export default function HomePage() {
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
   const { services } = useServices();
   const { reviews, loading: reviewsLoading, submitReview } = useReviews();
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -206,10 +208,10 @@ export default function HomePage() {
 
             {/* Main Headline */}
             <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-white leading-[1.08] tracking-tight mb-6">
-              Immaculate Spaces.
+              {translate(language, 'home.headline1', 'Immaculate Spaces.')}
               <br />
               <span className="bg-gradient-to-r from-sky-300 via-blue-200 to-white bg-clip-text text-transparent">
-                Trusted Cleaners
+                {translate(language, 'home.headline2', 'Trusted Cleaners')}
               </span>
               <br />
               <span className="text-xl sm:text-3xl lg:text-4xl font-semibold opacity-90">
@@ -231,7 +233,7 @@ export default function HomePage() {
                 to="/book"
                 className="btn-3d-primary group text-sm sm:text-base w-full sm:w-auto"
               >
-                <span>Book a Cleaning</span>
+                <span>{translate(language, 'home.bookCta', 'Book a Cleaning')}</span>
                 <svg
                   className="w-4 h-4 text-blue-900 group-hover:text-white transition-all duration-200"
                   fill="none"
@@ -251,7 +253,7 @@ export default function HomePage() {
                 to="/services"
                 className="btn-3d-secondary group text-sm sm:text-base w-full sm:w-auto"
               >
-                <span>Explore Services</span>
+                <span>{translate(language, 'home.exploreCta', 'Explore Services')}</span>
               </Link>
             </div>
 

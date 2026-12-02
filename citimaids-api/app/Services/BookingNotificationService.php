@@ -66,7 +66,7 @@ class BookingNotificationService
             'Preferred Date' => $booking->preferred_date ?: '—',
             'Address' => $booking->address ?: '—',
             'Status' => $statusLabel,
-            'Total Rate' => 'AED '.number_format((float) ($booking->total_amount ?? 0), 2),
+            'Total Rate' => $this->formatMoney((float) ($booking->total_amount ?? 0)),
         ];
 
         if ($prefs['email_new_booking']) {
@@ -161,7 +161,7 @@ class BookingNotificationService
             return 0;
         }
 
-        $tomorrow = Carbon::tomorrow('Asia/Dubai')->toDateString();
+        $tomorrow = Carbon::tomorrow($this->getTimezone())->toDateString();
         $bookings = Booking::with(['client', 'service'])
             ->whereDate('preferred_date', $tomorrow)
             ->whereIn('status', ['pending', 'confirmed'])
@@ -203,7 +203,7 @@ class BookingNotificationService
             return 0;
         }
 
-        $now = Carbon::now('Asia/Dubai');
+        $now = Carbon::now($this->getTimezone());
         $start = $isWeekly ? $now->copy()->subDays(6)->startOfDay() : $now->copy()->startOfDay();
         $end = $now->copy()->endOfDay();
 
@@ -232,7 +232,7 @@ class BookingNotificationService
                 'Period' => $windowLabel,
                 'New Bookings' => (string) $bookingsCount,
                 'Completed Jobs' => (string) $completedCount,
-                'Collected Revenue' => 'AED '.number_format($revenue, 2),
+                'Collected Revenue' => $this->formatMoney($revenue),
             ],
             badgeText: $title,
         );
@@ -315,7 +315,7 @@ class BookingNotificationService
                 'Date' => $booking->preferred_date ?: 'To be confirmed',
                 'Time' => $booking->preferred_time ?: 'Scheduled slot',
                 'Address' => $booking->address ?: '—',
-                'Total Rate' => 'AED '.number_format((float) ($booking->total_amount ?? 0), 2),
+                'Total Rate' => $this->formatMoney((float) ($booking->total_amount ?? 0)),
             ],
             badgeText: 'Booking Confirmed',
             bookingId: $booking->id,
@@ -347,7 +347,7 @@ class BookingNotificationService
                 'Reference' => $ref,
                 'Service' => $serviceName,
                 'Date' => $booking->preferred_date ?: '—',
-                'Amount' => 'AED '.number_format((float) ($booking->total_amount ?? 0), 2),
+                'Amount' => $this->formatMoney((float) ($booking->total_amount ?? 0)),
             ],
             badgeText: 'Service Completed',
             bookingId: $booking->id,
@@ -459,6 +459,25 @@ class BookingNotificationService
     private function getAdminPhone(): string
     {
         return Setting::where('key', 'contact_number')->value('value') ?: '+971 52 634 9461';
+    }
+
+    private function getTimezone(): string
+    {
+        return Setting::where('key', 'timezone')->value('value') ?: 'Asia/Dubai';
+    }
+
+    private function formatMoney(float $amount): string
+    {
+        $code = strtoupper((string) (Setting::where('key', 'currency')->value('value') ?: 'AED'));
+        $defaultSymbol = match ($code) {
+            'USD' => '$',
+            'PHP' => '₱',
+            default => 'AED',
+        };
+        $symbol = (string) (Setting::where('key', 'currency_symbol')->value('value') ?: $defaultSymbol);
+        $formatted = number_format($amount, 2);
+
+        return in_array($symbol, ['$', '₱'], true) ? "{$symbol}{$formatted}" : "{$symbol} {$formatted}";
     }
 
     private function getStatusLabel(string $status): string

@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import api from '../api/axios';
 import Reveal from '../components/Reveal';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import { getBookingStatusMap } from '../utils/bookingStatuses';
 import { formatCurrency, formatSystemDate } from '../utils/formatters';
 import {
@@ -28,6 +29,7 @@ import {
  */
 export default function TrackBookingPage() {
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
   const statusMap = useMemo(
     () => getBookingStatusMap(settings?.booking_statuses),
     [settings?.booking_statuses]
@@ -158,14 +160,17 @@ export default function TrackBookingPage() {
                 d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            Live Service Tracking
+            {translate(language, 'track.badge', 'Live Service Tracking')}
           </span>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4 text-white">
-            Track Your Booking
+            {translate(language, 'track.title', 'Track Your Booking')}
           </h1>
           <p className="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-10 leading-relaxed">
-            Stay updated in real-time on your CitiMaids cleaning team, scheduled time window, and
-            dispatch status across Abu Dhabi.
+            {translate(
+              language,
+              'track.subtitle',
+              'Stay updated in real-time on your CitiMaids cleaning team, scheduled time window, and dispatch status across Abu Dhabi.'
+            )}
           </p>
 
           {/* Search Card */}
