@@ -161,7 +161,15 @@ function AddReviewModal({ onClose, onSaved }) {
             ★
           </div>
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+            <h2
+              style={{
+                fontSize: 18,
+                fontWeight: 800,
+                color: brand.navy,
+                margin: 0,
+                fontFamily: fonts.heading,
+              }}
+            >
               Add Client Review
             </h2>
             <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0 0' }}>
@@ -293,7 +301,11 @@ function AddReviewModal({ onClose, onSaved }) {
             />
           </div>
 
-          {error && <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>{error}</p>}
+          {error && (
+            <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>
+              {error}
+            </p>
+          )}
 
           <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
             <button

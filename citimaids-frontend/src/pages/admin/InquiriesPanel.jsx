@@ -33,14 +33,24 @@ function getRequestedService(inquiry) {
   const msg = (inquiry?.message || '').toLowerCase();
   if (msg.includes('deep clean') || msg.includes('deep cleaning')) return 'Deep Cleaning';
   if (msg.includes('commercial') || msg.includes('office')) return 'Commercial Office Cleaning';
-  if (msg.includes('move in') || msg.includes('move-in') || msg.includes('move out') || msg.includes('move-out')) {
+  if (
+    msg.includes('move in') ||
+    msg.includes('move-in') ||
+    msg.includes('move out') ||
+    msg.includes('move-out')
+  ) {
     return 'Move In / Move Out Cleaning';
   }
   if (msg.includes('villa')) return 'Villa Deep Cleaning';
   if (msg.includes('residential') || msg.includes('home cleaning') || msg.includes('apartment')) {
     return 'Residential Cleaning';
   }
-  if (msg.includes('sofa') || msg.includes('carpet') || msg.includes('upholstery') || msg.includes('mattress')) {
+  if (
+    msg.includes('sofa') ||
+    msg.includes('carpet') ||
+    msg.includes('upholstery') ||
+    msg.includes('mattress')
+  ) {
     return 'Upholstery & Carpet Cleaning';
   }
   if (msg.includes('disinfection') || msg.includes('sanitiz')) return 'Sanitization & Disinfection';
@@ -111,7 +121,9 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
   const emailBody = encodeURIComponent(
     `Dear ${inquiry.name},\n\nThank you for reaching out to CitiMaids Cleaning Services.\n\nRegarding your inquiry:\n"${inquiry.message}"\n\n`
   );
-  const mailtoUrl = hasEmail ? `mailto:${inquiry.email.trim()}?subject=${emailSubject}&body=${emailBody}` : null;
+  const mailtoUrl = hasEmail
+    ? `mailto:${inquiry.email.trim()}?subject=${emailSubject}&body=${emailBody}`
+    : null;
 
   const handleToggleStatus = async () => {
     const newStatus = isPending ? 'replied' : 'pending';
@@ -278,11 +290,7 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
                   fontFamily: fonts.body,
                 }}
               >
-                {updatingStatus
-                  ? 'Updating…'
-                  : isPending
-                    ? 'Mark as Resolved'
-                    : 'Mark as Pending'}
+                {updatingStatus ? 'Updating…' : isPending ? 'Mark as Resolved' : 'Mark as Pending'}
               </button>
             </div>
           </div>
@@ -563,8 +571,19 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
                 if (hasEmail) e.currentTarget.style.transform = 'translateY(0)';
               }}
             >
-              <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              <svg
+                width="18"
+                height="18"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                />
               </svg>
               <span>Email</span>
             </button>
@@ -808,11 +827,15 @@ export default function InquiriesPanel({ onPendingCountChange }) {
 
             {/* Content */}
             {loading ? (
-              <div style={{ padding: '60px 0', textAlign: 'center', color: '#94a3b8', fontSize: 14 }}>
+              <div
+                style={{ padding: '60px 0', textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
+              >
                 Loading customer inquiries…
               </div>
             ) : filtered.length === 0 ? (
-              <div style={{ padding: '60px 0', textAlign: 'center', color: '#94a3b8', fontSize: 14 }}>
+              <div
+                style={{ padding: '60px 0', textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
+              >
                 {search
                   ? 'No inquiries matching your search.'
                   : 'No customer inquiries in this category.'}
@@ -850,9 +873,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                       onMouseLeave={(e) => (e.currentTarget.style.background = '#ffffff')}
                     >
                       {/* Visitor & Snippet */}
-                      <div
-                        style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}
-                      >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                         <div
                           style={{
                             ...avatar(inqAvatarColor, 38),
@@ -951,7 +972,9 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                           ) : inq.phone ? (
                             <span style={{ color: '#64748b', fontSize: 12 }}>{inq.phone}</span>
                           ) : (
-                            <span style={{ color: '#94a3b8', fontSize: 11 }}>No phone provided</span>
+                            <span style={{ color: '#94a3b8', fontSize: 11 }}>
+                              No phone provided
+                            </span>
                           )}
                         </div>
                       </div>
