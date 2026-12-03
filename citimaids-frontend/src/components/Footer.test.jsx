@@ -44,6 +44,14 @@ describe('Footer Component', () => {
     expect(screen.getByRole('link', { name: /^Home$/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Our Cleaning Services/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /About CitiMaids/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Terms of Service/i })).toHaveAttribute(
+      'href',
+      '/terms'
+    );
+    expect(screen.getByRole('link', { name: /Privacy Policy/i })).toHaveAttribute(
+      'href',
+      '/privacy'
+    );
   });
 
   it('renders localized tagline and quick links for Arabic language setting', () => {

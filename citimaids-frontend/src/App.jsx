@@ -15,6 +15,7 @@ import ContactPage from './pages/ContactPage';
 import BookingPage from './pages/BookingPage';
 import BookingConfirmationPage from './pages/BookingConfirmationPage';
 import TrackBookingPage from './pages/TrackBookingPage';
+import LegalPage from './pages/LegalPage';
 
 // Admin Pages
 import AdminLayout from './pages/admin/AdminLayout';
@@ -49,6 +50,8 @@ function App() {
               <Route path="book" element={<BookingPage />} />
               <Route path="booking-confirmation" element={<BookingConfirmationPage />} />
               <Route path="track-booking" element={<TrackBookingPage />} />
+              <Route path="terms" element={<LegalPage documentType="terms" />} />
+              <Route path="privacy" element={<LegalPage documentType="privacy" />} />
             </Route>
 
             {/* Admin Login */}

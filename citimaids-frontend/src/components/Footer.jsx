@@ -303,9 +303,13 @@ export default function Footer() {
             © {new Date().getFullYear()} {businessName}. All rights reserved. Abu Dhabi, UAE.
           </div>
           <div className="flex items-center gap-5">
-            <span className="text-slate-400">Terms of Service</span>
+            <Link to="/terms" className="text-slate-400 hover:text-white transition-colors">
+              Terms of Service
+            </Link>
             <span>•</span>
-            <span className="text-slate-400">Privacy Policy</span>
+            <Link to="/privacy" className="text-slate-400 hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
             <span>•</span>
             <Link to="/admin/login" className="text-slate-400 hover:text-white transition-colors">
               Staff Portal

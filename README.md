@@ -6,64 +6,73 @@ A full-stack web platform for CitiMaids, a premium cleaning service company. It 
 
 ---
 
-##  Features
+## Features
 
 ### Customer Portal
--  Browse **Cleaning & maintenance services** across different categories
--  **Smart booking system** with category tab filters, rate units, and task checklists
--  **WhatsApp dispatch** — booking details sent directly to the business WhatsApp
--  **Booking tracker** — look up your booking by reference number
--  **Video hero section** featuring authentic CitiMaids footage
--  **Before & After sliders** — 1-to-1 matched transformation comparisons
--  Fully responsive, mobile-first design
+- Browse **Cleaning & outdoor maintenance services** across Residential, Commercial, Specialized, and Outdoor categories
+- **Smart booking wizard** with category tab filters, territory/city rules, dynamic field requirements, rate units, and task checklists
+- **WhatsApp dispatch** — booking details formatted directly for the business WhatsApp workflow
+- **Live booking tracker** — 4-step dispatch timeline lookup on `/track-booking`
+- **Project Portfolio showcase** — filterable completed work gallery (`/portfolio`) with photos and MP4 video walkthroughs
+- **Hero video & Before/After sliders** — 1-to-1 matched transformation comparisons
+- **3-Language localization** — dynamic English (`en`), Arabic (`ar` with RTL layout), and Filipino (`fil`) UI switching, plus Maintenance Mode support
+- **Legal pages** — dedicated Terms of Service (`/terms`) and Privacy Policy (`/privacy`) routes linked from the footer
+- Fully responsive, mobile-first design
 
 ### Admin Panel
-- **Live dashboard** — revenue, bookings, and client KPIs at a glance
-- **Booking management** — view, update status, assign staff
-- **Payment tracking** — create payment records, update status, issue refunds
-- **Client CRM** — full booking history per client
-- **Service catalogue editor** — drag-to-reorder, toggle active/inactive
-- **Analytics reports** — revenue trends, top services, client acquisition
-- **Business settings** — update contact info, social links, and more
+- **Live dashboard** — revenue, bookings, dispatch schedule, inquiries, and client KPIs at a glance
+- **Booking management** — view, filter, customize workflow statuses, and update appointments
+- **Billing & payment tracking** — auto-generated invoices, payment status updates, refunds, and transaction ledger
+- **Client CRM** — full booking history and spend metrics per client
+- **Service catalogue editor** — add, edit, toggle active/inactive, and drag-to-reorder services
+- **Portfolio Studio** — draft/preview/publish showcase items with multi-image/MP4 upload and preset templates
+- **Reviews & Inquiries management** — moderate customer testimonials and track contact inquiries
+- **Operational analytics reports** — overview, bookings, clients, services, and revenue views with PostgreSQL/MySQL support
+- **Settings & Access Control** — manage admin roles (`EnsureAdminRole`), email 2FA & recovery codes, session inactivity timeout (`EnforceSessionTimeout`), login history audit trail, notification logs, scheduled reminders (`routes/console.php`), localization/currency, and booking rules
 
 ---
 
-##  Architecture
+## Architecture
 
 ```
 citimaids_/
-├── citimaids-api/        ← Laravel 13 REST API
-├── citimaids-frontend/   ← React 19 SPA (Customer + Admin)
-└── docs-site/            ← Docusaurus Developer Documentation
+├── citimaids-api/        ← Laravel 13 REST API (Sanctum, Eloquent, Docker)
+├── citimaids-frontend/   ← React 19 + Vite 8 SPA (Customer + Admin)
+├── docs-site/            ← Docusaurus 3 Developer Documentation
+├── postman/              ← Postman CitiMaids API Collection & Environments
+├── QA_CHECKLIST.md       ← Daily, PR, Weekly, and Pre-Demo QA Routine
+├── README.md
+└── WALKTHROUGH.md
 ```
 
-The frontend communicates with the API over HTTP (Axios). Authentication uses Laravel Sanctum with token-based auth for admin routes.
+The frontend communicates with the API over HTTP (Axios). Admin routes use Laravel Sanctum token-based authentication with optional email 2FA, role checks, and configurable inactivity expiration.
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| **Backend** | Laravel 13 (PHP 8.3) |
-| **Auth** | Laravel Sanctum |
-| **Database** | MySQL 8 with Eloquent ORM |
+| **Backend** | Laravel 13 (PHP 8.3 / 8.4) |
+| **Auth & Security** | Laravel Sanctum, Email 2FA + Recovery Codes, RBAC (`EnsureAdminRole`), Session Timeout |
+| **Database** | MySQL 8 (local dev), PostgreSQL (Render production), SQLite `:memory:` (automated tests) |
 | **Frontend** | React 19 + Vite 8 |
 | **Styling** | TailwindCSS 4 |
 | **Routing** | React Router 7 |
 | **HTTP Client** | Axios |
-| **Containerization** | Docker |
-| **Docs** | Docusaurus 3 |
+| **Testing & QA** | PHPUnit, Laravel Pint, Larastan, Vitest, Playwright + Axe, ESLint, Prettier, GitHub Actions CI |
+| **Containerization** | Docker (Render deployment) |
+| **API & Docs** | Postman Collections + Docusaurus 3 |
 
 ---
 
-##  Quick Start
+## Quick Start
 
 ### Prerequisites
 
 - PHP 8.3+, Composer 2.x
-- Node.js 20+, npm 10+
-- MySQL 8+
+- Node.js 20+ (CI uses Node 22), npm 10+
+- MySQL 8+ or PostgreSQL (automated PHPUnit tests run in-memory on SQLite)
 
 ### 1. Clone
 
@@ -118,35 +127,42 @@ npm start
 
 ---
 
-##  Project Structure (Overview)
+## Project Structure (Overview)
 
 <details>
-<summary>citimaids-api (Laravel)</summary>
+<summary>citimaids-api (Laravel 13)</summary>
 
 ```
 citimaids-api/
 ├── app/
-│   ├── Http/Controllers/Api/   ← 9 controllers (Auth, Booking, Client, Payment, etc.)
-│   └── Models/                 ← 8 models (Booking, Client, Payment, Service, etc.)
+│   ├── Http/Controllers/Api/   ← 14 controllers (Auth, AdminAccount, Booking, Client, Dashboard, Portfolio, Reports, etc.)
+│   ├── Http/Middleware/        ← EnsureAdminRole, EnforceSessionTimeout
+│   ├── Models/                 ← 14 models (Booking, Client, LoginHistory, NotificationLog, Payment, PortfolioProject, Service, etc.)
+│   └── Services/               ← BookingNotificationService, SecurityService, AdcbPacePayService (stub)
 ├── database/
-│   ├── migrations/             ← 14 migrations
-│   └── seeders/                ← Services, Settings, Users
-└── routes/api.php              ← All REST endpoints
+│   ├── migrations/             ← 30 migrations (MySQL, PostgreSQL & SQLite compatible)
+│   └── seeders/                ← 8 seeders (Admin, Services, Settings, Portfolio, Demo data)
+├── routes/
+│   ├── api.php                 ← Public & Sanctum-protected REST endpoints
+│   └── console.php             ← Scheduled notification reminders & digests (Asia/Dubai)
+├── tests/                      ← Feature & Unit test suites
+└── Dockerfile                  ← Render container build definition
 ```
 
 </details>
 
 <details>
-<summary>citimaids-frontend (React)</summary>
+<summary>citimaids-frontend (React 19)</summary>
 
 ```
 citimaids-frontend/
 ├── src/
-│   ├── pages/                  ← 9 customer pages + 10 admin pages
-│   ├── components/             ← Navbar, Footer, BeforeAfterSlider, etc.
-│   ├── hooks/                  ← useServices, useSettings
+│   ├── pages/                  ← 11 customer pages (12 routes, including Portfolio & LegalPage) + 12 admin pages
+│   ├── components/             ← Navbar, Footer, BeforeAfterSlider, ErrorBoundary, etc.
+│   ├── hooks/                  ← useServices, useSettings, usePortfolio, useReviews
 │   ├── context/                ← AuthContext
-│   └── utils/                  ← WhatsApp message formatter
+│   └── utils/                  ← i18n (en/ar/fil), formatters, bookingStatuses, bookingForm, portfolio, whatsapp
+├── e2e/                        ← Playwright E2E + Axe WCAG accessibility tests
 └── public/                     ← Video, images, favicon, brand badge
 ```
 
@@ -154,23 +170,17 @@ citimaids-frontend/
 
 ---
 
-<!-- ## 📡 API Quick Reference
+## API & Postman Reference
 
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/login` | ❌ | Staff login |
-| `GET` | `/api/services` | ❌ | List all services |
-| `GET` | `/api/settings` | ❌ | Business settings |
-| `POST` | `/api/bookings` | ❌ | Submit a booking |
-| `GET` | `/api/bookings/track` | ❌ | Track booking by reference |
-| `GET` | `/api/dashboard/stats` | ✅ | Admin KPI stats |
-| `GET` | `/api/bookings` | ✅ | All bookings (admin) |
-| `GET` | `/api/reports/revenue` | ✅ | Revenue report |
-| `POST` | `/api/bookings/{id}/payment` | ✅ | Create payment record |
+Key public and admin REST endpoints are documented in [`docs/backend/routes.md`](docs-site/docs/backend/routes.md) and bundled as an importable workspace under [`postman/collections/CitiMaids API/`](postman/collections/CitiMaids%20API).
 
-Full API reference → [docs/backend/routes.md](docs-site/docs/backend/routes.md)
-
---- -->
+| Group | Key Endpoints | Access |
+|---|---|---|
+| **Auth & Security** | `POST /api/auth/login`, `POST /api/auth/two-factor/verify`, `POST /api/auth/logout-all`, `GET /api/auth/login-history` | Public login / Sanctum |
+| **Catalog & Showcase** | `GET /api/services`, `GET /api/portfolio`, `GET /api/portfolio/media/{filename}`, `GET /api/settings`, `GET /api/reviews` | Public |
+| **Bookings & Tracking** | `GET /api/bookings/availability`, `POST /api/bookings`, `GET /api/bookings/track` | Public |
+| **Admin Operations** | `/api/dashboard/stats`, `/api/bookings/*`, `/api/clients/*`, `/api/payments/*`, `/api/transactions/*`, `/api/reports/*` | Sanctum Auth |
+| **Governance & RBAC** | `PUT /api/settings`, `/api/admin/users/*`, `/api/admin/notifications/*`, `/api/admin/portfolio/*` | Sanctum + Admin Role (`EnsureAdminRole` for Settings/Users/Logs) |
 
 ---
 
@@ -247,7 +257,18 @@ A GitHub Actions pipeline (`.github/workflows/ci.yml`) runs automatically on eve
 
 ---
 
-##  Contributing
+## Current Scope & Pre-Client Handover Roadmap
+
+Before migrating hosting, domain, and database ownership into the client's commercial accounts, the following production hardening items are tracked on the handover checklist:
+
+- **Legal Copy Sign-Off:** `/terms` and `/privacy` routes currently present draft UAE cleaning-service policies; replace with final business-owner-approved legal copy before live commercial launch.
+- **Payment Gateway Status:** Online bookings default to WhatsApp dispatch coordination and cash/invoice settlement; [`AdcbPacePayService.php`](citimaids-api/app/Services/AdcbPacePayService.php) is a sandbox stub requiring official merchant credentials if live card payments are enabled later.
+- **Booking & Tracker Hardening:** Move quote calculation strictly server-side in `BookingController::store()`, require an unguessable tracking verification code on `BookingController::track()`, and add route rate-limiting (`throttle:`) across public submission endpoints.
+- **Production Infrastructure & Security:** Restrict `cors.php` to `FRONTEND_URL`, add proxy trust configuration for HTTPS behind Render, upgrade Composer packages (`composer update`), move off Render Free PostgreSQL (which expires after 30 days) onto a paid backed-up database plan, run a non-ephemeral web server, and provide a plain-language Owner Guide.
+
+---
+
+## Contributing
 
 Contributions are welcome! Please read the [Contributing Guide](docs-site/docs/contributing/guide.md) before submitting a pull request.
 
