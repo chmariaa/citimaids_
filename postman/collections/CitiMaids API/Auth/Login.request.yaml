@@ -1,0 +1,26 @@
+$kind: http-request
+name: 'Login'
+method: POST
+url: '{{base_url}}/auth/login'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "admin@citimaids.com",
+      "password": "password"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |-
+      const json = pm.response.json();
+      if (json && json.token) { pm.collectionVariables.set('token', json.token); }
+      else if (json && json.data && json.data.token) { pm.collectionVariables.set('token', json.data.token); }

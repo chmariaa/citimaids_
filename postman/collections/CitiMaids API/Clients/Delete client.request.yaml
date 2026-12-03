@@ -1,0 +1,11 @@
+$kind: http-request
+name: 'Delete client'
+method: DELETE
+url: '{{base_url}}/clients/:id'
+order: 5000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json

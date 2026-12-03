@@ -1,0 +1,23 @@
+$kind: http-request
+name: 'Reorder services'
+method: POST
+url: '{{base_url}}/services/reorder'
+order: 6000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "order": [
+        {
+          "id": 1
+        },
+        {
+          "id": 2
+        }
+      ]
+    }

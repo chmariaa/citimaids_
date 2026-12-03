@@ -1,0 +1,11 @@
+$kind: http-request
+name: 'Get booking'
+method: GET
+url: '{{base_url}}/bookings/:id'
+order: 4000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json

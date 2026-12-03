@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'Report bookings'
+method: GET
+url: '{{base_url}}/reports/bookings'
+order: 2000
+headers:
+  - key: Accept
+    value: application/json

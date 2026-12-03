@@ -1,0 +1,21 @@
+$kind: http-request
+name: 'Create service'
+method: POST
+url: '{{base_url}}/services'
+order: 3000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Deep Cleaning",
+      "category": "cleaning",
+      "description": "Full home deep clean",
+      "base_price": 250,
+      "icon": "sparkles",
+      "display_order": 1
+    }

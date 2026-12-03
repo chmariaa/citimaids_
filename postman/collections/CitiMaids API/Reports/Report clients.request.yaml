@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'Report clients'
+method: GET
+url: '{{base_url}}/reports/clients'
+order: 3000
+headers:
+  - key: Accept
+    value: application/json

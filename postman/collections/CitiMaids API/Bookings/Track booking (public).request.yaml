@@ -1,0 +1,15 @@
+$kind: http-request
+name: 'Track booking (public)'
+method: GET
+url: '{{base_url}}/bookings/track?ref=BK-0001&phone=+971500000000'
+order: 2000
+queryParams:
+  - key: ref
+    value: 'BK-0001'
+  - key: phone
+    value: '+971500000000'
+headers:
+  - key: Accept
+    value: application/json
+auth:
+  type: noauth

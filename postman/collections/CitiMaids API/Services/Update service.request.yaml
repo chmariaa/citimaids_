@@ -1,0 +1,24 @@
+$kind: http-request
+name: 'Update service'
+method: PUT
+url: '{{base_url}}/services/:id'
+order: 4000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Deep Cleaning",
+      "category": "cleaning",
+      "description": "Full home deep clean",
+      "base_price": 250,
+      "icon": "sparkles",
+      "display_order": 1
+    }

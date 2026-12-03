@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'Logout'
+method: POST
+url: '{{base_url}}/auth/logout'
+order: 2000
+headers:
+  - key: Accept
+    value: application/json

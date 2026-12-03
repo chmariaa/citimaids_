@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'Get settings (public)'
+method: GET
+url: '{{base_url}}/settings'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+auth:
+  type: noauth

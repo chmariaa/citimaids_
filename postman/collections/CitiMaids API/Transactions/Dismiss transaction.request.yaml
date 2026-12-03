@@ -1,0 +1,11 @@
+$kind: http-request
+name: 'Dismiss transaction'
+method: POST
+url: '{{base_url}}/transactions/:id/dismiss'
+order: 8000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json

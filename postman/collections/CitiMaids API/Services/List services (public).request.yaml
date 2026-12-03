@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'List services (public)'
+method: GET
+url: '{{base_url}}/services'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+auth:
+  type: noauth

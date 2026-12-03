@@ -1,0 +1,25 @@
+$kind: http-request
+name: 'Create booking (public)'
+method: POST
+url: '{{base_url}}/bookings'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jane Doe",
+      "contact_number": "+971500000000",
+      "email": "jane@example.com",
+      "address": "Marina, Dubai",
+      "service_id": 1,
+      "preferred_date": "2026-12-20",
+      "preferred_time": "10:00 AM",
+      "notes": "Please bring supplies"
+    }
+auth:
+  type: noauth
