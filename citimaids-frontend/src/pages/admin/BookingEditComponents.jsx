@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { brand, fonts, inputStyle } from './adminStyles';
 import { useSettings } from '../../hooks/useSettings';
 

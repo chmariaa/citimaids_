@@ -23,7 +23,6 @@ import {
   outlineBtn,
   searchBar,
   searchInput,
-  selectStyle,
   inputStyle,
   getClientAvatarColor,
 } from './adminStyles';
@@ -271,7 +270,9 @@ function GatewayPayloadViewer({ payload, onClose }) {
             minute: '2-digit',
           });
         }
-      } catch (_) {}
+      } catch {
+        /* fallback to string rendering */
+      }
     }
     if (typeof val === 'object') {
       return Object.entries(val)

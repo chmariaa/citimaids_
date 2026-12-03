@@ -78,7 +78,7 @@ export default function MaintenancePage() {
     ) {
       const lines = s.description
         .split('\n')
-        .map((l) => l.replace(/^[\s•\-\*]+/, '').trim())
+        .map((l) => l.replace(/^[\s•\-*]+/, '').trim())
         .filter((l) => l.length > 3);
       if (lines.length >= 2) return lines;
     }

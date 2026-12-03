@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
 import { useSettings } from '../../hooks/useSettings';
 import { getBookingStatusMap } from '../../utils/bookingStatuses';

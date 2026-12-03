@@ -16,7 +16,6 @@ import {
   idBadge,
   avatar,
   inputStyle as inputStyleBase,
-  selectStyle as selectStyleBase,
   getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
@@ -310,7 +309,9 @@ export default function Bookings() {
         const svcRes = await api.get('/services').catch(() => ({ data: [] }));
         const svcData = Array.isArray(svcRes.data) ? svcRes.data : svcRes.data.data || [];
         if (svcData.length > 0 && services.length === 0) setServices(svcData);
-      } catch {}
+      } catch {
+        /* ignore background filter load failure */
+      }
     };
     loadServicesForFilter();
   }, []);
