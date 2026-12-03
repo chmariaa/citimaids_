@@ -146,7 +146,7 @@ export default function ReviewsCarousel({ reviews = [], loading = false, onWrite
 
   // Prioritize live approved reviews from the database/admin panel; fallback to defaults if offline/empty
   const allReviews = useMemo(() => {
-    if (Array.isArray(reviews) && reviews.length > 0) {
+    if (Array.isArray(reviews)) {
       return reviews;
     }
     return defaultReviews;

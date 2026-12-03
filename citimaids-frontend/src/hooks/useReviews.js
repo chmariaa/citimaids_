@@ -3,10 +3,10 @@ import api from '../api/axios';
 
 /**
  * useReviews — fetches publicly-approved reviews from the API.
- * Falls back to an empty array so the page always renders gracefully.
+ * Syncs automatically across tabs and windows whenever reviews are updated or submitted.
  */
 export function useReviews() {
-  const [reviews, setReviews] = useState([]);
+  const [reviews, setReviews] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -15,7 +15,7 @@ export function useReviews() {
     api
       .get('/reviews')
       .then(({ data }) => {
-        setReviews(data);
+        setReviews(Array.isArray(data) ? data : []);
         setError(null);
       })
       .catch((err) => {
@@ -27,14 +27,38 @@ export function useReviews() {
 
   useEffect(() => {
     fetchReviews();
+
+    const handleUpdate = () => {
+      fetchReviews();
+    };
+
+    const handleStorage = (e) => {
+      if (e.key === 'citimaids_reviews_updated_at') {
+        fetchReviews();
+      }
+    };
+
+    window.addEventListener('citimaids-reviews-updated', handleUpdate);
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleUpdate);
+
+    return () => {
+      window.removeEventListener('citimaids-reviews-updated', handleUpdate);
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleUpdate);
+    };
   }, [fetchReviews]);
 
   /**
    * submitReview — posts a new review (status = pending) and returns the response.
-   * The homepage can call this from the modal form.
+   * Broadcasts review update event so admin panel reflects pending review instantly.
    */
   const submitReview = useCallback(async (payload) => {
     const { data } = await api.post('/reviews', payload);
+    window.dispatchEvent(new CustomEvent('citimaids-reviews-updated'));
+    try {
+      localStorage.setItem('citimaids_reviews_updated_at', String(Date.now()));
+    } catch (e) {}
     return data;
   }, []);
 
