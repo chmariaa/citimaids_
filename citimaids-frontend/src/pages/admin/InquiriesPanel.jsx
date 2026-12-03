@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from '../../api/axios';
-import ActionMenu from './ActionMenu';
 import { useSettings } from '../../hooks/useSettings';
 import { formatSystemDate, formatSystemDateTime } from '../../utils/formatters';
 import {
@@ -99,6 +98,28 @@ function initials(name = '') {
     .join('');
 }
 
+function getContactLinks(inquiry) {
+  const cleanPhone = (inquiry?.phone || '').replace(/\D/g, '');
+  const hasPhone = cleanPhone.length >= 7;
+  const hasEmail = Boolean(inquiry?.email && inquiry.email.trim());
+  const requestedService = getRequestedService(inquiry);
+
+  const waText = encodeURIComponent(
+    `Hi ${inquiry?.name || 'there'}! Thank you for contacting CitiMaids regarding your inquiry about ${requestedService}. How can we assist you today?`
+  );
+  const waUrl = hasPhone ? `https://wa.me/${cleanPhone}?text=${waText}` : null;
+
+  const emailSubject = encodeURIComponent(`CitiMaids Response - Inquiry for ${requestedService}`);
+  const emailBody = encodeURIComponent(
+    `Dear ${inquiry?.name || 'Customer'},\n\nThank you for reaching out to CitiMaids Cleaning Services.\n\nRegarding your inquiry:\n"${inquiry?.message || ''}"\n\n`
+  );
+  const mailtoUrl = hasEmail
+    ? `mailto:${inquiry.email.trim()}?subject=${emailSubject}&body=${emailBody}`
+    : null;
+
+  return { cleanPhone, hasPhone, hasEmail, requestedService, waUrl, mailtoUrl };
+}
+
 // ── Manage & Respond Modal / Panel ─────────────────────────────────────────────
 function ManageRespondModal({ inquiry, onClose, onSaved }) {
   const { settings } = useSettings();
@@ -106,24 +127,8 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const isPending = currentStatus === 'pending';
-  const cleanPhone = (inquiry.phone || '').replace(/\D/g, '');
-  const hasPhone = cleanPhone.length >= 7;
-  const hasEmail = Boolean(inquiry.email && inquiry.email.trim());
-
-  const requestedService = getRequestedService(inquiry);
-
-  const waText = encodeURIComponent(
-    `Hi ${inquiry.name}! Thank you for contacting CitiMaids regarding your inquiry about ${requestedService}. How can we assist you today?`
-  );
-  const waUrl = hasPhone ? `https://wa.me/${cleanPhone}?text=${waText}` : null;
-
-  const emailSubject = encodeURIComponent(`CitiMaids Response - Inquiry for ${requestedService}`);
-  const emailBody = encodeURIComponent(
-    `Dear ${inquiry.name},\n\nThank you for reaching out to CitiMaids Cleaning Services.\n\nRegarding your inquiry:\n"${inquiry.message}"\n\n`
-  );
-  const mailtoUrl = hasEmail
-    ? `mailto:${inquiry.email.trim()}?subject=${emailSubject}&body=${emailBody}`
-    : null;
+  const { cleanPhone, hasPhone, hasEmail, requestedService, waUrl, mailtoUrl } =
+    getContactLinks(inquiry);
 
   const handleToggleStatus = async () => {
     const newStatus = isPending ? 'replied' : 'pending';
@@ -767,7 +772,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.6fr) 110px 105px 60px',
+                gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.6fr) 110px 105px 96px',
                 gap: 12,
                 padding: '14px 20px',
                 background: brand.softBg,
@@ -842,9 +847,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
               </div>
             ) : (
               filtered.map((inq, index) => {
-                const cleanPhone = (inq.phone || '').replace(/\D/g, '');
-                const hasPhone = cleanPhone.length >= 7;
-                const hasEmail = Boolean(inq.email && inq.email.trim());
+                const { cleanPhone, hasPhone, hasEmail, waUrl, mailtoUrl } = getContactLinks(inq);
                 const isLast = index === filtered.length - 1;
                 const inqAvatarColor = getClientAvatarColor(inq.name || inq.id);
 
@@ -863,7 +866,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                       onClick={() => setModalTarget(inq)}
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.6fr) 110px 105px 60px',
+                        gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1.6fr) 110px 105px 96px',
                         gap: 12,
                         padding: '16px 20px',
                         alignItems: 'center',
@@ -997,26 +1000,126 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                         <InquiryStatusBadge status={inq.status} />
                       </div>
 
-                      {/* Actions — ONLY "Manage & Respond" in the dropdown */}
+                      {/* Actions — Direct WhatsApp & Email Icon Buttons */}
                       <div
                         style={{
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'flex-end',
+                          gap: 8,
                           minWidth: 0,
                           flexShrink: 0,
                         }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ActionMenu
-                          title="Inquiry Options"
-                          items={[
-                            {
-                              label: 'Manage & Respond',
-                              onClick: () => setModalTarget(inq),
-                            },
-                          ]}
-                        />
+                        {/* WhatsApp Icon Button */}
+                        <button
+                          type="button"
+                          disabled={!hasPhone}
+                          aria-label={
+                            hasPhone
+                              ? `Message ${inq.name} on WhatsApp`
+                              : 'No phone number provided'
+                          }
+                          title={
+                            hasPhone
+                              ? `Chat on WhatsApp (${inq.phone})`
+                              : 'Customer did not provide a phone number'
+                          }
+                          onClick={() => {
+                            if (hasPhone && waUrl) {
+                              window.open(waUrl, '_blank', 'noopener,noreferrer');
+                            }
+                          }}
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            border: hasPhone ? '1px solid #bbf7d0' : '1px solid #e2e8f0',
+                            background: hasPhone ? '#dcfce7' : '#f8fafc',
+                            color: hasPhone ? '#15803d' : '#cbd5e1',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: hasPhone ? 'pointer' : 'not-allowed',
+                            transition: 'all 0.15s ease',
+                            padding: 0,
+                          }}
+                          onMouseEnter={(e) => {
+                            if (hasPhone) {
+                              e.currentTarget.style.background = '#bbf7d0';
+                              e.currentTarget.style.transform = 'translateY(-1px)';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (hasPhone) {
+                              e.currentTarget.style.background = '#dcfce7';
+                              e.currentTarget.style.transform = 'translateY(0)';
+                            }
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2zm.01 17.01c-1.48 0-2.93-.4-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.03 8.03 0 01-1.23-4.24c0-4.42 3.6-8.02 8.03-8.02 2.14 0 4.16.84 5.68 2.35a8.03 8.03 0 012.35 5.68c0 4.43-3.6 8.03-8.04 8.09z" />
+                          </svg>
+                        </button>
+
+                        {/* Email Icon Button */}
+                        <button
+                          type="button"
+                          disabled={!hasEmail}
+                          aria-label={hasEmail ? `Email ${inq.name}` : 'No email address provided'}
+                          title={
+                            hasEmail
+                              ? `Send email to ${inq.email}`
+                              : 'Customer did not provide an email address'
+                          }
+                          onClick={() => {
+                            if (hasEmail && mailtoUrl) {
+                              window.location.href = mailtoUrl;
+                            }
+                          }}
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 10,
+                            border: hasEmail ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                            background: hasEmail ? '#eff6ff' : '#f8fafc',
+                            color: hasEmail ? '#1d4ed8' : '#cbd5e1',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: hasEmail ? 'pointer' : 'not-allowed',
+                            transition: 'all 0.15s ease',
+                            padding: 0,
+                          }}
+                          onMouseEnter={(e) => {
+                            if (hasEmail) {
+                              e.currentTarget.style.background = '#dbeafe';
+                              e.currentTarget.style.transform = 'translateY(-1px)';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (hasEmail) {
+                              e.currentTarget.style.background = '#eff6ff';
+                              e.currentTarget.style.transform = 'translateY(0)';
+                            }
+                          }}
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+                            />
+                          </svg>
+                        </button>
                       </div>
                     </div>
                   </div>
