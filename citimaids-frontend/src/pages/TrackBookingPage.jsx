@@ -20,8 +20,8 @@ import {
  * Features:
  *   - Auto-fetches booking data if 'ref', 'reference', or 'phone' is present in URL search parameters.
  *   - Interactive tabbed search: By Reference ID (e.g. "CM-00001") or Phone Number (e.g. "0501234567").
- *   - Visual 4-Stage Stepper with animated pulse effects indicating current dispatch progress:
- *       1. Inquiry Received -> 2. Confirmed & Scheduled -> 3. Crew En Route -> 4. Service Completed.
+ *   - Visual 3-Stage Stepper with animated pulse effects indicating current booking progress:
+ *       1. Inquiry Received -> 2. Confirmed & Scheduled -> 3. Service Completed.
  *   - Appointment overview card showing scheduled date, service type, location, client name, and payment status.
  *   - Direct WhatsApp action buttons for booking inquiries and reschedule requests.
  *
@@ -102,14 +102,6 @@ export default function TrackBookingPage() {
         >
           <span className="w-2 h-2 rounded-full" style={{ background: cfg.dot }}></span>
           {cfg.label}
-        </span>
-      );
-    }
-    if (status === 'en_route') {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-          Crew En Route
         </span>
       );
     }
@@ -364,18 +356,18 @@ export default function TrackBookingPage() {
                           ? '0%'
                           : booking.status === 'completed'
                             ? '100%'
-                            : booking.status === 'en_route'
-                              ? '66%'
-                              : booking.status === 'confirmed'
-                                ? '33%'
-                                : '10%',
+                            : booking.status === 'confirmed'
+                              ? '50%'
+                              : '10%',
                       }}
                     />
                   </div>
 
                   {/* Steps Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-6 sm:gap-4 relative z-10">
-                    {booking.timeline?.map((step, idx) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-4 relative z-10">
+                    {(booking.timeline || [])
+                      .filter((step) => step.key !== 'en_route')
+                      .map((step, idx) => (
                       <div
                         key={step.key}
                         className="flex sm:flex-col items-start sm:items-center text-left sm:text-center gap-4 sm:gap-2"
