@@ -166,16 +166,25 @@ export default function Login() {
         </div>
 
         {/* Logo & Header */}
-        <div style={{ textAlign: 'center', marginBottom: 32 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            marginBottom: 32,
+          }}
+        >
           <img
             src="/images/citimaids-badge.png"
             alt="CitiMaids Logo"
             style={{
+              display: 'block',
               width: 64,
               height: 64,
               borderRadius: '50%',
               objectFit: 'cover',
-              marginBottom: 16,
+              margin: '0 auto 16px',
               border: '2px solid #e2e8f0',
               boxShadow: '0 8px 20px rgba(10,35,66,0.15)',
             }}
