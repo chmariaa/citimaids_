@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import api from '../api/axios';
 import Reveal from '../components/Reveal';
@@ -20,8 +20,8 @@ import {
  * Features:
  *   - Auto-fetches booking data if 'ref', 'reference', or 'phone' is present in URL search parameters.
  *   - Interactive tabbed search: By Reference ID (e.g. "CM-00001") or Phone Number (e.g. "0501234567").
- *   - Visual 4-Stage Stepper with animated pulse effects indicating current dispatch progress:
- *       1. Inquiry Received -> 2. Confirmed & Scheduled -> 3. Crew En Route -> 4. Service Completed.
+ *   - Visual 3-Stage Stepper with animated pulse effects indicating current booking progress:
+ *       1. Inquiry Received -> 2. Confirmed & Scheduled -> 3. Service Completed.
  *   - Appointment overview card showing scheduled date, service type, location, client name, and payment status.
  *   - Direct WhatsApp action buttons for booking inquiries and reschedule requests.
  *
@@ -102,14 +102,6 @@ export default function TrackBookingPage() {
         >
           <span className="w-2 h-2 rounded-full" style={{ background: cfg.dot }}></span>
           {cfg.label}
-        </span>
-      );
-    }
-    if (status === 'en_route') {
-      return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-          Crew En Route
         </span>
       );
     }
@@ -364,59 +356,59 @@ export default function TrackBookingPage() {
                           ? '0%'
                           : booking.status === 'completed'
                             ? '100%'
-                            : booking.status === 'en_route'
-                              ? '66%'
-                              : booking.status === 'confirmed'
-                                ? '33%'
-                                : '10%',
+                            : booking.status === 'confirmed'
+                              ? '50%'
+                              : '10%',
                       }}
                     />
                   </div>
 
                   {/* Steps Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-6 sm:gap-4 relative z-10">
-                    {booking.timeline?.map((step, idx) => (
-                      <div
-                        key={step.key}
-                        className="flex sm:flex-col items-start sm:items-center text-left sm:text-center gap-4 sm:gap-2"
-                      >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-4 relative z-10">
+                    {(booking.timeline || [])
+                      .filter((step) => step.key !== 'en_route')
+                      .map((step, idx) => (
                         <div
-                          className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 transition-all duration-300 ${
-                            step.done
-                              ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25 ring-4 ring-emerald-100'
-                              : step.current
-                                ? 'bg-[#0A2342] text-white ring-4 ring-blue-100 animate-pulse'
-                                : 'bg-white border-2 border-slate-200 text-slate-400'
-                          }`}
+                          key={step.key}
+                          className="flex sm:flex-col items-start sm:items-center text-left sm:text-center gap-4 sm:gap-2"
                         >
-                          {step.done ? (
-                            <svg
-                              className="w-5 h-5"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={3}
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                          ) : (
-                            <span>{idx + 1}</span>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900 leading-snug">
-                            {step.title}
+                          <div
+                            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 transition-all duration-300 ${
+                              step.done
+                                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25 ring-4 ring-emerald-100'
+                                : step.current
+                                  ? 'bg-[#0A2342] text-white ring-4 ring-blue-100 animate-pulse'
+                                  : 'bg-white border-2 border-slate-200 text-slate-400'
+                            }`}
+                          >
+                            {step.done ? (
+                              <svg
+                                className="w-5 h-5"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={3}
+                                  d="M5 13l4 4L19 7"
+                                />
+                              </svg>
+                            ) : (
+                              <span>{idx + 1}</span>
+                            )}
                           </div>
-                          <p className="text-xs text-slate-500 mt-1 leading-relaxed hidden sm:block">
-                            {step.description}
-                          </p>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 leading-snug">
+                              {step.title}
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1 leading-relaxed hidden sm:block">
+                              {step.description}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 </div>
               </div>

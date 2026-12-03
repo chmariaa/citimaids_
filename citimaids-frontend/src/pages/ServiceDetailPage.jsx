@@ -1,4 +1,3 @@
-import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';

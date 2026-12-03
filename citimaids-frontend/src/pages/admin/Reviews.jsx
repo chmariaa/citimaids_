@@ -48,7 +48,9 @@ export const broadcastReviewsUpdated = () => {
     window.dispatchEvent(new CustomEvent('citimaids-reviews-updated'));
     try {
       localStorage.setItem('citimaids_reviews_updated_at', String(Date.now()));
-    } catch (e) {}
+    } catch {
+      /* ignore storage access errors */
+    }
   }
 };
 

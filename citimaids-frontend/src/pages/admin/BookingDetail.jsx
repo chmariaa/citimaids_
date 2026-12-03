@@ -9,11 +9,9 @@ import {
   card,
   solidBtn,
   outlineBtn,
-  idBadge,
   avatar,
   getClientAvatarColor,
   inputStyle,
-  selectStyle,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
 import { notifyBookingsUpdated } from '../../utils/bookingSync';

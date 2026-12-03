@@ -362,11 +362,6 @@ class BookingController extends Controller
                 'description' => 'Slot confirmed. Cleaning team and supplies allocated for your slot.',
             ],
             [
-                'key' => 'en_route',
-                'title' => 'Crew En Route',
-                'description' => 'Your cleaning specialists are on their way to your location.',
-            ],
-            [
                 'key' => 'completed',
                 'title' => 'Service Completed',
                 'description' => 'Cleaning completed with inspection checklist verified.',
@@ -376,7 +371,7 @@ class BookingController extends Controller
         $statusIndex = match ($booking->status) {
             'pending' => 0,
             'confirmed' => 1,
-            'completed' => 3,
+            'completed' => 2,
             'cancelled' => -1,
             default => 0,
         };

@@ -377,7 +377,7 @@ export default function BookingPage() {
       // Auto-expand the initially selected card
       setExpandedServiceId(picked.id);
     }
-  }, [services, preselectedServiceId, data.serviceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [services, preselectedServiceId, data.serviceId]);
 
   const categoryCounts = useMemo(() => {
     const counts = {
@@ -424,7 +424,7 @@ export default function BookingPage() {
     if (selectedService.rateUnit === 'item' || selectedService.rateUnit === 'session') {
       return { hours: 'Per Service', total: selectedService.basePrice, note: 'Starting Base Rate' };
     }
-    let estimatedHours = 2.5;
+    let estimatedHours;
     if (data.propertyType === 'Villa') {
       estimatedHours = data.rooms === '4' ? 6 : data.rooms === '5+' ? 8 : 5;
     } else {
@@ -466,7 +466,7 @@ export default function BookingPage() {
     }
     if (step === 3) {
       if (!data.name.trim()) return false;
-      if (!data.phone.trim() || !/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) return false;
+      if (!data.phone.trim() || !/^[\d\s+\-()]{7,}$/.test(data.phone)) return false;
       if (isFieldEnabled('email')) {
         if (isFieldRequired('email') && !data.email.trim()) return false;
         if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return false;
@@ -533,7 +533,7 @@ export default function BookingPage() {
       if (!data.name.trim()) errs.name = 'Full name is required.';
       if (!data.phone.trim())
         errs.phone = 'Phone number is required for building access and arrival updates.';
-      else if (!/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) errs.phone = 'Enter a valid phone number.';
+      else if (!/^[\d\s+\-()]{7,}$/.test(data.phone)) errs.phone = 'Enter a valid phone number.';
       if (isFieldEnabled('email')) {
         if (isFieldRequired('email') && !data.email.trim()) {
           errs.email = 'Email address is required.';
