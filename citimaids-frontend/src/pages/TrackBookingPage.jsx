@@ -368,47 +368,47 @@ export default function TrackBookingPage() {
                     {(booking.timeline || [])
                       .filter((step) => step.key !== 'en_route')
                       .map((step, idx) => (
-                      <div
-                        key={step.key}
-                        className="flex sm:flex-col items-start sm:items-center text-left sm:text-center gap-4 sm:gap-2"
-                      >
                         <div
-                          className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 transition-all duration-300 ${
-                            step.done
-                              ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25 ring-4 ring-emerald-100'
-                              : step.current
-                                ? 'bg-[#0A2342] text-white ring-4 ring-blue-100 animate-pulse'
-                                : 'bg-white border-2 border-slate-200 text-slate-400'
-                          }`}
+                          key={step.key}
+                          className="flex sm:flex-col items-start sm:items-center text-left sm:text-center gap-4 sm:gap-2"
                         >
-                          {step.done ? (
-                            <svg
-                              className="w-5 h-5"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={3}
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                          ) : (
-                            <span>{idx + 1}</span>
-                          )}
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-slate-900 leading-snug">
-                            {step.title}
+                          <div
+                            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 transition-all duration-300 ${
+                              step.done
+                                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/25 ring-4 ring-emerald-100'
+                                : step.current
+                                  ? 'bg-[#0A2342] text-white ring-4 ring-blue-100 animate-pulse'
+                                  : 'bg-white border-2 border-slate-200 text-slate-400'
+                            }`}
+                          >
+                            {step.done ? (
+                              <svg
+                                className="w-5 h-5"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  strokeWidth={3}
+                                  d="M5 13l4 4L19 7"
+                                />
+                              </svg>
+                            ) : (
+                              <span>{idx + 1}</span>
+                            )}
                           </div>
-                          <p className="text-xs text-slate-500 mt-1 leading-relaxed hidden sm:block">
-                            {step.description}
-                          </p>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 leading-snug">
+                              {step.title}
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1 leading-relaxed hidden sm:block">
+                              {step.description}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 </div>
               </div>

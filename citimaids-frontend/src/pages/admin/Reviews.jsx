@@ -202,7 +202,15 @@ function AddReviewModal({ onClose, onSaved }) {
             ★
           </div>
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+            <h2
+              style={{
+                fontSize: 18,
+                fontWeight: 800,
+                color: brand.navy,
+                margin: 0,
+                fontFamily: fonts.heading,
+              }}
+            >
               Add Client Review
             </h2>
             <p style={{ fontSize: 12, color: '#64748b', margin: '2px 0 0 0' }}>
@@ -360,7 +368,11 @@ function AddReviewModal({ onClose, onSaved }) {
             </select>
           </div>
 
-          {error && <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>{error}</p>}
+          {error && (
+            <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>
+              {error}
+            </p>
+          )}
 
           <div style={{ display: 'flex', gap: 12, marginTop: 6 }}>
             <button
@@ -491,7 +503,15 @@ function ReviewStatusModal({ review, onClose, onSaved }) {
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ fontSize: 18, fontWeight: 800, color: brand.navy, margin: 0, fontFamily: fonts.heading }}>
+              <h2
+                style={{
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  margin: 0,
+                  fontFamily: fonts.heading,
+                }}
+              >
                 {isEditing ? 'Edit Review' : 'Review Moderation'}
               </h2>
               <button
@@ -545,7 +565,15 @@ function ReviewStatusModal({ review, onClose, onSaved }) {
                 >
                   Client Name
                 </span>
-                <div style={{ fontSize: 13, fontWeight: 700, color: brand.navy, marginTop: 2, fontFamily: fonts.heading }}>
+                <div
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: brand.navy,
+                    marginTop: 2,
+                    fontFamily: fonts.heading,
+                  }}
+                >
                   {name || review.name}
                 </div>
               </div>
@@ -767,7 +795,11 @@ function ReviewStatusModal({ review, onClose, onSaved }) {
             </select>
           </div>
 
-          {error && <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>{error}</p>}
+          {error && (
+            <p style={{ color: '#dc2626', fontSize: 13, textAlign: 'center', margin: 0 }}>
+              {error}
+            </p>
+          )}
 
           <div style={{ display: 'flex', gap: 12, marginTop: 4 }}>
             <button
@@ -1149,7 +1181,9 @@ export default function Reviews() {
                     style={{
                       ...tabBtn(isSelected),
                       fontFamily: fonts.heading,
-                      border: isSelected ? '1.5px solid transparent' : `1.5px solid ${brand.border}`,
+                      border: isSelected
+                        ? '1.5px solid transparent'
+                        : `1.5px solid ${brand.border}`,
                       boxSizing: 'border-box',
                       height: 38,
                       display: 'inline-flex',
@@ -1663,8 +1697,7 @@ export default function Reviews() {
                                   </span>
                                 )}
                                 <span>
-                                  <strong>Status:</strong>{' '}
-                                  <ReviewStatusBadge status={r.status} />
+                                  <strong>Status:</strong> <ReviewStatusBadge status={r.status} />
                                 </span>
                               </div>
 
