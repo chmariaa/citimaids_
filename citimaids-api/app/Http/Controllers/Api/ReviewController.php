@@ -9,17 +9,17 @@ use Illuminate\Http\Request;
 
 class ReviewController extends Controller
 {
-    // ── Public: fetch approved reviews ──────────────────────────────────────────
+    // ── Public: fetch all published reviews ─────────────────────────────────────
     public function index()
     {
-        $reviews = Review::approved()
+        $reviews = Review::where('status', '!=', 'rejected')
             ->orderByDesc('created_at')
             ->get(['id', 'name', 'location', 'stars', 'body', 'created_at']);
 
         return response()->json($reviews);
     }
 
-    // ── Public: submit a new review (starts as pending) ─────────────────────────
+    // ── Public: submit a new review (auto-published by default) ─────────────────
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -30,20 +30,21 @@ class ReviewController extends Controller
             'body' => 'required|string|min:2|max:1500',
         ]);
 
-        $validated['status'] = 'pending';
+        $validated['status'] = 'approved';
 
         $review = Review::create($validated);
 
         return response()->json([
-            'message' => 'Thank you! Your review will appear once approved.',
+            'message' => 'Thank you! Your review has been published.',
             'review' => $review,
         ], 201);
     }
 
-    // ── Admin: list ALL reviews with optional status filter ─────────────────────
+    // ── Admin: list ALL published reviews ───────────────────────────────────────
     public function adminIndex(Request $request)
     {
-        $query = Review::orderByDesc('created_at');
+        $query = Review::where('status', '!=', 'rejected')
+            ->orderByDesc('created_at');
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -56,7 +57,7 @@ class ReviewController extends Controller
         return response()->json($query->get());
     }
 
-    // ── Admin: create a new review directly (can be approved immediately) ────────
+    // ── Admin: create a new review directly (published immediately) ─────────────
     public function adminStore(Request $request)
     {
         $validated = $request->validate([
@@ -68,9 +69,7 @@ class ReviewController extends Controller
             'status' => 'nullable|in:pending,approved,rejected',
         ]);
 
-        if (empty($validated['status'])) {
-            $validated['status'] = 'approved';
-        }
+        $validated['status'] = 'approved';
 
         $review = Review::create($validated);
 
