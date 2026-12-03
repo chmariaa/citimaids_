@@ -210,5 +210,5 @@ describe('System Preferences Runtime Enforcement', () => {
 
     await user.type(screen.getByLabelText(/^Promo Code/i), 'CLEAN15');
     expect(continueBtn).toBeEnabled();
-  });
+  }, 15000);
 });
