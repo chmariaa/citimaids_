@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'List bookings'
+method: GET
+url: '{{base_url}}/bookings?sort_by=created_at&sort_dir=desc'
+order: 3000
+queryParams:
+  - key: sort_by
+    value: 'created_at'
+  - key: sort_dir
+    value: 'desc'
+headers:
+  - key: Accept
+    value: application/json

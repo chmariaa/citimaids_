@@ -1,0 +1,11 @@
+$kind: http-request
+name: 'List transactions by payment'
+method: GET
+url: '{{base_url}}/payments/:id/transactions'
+order: 8000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json

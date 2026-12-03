@@ -1,0 +1,13 @@
+$kind: collection
+name: CitiMaids API
+description: Laravel (Sanctum) REST API for CitiMaids - bookings, clients, services, reviews, inquiries, payments and transactions.
+variables:
+  - key: base_url
+    value: 'http://localhost:8000/api'
+  - key: token
+    value: ''
+auth:
+  type: bearer
+  credentials:
+    - key: token
+      value: '{{token}}'

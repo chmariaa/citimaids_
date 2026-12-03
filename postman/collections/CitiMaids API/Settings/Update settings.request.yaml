@@ -1,0 +1,17 @@
+$kind: http-request
+name: 'Update settings'
+method: PUT
+url: '{{base_url}}/settings'
+order: 2000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "business_name": "CitiMaids",
+      "business_phone": "+971500000000"
+    }

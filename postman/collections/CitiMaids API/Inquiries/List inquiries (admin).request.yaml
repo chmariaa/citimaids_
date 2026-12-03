@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'List inquiries (admin)'
+method: GET
+url: '{{base_url}}/admin/inquiries'
+order: 2000
+headers:
+  - key: Accept
+    value: application/json

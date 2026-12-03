@@ -1,0 +1,25 @@
+$kind: http-request
+name: 'Update payment (PUT)'
+method: PUT
+url: '{{base_url}}/payments/:id'
+order: 3000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "paid",
+      "amount": 250,
+      "payment_method": "cash",
+      "reference_number": "REF-001",
+      "external_reference": "",
+      "notes": "",
+      "description": ""
+    }

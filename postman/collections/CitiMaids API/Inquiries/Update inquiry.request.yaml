@@ -1,0 +1,20 @@
+$kind: http-request
+name: 'Update inquiry'
+method: PUT
+url: '{{base_url}}/inquiries/:id'
+order: 5000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "replied",
+      "admin_notes": "Contacted customer"
+    }

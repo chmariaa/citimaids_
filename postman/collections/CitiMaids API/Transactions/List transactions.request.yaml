@@ -1,0 +1,8 @@
+$kind: http-request
+name: 'List transactions'
+method: GET
+url: '{{base_url}}/transactions'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json

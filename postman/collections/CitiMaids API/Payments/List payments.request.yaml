@@ -1,0 +1,13 @@
+$kind: http-request
+name: 'List payments'
+method: GET
+url: '{{base_url}}/payments?sort_dir=desc&per_page=15'
+order: 1000
+queryParams:
+  - key: sort_dir
+    value: 'desc'
+  - key: per_page
+    value: '15'
+headers:
+  - key: Accept
+    value: application/json
