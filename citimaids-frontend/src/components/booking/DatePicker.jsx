@@ -11,6 +11,24 @@ export function toYMD(date) {
 }
 
 /**
+ * Returns today's date string (YYYY-MM-DD) in Gulf Standard Time (GST, Asia/Dubai).
+ */
+export function getTodayGST() {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const parts = formatter.formatToParts(new Date());
+  const map = {};
+  for (const { type, value } of parts) {
+    map[type] = value;
+  }
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+/**
  * Format a YYYY-MM-DD string into a human-friendly format
  */
 export function formatFriendlyDate(dateStr) {
@@ -49,11 +67,14 @@ const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 export default function DatePicker({
   value,
   onChange,
-  minDate = toYMD(new Date()),
+  minDate = getTodayGST(),
+  maxDate = null,
+  disabledDates = [],
   label = 'Choose a Date',
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef(null);
+  const disabledDatesSet = useMemo(() => new Set(disabledDates || []), [disabledDates]);
 
   // Parse current value or fallback to today
   const selectedDateObj = useMemo(() => {
@@ -134,6 +155,24 @@ export default function DatePicker({
     return true;
   }, [viewYear, viewMonth, minDateParts]);
 
+  const maxDateParts = useMemo(() => {
+    if (!maxDate) return null;
+    const parts = maxDate.split('-');
+    if (parts.length !== 3) return null;
+    return {
+      year: parseInt(parts[0], 10),
+      month: parseInt(parts[1], 10) - 1,
+      day: parseInt(parts[2], 10),
+    };
+  }, [maxDate]);
+
+  const canNavigateNext = useMemo(() => {
+    if (!maxDateParts) return true;
+    if (viewYear > maxDateParts.year) return false;
+    if (viewYear === maxDateParts.year && viewMonth >= maxDateParts.month) return false;
+    return true;
+  }, [viewYear, viewMonth, maxDateParts]);
+
   const handlePrevMonth = (e) => {
     e.stopPropagation();
     if (!canNavigatePrev) return;
@@ -147,6 +186,7 @@ export default function DatePicker({
 
   const handleNextMonth = (e) => {
     e.stopPropagation();
+    if (!canNavigateNext) return;
     if (viewMonth === 11) {
       setViewMonth(0);
       setViewYear((y) => y + 1);
@@ -157,10 +197,10 @@ export default function DatePicker({
 
   const handleJumpToToday = (e) => {
     e.stopPropagation();
-    const today = new Date();
-    const todayYMD = toYMD(today);
-    setViewYear(today.getFullYear());
-    setViewMonth(today.getMonth());
+    const todayYMD = getTodayGST();
+    const parts = todayYMD.split('-');
+    setViewYear(parseInt(parts[0], 10));
+    setViewMonth(parseInt(parts[1], 10) - 1);
     onChange(todayYMD);
     setIsOpen(false);
   };
@@ -168,11 +208,13 @@ export default function DatePicker({
   const handleSelectDate = (dateStr) => {
     if (!dateStr) return;
     if (minDate && dateStr < minDate) return;
+    if (maxDate && dateStr > maxDate) return;
+    if (disabledDatesSet.has(dateStr)) return;
     onChange(dateStr);
     setIsOpen(false);
   };
 
-  const todayStr = toYMD(new Date());
+  const todayStr = getTodayGST();
 
   return (
     <div
@@ -380,14 +422,15 @@ export default function DatePicker({
             <button
               type="button"
               onClick={handleNextMonth}
+              disabled={!canNavigateNext}
               style={{
                 width: 32,
                 height: 32,
                 borderRadius: 9,
                 border: '1.5px solid #e2e8f0',
-                background: '#fff',
-                color: '#0A2342',
-                cursor: 'pointer',
+                background: canNavigateNext ? '#fff' : '#f8fafc',
+                color: canNavigateNext ? '#0A2342' : '#cbd5e1',
+                cursor: canNavigateNext ? 'pointer' : 'not-allowed',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -448,7 +491,10 @@ export default function DatePicker({
                 return <div key={`empty-${idx}`} style={{ height: 38 }} />;
               }
 
-              const isPast = minDate && item.dateStr < minDate;
+              const isBeforeMin = Boolean(minDate && item.dateStr < minDate);
+              const isAfterMax = Boolean(maxDate && item.dateStr > maxDate);
+              const isFullDay = disabledDatesSet.has(item.dateStr);
+              const isPast = isBeforeMin || isAfterMax || isFullDay;
               const isSelected = value === item.dateStr;
               const isToday = item.dateStr === todayStr;
 
@@ -495,7 +541,14 @@ export default function DatePicker({
                       e.currentTarget.style.background = isToday ? '#eff6ff' : 'transparent';
                     }
                   }}
-                  aria-label={`${item.dateStr}${isToday ? ' (Today)' : ''}${isSelected ? ' (Selected)' : ''}`}
+                  aria-label={`${item.dateStr}${isToday ? ' (Today)' : ''}${isFullDay ? ' (Fully booked)' : ''}${isAfterMax ? ' (Beyond booking window)' : ''}${isSelected ? ' (Selected)' : ''}`}
+                  title={
+                    isFullDay
+                      ? 'Daily booking limit reached for this date'
+                      : isAfterMax
+                        ? 'Outside the advance booking window'
+                        : undefined
+                  }
                 >
                   <span>{item.day}</span>
                   {isToday && !isSelected && (

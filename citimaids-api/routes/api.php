@@ -1,22 +1,32 @@
 <?php
 
+use App\Http\Controllers\Api\AdminAccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BookingController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\InquiryController;
+use App\Http\Controllers\Api\NotificationLogController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PortfolioController;
 use App\Http\Controllers\Api\ReportsController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\ServiceController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\TransactionController;
+use App\Http\Middleware\EnforceSessionTimeout;
+use App\Http\Middleware\EnsureAdminRole;
 use Illuminate\Support\Facades\Route;
 
 // ─── Public Routes ────────────────────────────────────────────────────────────
 Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/two-factor/verify', [AuthController::class, 'verifyTwoFactor'])
+    ->middleware('throttle:10,1');
+Route::post('/auth/two-factor/resend', [AuthController::class, 'resendTwoFactor'])
+    ->middleware('throttle:5,1');
 
-// Public booking submission (customers)
+// Public booking submission (customers) & calendar availability
+Route::get('/bookings/availability', [BookingController::class, 'availability']);
 Route::post('/bookings', [BookingController::class, 'store']);
 
 // Public booking tracking
@@ -32,15 +42,25 @@ Route::get('/settings', [SettingController::class, 'index']);
 Route::get('/reviews', [ReviewController::class, 'index']);
 Route::post('/reviews', [ReviewController::class, 'store']);
 
+// Public portfolio showcase (published only) & uploaded media delivery
+Route::get('/portfolio', [PortfolioController::class, 'index']);
+Route::get('/portfolio/media/{filename}', [PortfolioController::class, 'media'])
+    ->where('filename', '[A-Za-z0-9._-]+');
+
 // Public inquiries submission (contact / quote requests)
 Route::post('/inquiries', [InquiryController::class, 'store']);
 
 // ─── Protected Routes (Sanctum Auth Required) ─────────────────────────────────
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', EnforceSessionTimeout::class])->group(function () {
 
     // Auth
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::get('/auth/security', [AuthController::class, 'security']);
+    Route::put('/auth/security', [AuthController::class, 'updateSecurity']);
+    Route::post('/auth/two-factor/recovery-codes', [AuthController::class, 'regenerateRecoveryCodes']);
+    Route::get('/auth/login-history', [AuthController::class, 'loginHistory']);
     Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
     Route::put('/auth/password', [AuthController::class, 'updatePassword']);
 
@@ -74,8 +94,20 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/services/{id}', [ServiceController::class, 'destroy']);
     Route::post('/services/reorder', [ServiceController::class, 'reorder']);
 
-    // Settings (admin CRUD)
-    Route::put('/settings', [SettingController::class, 'update']);
+    // Admin-only Settings, Account Management & Notifications
+    Route::middleware(EnsureAdminRole::class)->group(function () {
+        Route::put('/settings', [SettingController::class, 'update']);
+
+        // Admin Accounts (user CRUD)
+        Route::get('/admin/users', [AdminAccountController::class, 'index']);
+        Route::post('/admin/users', [AdminAccountController::class, 'store']);
+        Route::put('/admin/users/{id}', [AdminAccountController::class, 'update']);
+        Route::delete('/admin/users/{id}', [AdminAccountController::class, 'destroy']);
+
+        // Notification Logs & Test Dispatch
+        Route::get('/admin/notifications/logs', [NotificationLogController::class, 'index']);
+        Route::post('/admin/notifications/test', [NotificationLogController::class, 'sendTest']);
+    });
 
     // Reviews (admin management)
     Route::get('/admin/reviews', [ReviewController::class, 'adminIndex']);
@@ -83,6 +115,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/reviews/{id}', [ReviewController::class, 'update']);
     Route::patch('/reviews/{id}/status', [ReviewController::class, 'updateStatus']);
     Route::delete('/reviews/{id}', [ReviewController::class, 'destroy']);
+
+    // Portfolio Projects (admin showcase management: drafts, uploads & publish)
+    Route::get('/admin/portfolio', [PortfolioController::class, 'adminIndex']);
+    Route::post('/admin/portfolio/upload', [PortfolioController::class, 'upload']);
+    Route::post('/admin/portfolio/reorder', [PortfolioController::class, 'reorder']);
+    Route::post('/admin/portfolio', [PortfolioController::class, 'store']);
+    Route::put('/admin/portfolio/{id}', [PortfolioController::class, 'update']);
+    Route::patch('/admin/portfolio/{id}/status', [PortfolioController::class, 'updateStatus']);
+    Route::delete('/admin/portfolio/{id}', [PortfolioController::class, 'destroy']);
 
     // Inquiries (admin management & responses)
     Route::get('/admin/inquiries', [InquiryController::class, 'adminIndex']);

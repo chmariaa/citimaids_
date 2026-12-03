@@ -1,3 +1,5 @@
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+
 /**
  * Shared admin design tokens and reusable style objects.
  * Aligned with the Figma navy brand palette used on the customer side.
@@ -119,12 +121,13 @@ export const tdRow = {
   cursor: 'pointer',
 };
 
-export const statusBadge = (status) => {
+export const statusBadge = (status, customStatusesRaw = null) => {
+  const bookingMap = getBookingStatusMap(customStatusesRaw);
   const map = {
-    pending: { color: '#b45309', bg: '#fef3c7', border: '#fcd34d', label: 'Pending' },
-    confirmed: { color: '#1d4ed8', bg: '#dbeafe', border: '#93c5fd', label: 'Confirmed' },
-    completed: { color: '#047857', bg: '#d1fae5', border: '#86efac', label: 'Completed' },
-    cancelled: { color: '#b91c1c', bg: '#fee2e2', border: '#fca5a5', label: 'Cancelled' },
+    pending: bookingMap.pending,
+    confirmed: bookingMap.confirmed,
+    completed: bookingMap.completed,
+    cancelled: bookingMap.cancelled,
     active: { color: '#047857', bg: '#d1fae5', border: '#86efac', label: 'Active' },
     inactive: { color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1', label: 'Inactive' },
   };
@@ -156,6 +159,46 @@ export const avatar = (color, size = 40) => ({
   fontWeight: 700,
   flexShrink: 0,
 });
+
+export const AVATAR_COLORS = [
+  '#2563eb', // Blue
+  '#7c3aed', // Violet
+  '#ec4899', // Pink
+  '#d97706', // Amber
+  '#059669', // Emerald
+  '#0891b2', // Cyan
+  '#dc2626', // Red
+];
+
+/**
+ * Universal client avatar color generator.
+ * Permanently binds a client to a deterministic color across all admin sections
+ * (Clients, Bookings, ClientDetail, BookingDetail, Dashboard, Payments).
+ */
+export const getClientAvatarColor = (clientOrId) => {
+  if (!clientOrId) return AVATAR_COLORS[0];
+  if (typeof clientOrId === 'object') {
+    if (clientOrId.id != null) {
+      const idNum = Number(clientOrId.id);
+      if (!isNaN(idNum) && idNum > 0) {
+        return AVATAR_COLORS[(idNum - 1) % AVATAR_COLORS.length];
+      }
+    }
+    if (clientOrId.name) {
+      let hash = 0;
+      for (let i = 0; i < clientOrId.name.length; i++) {
+        hash = clientOrId.name.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+    }
+  } else {
+    const idNum = Number(clientOrId);
+    if (!isNaN(idNum) && idNum > 0) {
+      return AVATAR_COLORS[(idNum - 1) % AVATAR_COLORS.length];
+    }
+  }
+  return AVATAR_COLORS[0];
+};
 
 export const searchBar = {
   flex: 1,

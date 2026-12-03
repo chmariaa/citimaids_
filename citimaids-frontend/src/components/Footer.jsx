@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
 
 export default function Footer() {
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
 
   const businessName = settings?.business_name || 'CitiMaids Cleaning Services';
   const shortName = businessName ? businessName.split(' ')[0] : 'CitiMaids';
@@ -41,7 +43,7 @@ export default function Footer() {
                   {shortName}
                 </span>
                 <span className="block text-[11px] font-semibold tracking-wider text-sky-300 uppercase">
-                  Cleaning & Maintenance
+                  {translate(language, 'footer.tagline', 'Cleaning & Maintenance')}
                 </span>
               </div>
             </Link>
@@ -59,7 +61,7 @@ export default function Footer() {
             {/* Social Media Links */}
             <div>
               <span className="block text-xs font-bold uppercase tracking-wider text-sky-300 mb-3">
-                Follow CitiMaids
+                {translate(language, 'footer.followTitle', 'Follow CitiMaids')}
               </span>
               <div className="flex items-center gap-3">
                 <a
@@ -91,17 +93,24 @@ export default function Footer() {
           {/* Quick Links */}
           <div>
             <h4 className="text-white font-black mb-5 text-xs uppercase tracking-widest text-sky-300">
-              Quick Navigation
+              {translate(language, 'footer.quickNav', 'Quick Navigation')}
             </h4>
             <ul className="space-y-3 text-sm">
               {[
-                ['/', 'Home'],
-                ['/services', 'Our Cleaning Services'],
-                ['/maintenance', 'Outdoor Maintenance'],
-                ['/about', shortName ? `About ${shortName}` : 'About Us'],
-                ['/contact', 'Contact Us'],
-                ['/track-booking', 'Track My Booking'],
-                ['/book', 'Book Appointment'],
+                ['/', translate(language, 'nav.home', 'Home')],
+                ['/services', translate(language, 'footer.link.services', 'Our Cleaning Services')],
+                [
+                  '/maintenance',
+                  translate(language, 'footer.link.maintenance', 'Outdoor Maintenance'),
+                ],
+                ['/portfolio', translate(language, 'footer.link.portfolio', 'Project Portfolio')],
+                [
+                  '/about',
+                  shortName ? `About ${shortName}` : translate(language, 'nav.about', 'About Us'),
+                ],
+                ['/contact', translate(language, 'nav.contact', 'Contact')],
+                ['/track-booking', translate(language, 'footer.link.track', 'Track My Booking')],
+                ['/book', translate(language, 'footer.link.book', 'Book Appointment')],
               ].map(([to, label]) => (
                 <li key={to}>
                   <Link to={to} className="text-slate-400 hover:text-white transition-colors">

@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import { useSettings } from '../../hooks/useSettings';
+import { formatSystemDate, formatSystemDateTime } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -62,6 +64,7 @@ function initials(name = '') {
 
 // ── Inquiry Details & Admin Response Modal ─────────────────────────────────────
 function InquiryModal({ inquiry, onClose, onSaved }) {
+  const { settings } = useSettings();
   const [status, setStatus] = useState(inquiry.status);
   const [adminNotes, setAdminNotes] = useState(inquiry.admin_notes || '');
   const [saving, setSaving] = useState(false);
@@ -179,14 +182,7 @@ function InquiryModal({ inquiry, onClose, onSaved }) {
             >
               <InquiryStatusBadge status={inquiry.status} />
               <span style={{ fontSize: 12, color: '#64748b' }}>
-                Received{' '}
-                {new Date(inquiry.created_at).toLocaleDateString('en-AE', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+                Received {formatSystemDateTime(inquiry.created_at, settings)}
               </span>
             </div>
           </div>
@@ -559,6 +555,7 @@ function InquiriesDropdown({
 
 // ── Inquiries Panel Component ────────────────────────────────────────────────
 export default function InquiriesPanel({ onPendingCountChange }) {
+  const { settings } = useSettings();
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
@@ -974,11 +971,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {new Date(inq.created_at).toLocaleDateString('en-AE', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatSystemDate(inq.created_at, settings)}
                       </div>
 
                       {/* Status Badge */}
@@ -1269,7 +1262,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                             {inq.replied_at && (
                               <span>
                                 ✓ <strong>Replied At:</strong>{' '}
-                                {new Date(inq.replied_at).toLocaleDateString()}
+                                {formatSystemDate(inq.replied_at, settings)}
                               </span>
                             )}
                           </div>

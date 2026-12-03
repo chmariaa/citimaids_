@@ -1,6 +1,23 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSettings } from '../hooks/useSettings';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
+import { formatCurrency, formatSystemDate, formatSystemTime } from '../utils/formatters';
+
+export function formatConfirmationDate(dateStr, settings) {
+  if (!dateStr) return '—';
+  if (settings) return formatSystemDate(dateStr, settings);
+  const parts = String(dateStr).split('-');
+  if (parts.length !== 3) return dateStr;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  const dt = new Date(y, m, d);
+  return dt.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
 
 export default function BookingConfirmationPage() {
   const { state } = useLocation();
@@ -25,8 +42,10 @@ export default function BookingConfirmationPage() {
     );
   }
 
+  const formattedDate = formatConfirmationDate(data.date, settings);
+  const formattedTime = data.time ? formatSystemTime(data.time, settings) : '';
   const waText = encodeURIComponent(
-    `Hi CitiMaids! My booking reference is #${bookingId}. I have booked ${service?.title} for ${data.date} at ${data.time} at ${data.district}. Please confirm my appointment.`
+    `Hi CitiMaids! My booking reference is #${bookingId}. I have booked ${service?.title} for ${formattedDate} at ${formattedTime || data.time} at ${data.district}. Please confirm my appointment.`
   );
 
   return (
@@ -66,13 +85,15 @@ export default function BookingConfirmationPage() {
           <div className="space-y-3.5 text-sm">
             {[
               ['Service', service?.title || 'Cleaning'],
-              ['Date & Time', `${data.date} at ${data.time}`],
-              ['Property', `${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath`],
-              ['Location', `${data.district}, ${data.address}`],
+              ['Date & Time', `${formattedDate}${formattedTime ? ` at ${formattedTime}` : ''}`],
+              [
+                'Location',
+                [data.district, data.emirate || data.city].filter(Boolean).join(', ') || '—',
+              ],
               ['Contact Number', data.phone],
               [
                 'Estimated Rate',
-                `AED ${estimate?.total || service?.basePrice} (${estimate?.hours || 'Standard'})`,
+                `${formatCurrency(estimate?.total || service?.basePrice, settings, { compact: true })} (${estimate?.hours || 'Standard'})`,
               ],
             ].map(([label, val]) => (
               <div key={label} className="flex justify-between">
@@ -98,7 +119,8 @@ export default function BookingConfirmationPage() {
                 />
               </svg>
               <span>
-                Our dispatch team will send an SMS or call you to confirm cleaner dispatch.
+                Our dispatch team will message you on WhatsApp or call you to confirm cleaner
+                dispatch.
               </span>
             </div>
           </div>

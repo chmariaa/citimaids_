@@ -4,7 +4,8 @@ FROM php:8.3-cli
 RUN apt-get update && apt-get install -y \
     git curl zip unzip \
     libcurl4-openssl-dev libpng-dev libonig-dev libxml2-dev libzip-dev libpq-dev \
-    && docker-php-ext-install pdo pdo_mysql pdo_pgsql mbstring exif pcntl bcmath gd zip curl
+    && docker-php-ext-install pdo pdo_mysql pdo_pgsql mbstring exif pcntl bcmath gd zip curl \
+    && printf "upload_max_filesize=64M\npost_max_size=64M\nmemory_limit=256M\n" > /usr/local/etc/php/conf.d/uploads.ini
 
 # Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

@@ -8,9 +8,12 @@ use App\Models\BookingDetail;
 use App\Models\Client;
 use App\Models\Payment;
 use App\Models\Service;
+use App\Models\Setting;
 use App\Models\Transaction;
+use App\Services\BookingNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class BookingController extends Controller
 {
@@ -29,6 +32,11 @@ class BookingController extends Controller
 
         if ($request->filled('service_id') && $request->service_id !== 'all') {
             $query->where('service_id', $request->service_id);
+        }
+
+        if ($request->filled('emirate') && $request->emirate !== 'all') {
+            $emirate = $request->emirate;
+            $query->where('address', 'like', "%{$emirate}%");
         }
 
         if ($request->filled('search')) {
@@ -66,18 +74,72 @@ class BookingController extends Controller
         $sortBy = in_array($request->input('sort_by'), $allowedSorts, true) ? $request->input('sort_by') : 'created_at';
         $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
-        return response()->json($query->orderBy($sortBy, $sortDir)->paginate(15));
+        return response()->json($query->orderBy($sortBy, $sortDir)->paginate(Setting::resolvePerPage($request, 15)));
+    }
+
+    /**
+     * Public booking rules & date availability summary for the customer booking calendar.
+     */
+    public function availability(): JsonResponse
+    {
+        $tz = $this->resolveTimezone();
+        $today = Carbon::now($tz)->toDateString();
+        $maxPerDay = max(0, Setting::getInt('max_bookings_per_day', 20));
+        $advanceDays = max(0, Setting::getInt('advance_booking_days', 60));
+        $minAdvanceHours = max(0, Setting::getInt('min_advance_hours', 2));
+
+        $records = Booking::whereDate('preferred_date', '>=', $today)
+            ->where('status', '!=', 'cancelled')
+            ->pluck('preferred_date');
+
+        $counts = [];
+        foreach ($records as $date) {
+            $ymd = substr((string) $date, 0, 10);
+            if ($ymd !== '') {
+                $counts[$ymd] = ($counts[$ymd] ?? 0) + 1;
+            }
+        }
+        ksort($counts);
+
+        $fullDates = [];
+        if ($maxPerDay > 0) {
+            foreach ($counts as $date => $total) {
+                if ($total >= $maxPerDay) {
+                    $fullDates[] = (string) $date;
+                }
+            }
+        }
+
+        return response()->json([
+            'booked_counts' => $counts,
+            'full_dates' => $fullDates,
+            'max_bookings_per_day' => $maxPerDay,
+            'advance_booking_days' => $advanceDays,
+            'min_advance_hours' => $minAdvanceHours,
+            'maintenance_mode' => Setting::getBool('maintenance_mode', false),
+            'allow_registrations' => Setting::getBool('allow_registrations', true),
+        ]);
     }
 
     // Public: customer submits a booking inquiry
     public function store(Request $request)
     {
+        $isAdmin = $request->user('sanctum') !== null;
+
+        if (! $isAdmin && Setting::getBool('maintenance_mode', false)) {
+            return response()->json([
+                'message' => 'CitiMaids is currently undergoing scheduled maintenance. Online booking is temporarily paused.',
+                'maintenance_mode' => true,
+            ], 503);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'contact_number' => 'nullable|string|max:50',
             'phone' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:255',
-            'address' => 'required|string',
+            'address' => 'nullable|string',
+            'city' => 'nullable|string|max:100',
             'service_id' => 'required|exists:services,id',
             'preferred_date' => 'nullable|date',
             'date' => 'nullable|date',
@@ -87,6 +149,9 @@ class BookingController extends Controller
             'total_amount' => 'nullable|numeric|min:0',
             'status' => 'nullable|string|in:pending,confirmed,completed,cancelled',
             'notes' => 'nullable|string',
+            'customer_notes' => 'nullable|string',
+            'rooms' => 'nullable|string|max:50',
+            'promo_code' => 'nullable|string|max:64',
         ]);
 
         $contactNumber = $validated['contact_number'] ?? $validated['phone'] ?? $request->input('phone');
@@ -117,40 +182,76 @@ class BookingController extends Controller
             ], 422);
         }
 
-        // Create or update client record by contact number or email
+        // Lookup client before creation so allow_registrations can be enforced cleanly
         $client = Client::where('contact_number', $contactNumber)
             ->when(! empty($validated['email']), function ($q) use ($validated) {
                 $q->orWhere('email', $validated['email']);
             })
             ->first();
 
+        if (! $isAdmin && ! Setting::getBool('allow_registrations', true) && ! $client) {
+            return response()->json([
+                'message' => 'New client registrations via the public booking form are currently disabled. Existing clients can still book, or contact us directly.',
+                'allow_registrations' => false,
+            ], 403);
+        }
+
+        $timeSlot = $validated['preferred_time'] ?? $validated['time'] ?? null;
+        $addressValue = trim((string) ($validated['address'] ?? ''));
+
+        if (! $isAdmin) {
+            if ($cityError = $this->validatePublicCity($validated['city'] ?? null)) {
+                return $cityError;
+            }
+            if ($fieldError = $this->validatePublicFormFieldRequirements($validated, $timeSlot, $addressValue)) {
+                return $fieldError;
+            }
+            if ($ruleError = $this->validatePublicBookingRules($preferredDate, $timeSlot)) {
+                return $ruleError;
+            }
+        }
+
+        if ($addressValue === '') {
+            if ($isAdmin) {
+                return response()->json([
+                    'message' => 'The address field is required.',
+                    'errors' => ['address' => ['The address field is required.']],
+                ], 422);
+            }
+            $addressValue = 'Abu Dhabi, UAE';
+        }
+
         if ($client) {
             $client->update([
                 'name' => $validated['name'],
                 'contact_number' => $contactNumber,
                 'email' => $validated['email'] ?? $client->email,
-                'address' => $validated['address'] ?? $client->address,
+                'address' => $addressValue ?: $client->address,
             ]);
         } else {
             $client = Client::create([
                 'name' => $validated['name'],
                 'contact_number' => $contactNumber,
                 'email' => $validated['email'] ?? null,
-                'address' => $validated['address'],
+                'address' => $addressValue,
             ]);
         }
 
         $rateAmount = $validated['rates'] ?? $validated['total_amount'] ?? $service->base_price ?? 0;
         $bookingStatus = $validated['status'] ?? 'pending';
-        $timeSlot = $validated['preferred_time'] ?? $validated['time'] ?? null;
+
+        $notesValue = $validated['notes'] ?? null;
+        if (! empty($validated['promo_code']) && (! $notesValue || ! str_contains($notesValue, $validated['promo_code']))) {
+            $notesValue = trim(($notesValue ? "{$notesValue} | " : '').'Promo: '.trim((string) $validated['promo_code']));
+        }
 
         $booking = Booking::create([
             'client_id' => $client->id,
             'service_id' => $service->id,
             'preferred_date' => $preferredDate,
             'preferred_time' => $timeSlot,
-            'address' => $validated['address'],
-            'notes' => $validated['notes'] ?? null,
+            'address' => $addressValue,
+            'notes' => $notesValue,
             'status' => $bookingStatus,
             'total_amount' => $rateAmount,
             'payment_status' => 'unpaid',
@@ -166,12 +267,13 @@ class BookingController extends Controller
             'total_price' => $rateAmount,
         ]);
 
-        // Auto-generate invoice in payments table
+        // Auto-generate invoice in payments table using configured currency
+        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
         $payment = Payment::create([
             'booking_id' => $booking->id,
             'client_id' => $client->id,
             'amount' => $rateAmount,
-            'currency' => 'AED',
+            'currency' => $currency,
             'payment_method' => 'cash',
             'status' => 'unpaid',
             'reference_number' => Payment::generateReference(),
@@ -187,6 +289,8 @@ class BookingController extends Controller
             'description' => "Initial booking charge for Booking #{$booking->id}",
             'processed_by_user_id' => $request->user()?->id,
         ]);
+
+        app(BookingNotificationService::class)->handleBookingCreated($booking->load(['client', 'service']));
 
         return response()->json([
             'message' => 'Booking request submitted successfully.',
@@ -341,10 +445,18 @@ class BookingController extends Controller
         ]);
 
         $booking = Booking::findOrFail($id);
+        $previousStatus = (string) $booking->status;
         $booking->update([
             'status' => $request->status,
             'processed_by_user_id' => $request->user()->id,
         ]);
+
+        if ($previousStatus !== $booking->status) {
+            app(BookingNotificationService::class)->handleBookingStatusChanged(
+                $booking->fresh(['client', 'service']),
+                $previousStatus
+            );
+        }
 
         return response()->json(['message' => 'Status updated.', 'booking' => $booking->load(['client', 'service'])]);
     }
@@ -352,6 +464,7 @@ class BookingController extends Controller
     public function update(Request $request, $id)
     {
         $booking = Booking::with(['client', 'service', 'payment'])->findOrFail($id);
+        $previousStatus = (string) $booking->status;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -401,6 +514,13 @@ class BookingController extends Controller
 
         $booking->update($bookingData);
 
+        if ($previousStatus !== $booking->status) {
+            app(BookingNotificationService::class)->handleBookingStatusChanged(
+                $booking->fresh(['client', 'service']),
+                $previousStatus
+            );
+        }
+
         if ($booking->payment) {
             $paymentUpdates = [];
             if (isset($validated['total_amount'])) {
@@ -428,5 +548,187 @@ class BookingController extends Controller
         Booking::findOrFail($id)->delete();
 
         return response()->json(['message' => 'Booking deleted.']);
+    }
+
+    private function resolveTimezone(): string
+    {
+        $configured = Setting::getValue('timezone', 'Asia/Dubai') ?: 'Asia/Dubai';
+
+        return in_array($configured, timezone_identifiers_list(), true) ? $configured : 'Asia/Dubai';
+    }
+
+    private function validatePublicBookingRules(string $preferredDate, ?string $timeSlot): ?JsonResponse
+    {
+        $tz = $this->resolveTimezone();
+        $today = Carbon::now($tz)->startOfDay();
+
+        try {
+            $bookingDay = Carbon::parse(substr($preferredDate, 0, 10), $tz)->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $daysAhead = (int) $today->diffInDays($bookingDay, false);
+        if ($daysAhead < 0) {
+            return response()->json([
+                'message' => 'Bookings cannot be scheduled for a past date.',
+                'errors' => ['preferred_date' => ['Bookings cannot be scheduled for a past date.']],
+            ], 422);
+        }
+
+        $advanceDays = max(0, Setting::getInt('advance_booking_days', 60));
+        if ($advanceDays > 0 && $daysAhead > $advanceDays) {
+            return response()->json([
+                'message' => "Bookings can only be scheduled up to {$advanceDays} days in advance.",
+                'errors' => ['preferred_date' => ["Bookings can only be scheduled up to {$advanceDays} days in advance."]],
+            ], 422);
+        }
+
+        $minAdvanceHours = max(0, Setting::getInt('min_advance_hours', 2));
+        if ($minAdvanceHours > 0) {
+            $slotMoment = null;
+            if (! empty($timeSlot)) {
+                try {
+                    $slotMoment = Carbon::parse($bookingDay->toDateString().' '.trim($timeSlot), $tz);
+                } catch (\Throwable) {
+                    $slotMoment = null;
+                }
+            }
+            if (! $slotMoment) {
+                $slotMoment = $bookingDay->copy()->setTime(20, 0);
+            }
+
+            if ($slotMoment->lt(Carbon::now($tz)->addHours($minAdvanceHours))) {
+                return response()->json([
+                    'message' => "Bookings require at least {$minAdvanceHours} hour(s) advance notice.",
+                    'errors' => ['preferred_time' => ["Bookings require at least {$minAdvanceHours} hour(s) advance notice."]],
+                ], 422);
+            }
+        }
+
+        $maxPerDay = max(0, Setting::getInt('max_bookings_per_day', 20));
+        if ($maxPerDay > 0) {
+            $bookedCount = Booking::whereDate('preferred_date', $bookingDay->toDateString())
+                ->where('status', '!=', 'cancelled')
+                ->count();
+
+            if ($bookedCount >= $maxPerDay) {
+                return response()->json([
+                    'message' => "Daily booking capacity ({$maxPerDay}) has been reached for {$bookingDay->toDateString()}. Please choose another date.",
+                    'errors' => ['preferred_date' => ["Daily booking limit reached for {$bookingDay->toDateString()}."]],
+                ], 422);
+            }
+        }
+
+        return null;
+    }
+
+    private function validatePublicCity(?string $city): ?JsonResponse
+    {
+        $normalizedCity = strtolower(trim((string) $city));
+        if ($normalizedCity === '') {
+            return null;
+        }
+
+        $rawCities = Setting::getValue('active_cities', 'Abu Dhabi, Dubai, Sharjah') ?: 'Abu Dhabi, Dubai, Sharjah';
+        $activeCities = array_values(array_filter(array_map(
+            static fn (string $item): string => strtolower(trim($item)),
+            explode(',', $rawCities)
+        )));
+
+        if ($activeCities !== [] && ! in_array($normalizedCity, $activeCities, true)) {
+            return response()->json([
+                'message' => 'Bookings are not currently available in the selected city.',
+                'errors' => ['city' => ['Selected city is outside active service territories.']],
+            ], 422);
+        }
+
+        return null;
+    }
+
+    /**
+     * Enforce admin-configured booking_form_fields requirements for public submissions.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function validatePublicFormFieldRequirements(array $validated, ?string $timeSlot, string $addressValue): ?JsonResponse
+    {
+        $raw = Setting::getValue('booking_form_fields');
+        $decoded = is_string($raw) ? json_decode($raw, true) : null;
+
+        $fieldMap = [
+            'email' => ['enabled' => true, 'required' => false],
+            'preferred_time' => ['enabled' => true, 'required' => true],
+            'address' => ['enabled' => true, 'required' => true],
+            'notes' => ['enabled' => true, 'required' => false],
+            'number_of_rooms' => ['enabled' => false, 'required' => false],
+            'promo_code' => ['enabled' => false, 'required' => false],
+        ];
+
+        if (is_array($decoded)) {
+            foreach ($decoded as $item) {
+                if (! is_array($item) || empty($item['id'])) {
+                    continue;
+                }
+                $id = (string) $item['id'];
+                if (isset($fieldMap[$id])) {
+                    $enabled = $id === 'preferred_time'
+                        ? true
+                        : (array_key_exists('enabled', $item) ? (bool) $item['enabled'] : $fieldMap[$id]['enabled']);
+                    $required = $enabled && ! empty($item['required']);
+                    $fieldMap[$id] = ['enabled' => $enabled, 'required' => $required];
+                }
+            }
+        }
+
+        if ($fieldMap['email']['required'] && trim((string) ($validated['email'] ?? '')) === '') {
+            return response()->json([
+                'message' => 'Email address is required.',
+                'errors' => ['email' => ['Email address is required.']],
+            ], 422);
+        }
+
+        if ($fieldMap['preferred_time']['required'] && trim((string) $timeSlot) === '') {
+            return response()->json([
+                'message' => 'Preferred time is required.',
+                'errors' => ['preferred_time' => ['Preferred time is required.']],
+            ], 422);
+        }
+
+        if ($fieldMap['address']['required'] && $addressValue === '') {
+            return response()->json([
+                'message' => 'Service address is required.',
+                'errors' => ['address' => ['Service address is required.']],
+            ], 422);
+        }
+
+        if ($fieldMap['notes']['required']) {
+            $notesCandidate = array_key_exists('customer_notes', $validated)
+                ? trim((string) ($validated['customer_notes'] ?? ''))
+                : trim((string) ($validated['notes'] ?? ''));
+
+            if ($notesCandidate === '') {
+                return response()->json([
+                    'message' => 'Special notes or access instructions are required.',
+                    'errors' => ['notes' => ['Special notes are required.']],
+                ], 422);
+            }
+        }
+
+        if ($fieldMap['number_of_rooms']['required'] && trim((string) ($validated['rooms'] ?? '')) === '') {
+            return response()->json([
+                'message' => 'Number of rooms is required.',
+                'errors' => ['rooms' => ['Number of rooms is required.']],
+            ], 422);
+        }
+
+        if ($fieldMap['promo_code']['required'] && trim((string) ($validated['promo_code'] ?? '')) === '') {
+            return response()->json([
+                'message' => 'Promo code is required.',
+                'errors' => ['promo_code' => ['Promo code is required.']],
+            ], 422);
+        }
+
+        return null;
     }
 }

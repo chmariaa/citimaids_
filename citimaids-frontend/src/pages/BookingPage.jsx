@@ -3,8 +3,17 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useServices } from '../hooks/useServices';
 import { useSettings } from '../hooks/useSettings';
 import api from '../api/axios';
-import { formatUAEPhone } from '../utils/formatters';
-import DatePicker, { toYMD, formatFriendlyDate } from '../components/booking/DatePicker';
+import {
+  addDaysToYMD,
+  formatCurrency,
+  formatSystemDate,
+  formatSystemTime,
+  formatUAEPhone,
+  isSettingEnabled,
+} from '../utils/formatters';
+import { translate } from '../utils/i18n';
+import { getBookingFieldMap, parseActiveCities } from '../utils/bookingForm';
+import DatePicker, { getTodayGST } from '../components/booking/DatePicker';
 import TimePicker, {
   isSlotPassedToday,
   isTimeWithinWorkingHours,
@@ -29,6 +38,24 @@ const propertyTypes = [
 ];
 
 export const uaeDistricts = {
+  Dubai: [
+    'Dubai Marina',
+    'Downtown Dubai',
+    'Jumeirah Beach Residence (JBR)',
+    'Palm Jumeirah',
+    'Business Bay',
+    'Jumeirah Lakes Towers (JLT)',
+    'Dubai Hills Estate',
+    'Arabian Ranches',
+    'Damac Hills',
+    'Al Barsha',
+    'Jumeirah Village Circle (JVC)',
+    'Jumeirah Village Triangle (JVT)',
+    'Dubai Creek Harbour',
+    'Mirdif',
+    'Deira / Bur Dubai',
+    'Other Dubai Area',
+  ],
   'Abu Dhabi': [
     'Al Reem Island',
     'Al Maryah Island',
@@ -45,35 +72,6 @@ export const uaeDistricts = {
     'Mohammed Bin Zayed City',
     'Other Abu Dhabi Area',
   ],
-  'Al Ain': [
-    'Al Jimi',
-    'Al Jahili',
-    'Al Foah',
-    'Zakher',
-    'Al Muwaiji',
-    'Hili',
-    'Al Maqam',
-    'Al Towayya',
-    'Other Al Ain Area',
-  ],
-  Dubai: [
-    'Downtown Dubai',
-    'Dubai Marina',
-    'Jumeirah Beach Residence (JBR)',
-    'Palm Jumeirah',
-    'Business Bay',
-    'Jumeirah Lakes Towers (JLT)',
-    'Dubai Hills Estate',
-    'Arabian Ranches',
-    'Damac Hills',
-    'Al Barsha',
-    'Jumeirah Village Circle (JVC)',
-    'Jumeirah Village Triangle (JVT)',
-    'Dubai Creek Harbour',
-    'Mirdif',
-    'Deira / Bur Dubai',
-    'Other Dubai Area',
-  ],
   Sharjah: [
     'Al Majaz',
     'Al Nahda',
@@ -88,6 +86,17 @@ export const uaeDistricts = {
     'Al Suyoh',
     'Al Rahmaniya',
     'Other Sharjah Area',
+  ],
+  'Al Ain': [
+    'Al Jimi',
+    'Al Jahili',
+    'Al Foah',
+    'Zakher',
+    'Al Muwaiji',
+    'Hili',
+    'Al Maqam',
+    'Al Towayya',
+    'Other Al Ain Area',
   ],
   Ajman: [
     'Al Nuaimiya',
@@ -151,6 +160,13 @@ function getCategoryBadge(category) {
   }
 }
 
+const ROOM_OPTIONS = ['Studio', '1', '2', '3', '4', '5+'];
+
+function getDistrictsForCity(city) {
+  if (!city) return ['Central Area'];
+  return uaeDistricts[city] || [`Central ${city}`, `Downtown ${city}`, `Other ${city} Area`];
+}
+
 export default function BookingPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -162,13 +178,24 @@ export default function BookingPage() {
   const { settings } = useSettings();
 
   const activeCities = useMemo(() => {
-    if (!settings?.active_cities) return Object.keys(uaeDistricts);
-    const parsed = settings.active_cities
-      .split(',')
-      .map((c) => c.trim())
-      .filter((c) => uaeDistricts[c]);
-    return parsed.length > 0 ? parsed : Object.keys(uaeDistricts);
+    const preferredOrder = ['Dubai', 'Abu Dhabi', 'Sharjah'];
+    const list = parseActiveCities(settings?.active_cities, preferredOrder);
+    return [...list].sort((a, b) => {
+      const idxA = preferredOrder.indexOf(a);
+      const idxB = preferredOrder.indexOf(b);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return 0;
+    });
   }, [settings?.active_cities]);
+
+  const fieldMap = useMemo(
+    () => getBookingFieldMap(settings?.booking_form_fields),
+    [settings?.booking_form_fields]
+  );
+  const isFieldEnabled = (id) => fieldMap[id]?.enabled ?? true;
+  const isFieldRequired = (id) => Boolean(isFieldEnabled(id) && fieldMap[id]?.required);
 
   const activeTimeSlots = useMemo(() => {
     if (!settings?.booking_time_slots) return DEFAULT_TIME_SLOTS;
@@ -254,32 +281,68 @@ export default function BookingPage() {
     }, 60);
   };
   const [submitLoading, setSubmitLoading] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [availability, setAvailability] = useState({ full_dates: [] });
   const [contactErrors, setContactErrors] = useState({});
   const [timeError, setTimeError] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/bookings/availability')
+      .then((res) => {
+        if (active && res?.data) {
+          setAvailability(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const language = settings?.language || 'en';
+  const allowRegistrations = isSettingEnabled(settings?.allow_registrations, true);
+  const advanceBookingDays = Math.max(
+    0,
+    Number(settings?.advance_booking_days ?? availability?.advance_booking_days ?? 60) || 0
+  );
+  const minAdvanceHours = Math.max(
+    0,
+    Number(settings?.min_advance_hours ?? availability?.min_advance_hours ?? 2) || 0
+  );
+  const maxBookingDate = useMemo(
+    () => (advanceBookingDays > 0 ? addDaysToYMD(getTodayGST(), advanceBookingDays) : null),
+    [advanceBookingDays]
+  );
+  const fullDates = availability?.full_dates || [];
   const [data, setData] = useState({
     serviceId: null, // will be set once services load (DB integer id)
     propertyType: 'Apartment',
     rooms: '2',
     bathrooms: '2',
-    date: toYMD(new Date()),
+    date: getTodayGST(),
     time: '',
     name: '',
     phone: '',
     email: '',
-    city: 'Abu Dhabi',
-    district: 'Al Reem Island',
+    promoCode: '',
+    city: 'Dubai',
+    district: 'Dubai Marina',
     streetAddress: '',
     zipCode: '',
     notes: '',
   });
+  const [addressError, setAddressError] = useState('');
 
   // Ensure selected city is valid within activeCities
   useEffect(() => {
     if (activeCities.length > 0 && !activeCities.includes(data.city)) {
+      const nextCity = activeCities[0];
       setData((prev) => ({
         ...prev,
-        city: activeCities[0],
-        district: uaeDistricts[activeCities[0]]?.[0] || '',
+        city: nextCity,
+        district: getDistrictsForCity(nextCity)[0] || '',
       }));
     }
   }, [activeCities, data.city]);
@@ -345,7 +408,7 @@ export default function BookingPage() {
     setData((prev) => ({
       ...prev,
       city: newCity,
-      district: uaeDistricts[newCity]?.[0] || '',
+      district: getDistrictsForCity(newCity)[0] || '',
     }));
   };
 
@@ -382,16 +445,33 @@ export default function BookingPage() {
   const isStepValid = () => {
     if (step === 0) return !!data.serviceId;
     if (step === 1) {
-      if (!data.date || !data.time) return false;
-      if (!isTimeWithinWorkingHours(data.time)) return false;
-      if (isSlotPassedToday(data.date, data.time)) return false;
+      if (!data.date) return false;
+      if (maxBookingDate && data.date > maxBookingDate) return false;
+      if (fullDates.includes(data.date)) return false;
+      if (isFieldEnabled('preferred_time')) {
+        if (isFieldRequired('preferred_time') && !data.time) return false;
+        if (data.time) {
+          if (!isTimeWithinWorkingHours(data.time)) return false;
+          if (isSlotPassedToday(data.date, data.time, minAdvanceHours * 60)) return false;
+        }
+      }
       return true;
     }
-    if (step === 2) return !!data.streetAddress && !!data.district && !!data.city;
+    if (step === 2) {
+      if (!data.district || !data.city) return false;
+      if (isFieldRequired('address') && !data.streetAddress.trim()) return false;
+      if (isFieldRequired('notes') && !data.notes.trim()) return false;
+      if (isFieldRequired('number_of_rooms') && !String(data.rooms || '').trim()) return false;
+      return true;
+    }
     if (step === 3) {
       if (!data.name.trim()) return false;
       if (!data.phone.trim() || !/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) return false;
-      if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return false;
+      if (isFieldEnabled('email')) {
+        if (isFieldRequired('email') && !data.email.trim()) return false;
+        if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return false;
+      }
+      if (isFieldRequired('promo_code') && !data.promoCode.trim()) return false;
       return true;
     }
     return true;
@@ -399,36 +479,71 @@ export default function BookingPage() {
 
   // Validate and show inline errors — only called on explicit Continue click
   const validateAndProceed = () => {
+    setSubmitError('');
+    setAddressError('');
     if (step === 1) {
       if (!data.date) {
         setTimeError('Please choose a service date.');
         return;
       }
-      if (!data.time) {
-        setTimeError('Please choose a preferred arrival time.');
-        return;
-      }
-      if (!isTimeWithinWorkingHours(data.time)) {
+      if (fullDates.includes(data.date)) {
         setTimeError(
-          'CitiMaids operating hours are 7:00 AM – 8:30 PM. We do not accept bookings outside working hours.'
+          'Daily booking capacity has been reached for this date. Please choose another date.'
         );
         return;
       }
-      if (isSlotPassedToday(data.date, data.time)) {
-        setTimeError(
-          'The selected time has already passed for today. Please pick an upcoming time slot.'
-        );
+      if (maxBookingDate && data.date > maxBookingDate) {
+        setTimeError(`Bookings can only be scheduled up to ${advanceBookingDays} days in advance.`);
         return;
+      }
+      if (isFieldEnabled('preferred_time')) {
+        if (isFieldRequired('preferred_time') && !data.time) {
+          setTimeError('Please choose a preferred arrival time.');
+          return;
+        }
+        if (data.time) {
+          if (!isTimeWithinWorkingHours(data.time)) {
+            setTimeError(
+              'CitiMaids operating hours are 8:00 AM – 8:00 PM (GST). We do not accept bookings outside working hours.'
+            );
+            return;
+          }
+          if (isSlotPassedToday(data.date, data.time, minAdvanceHours * 60)) {
+            setTimeError(
+              `The selected time is unavailable (minimum ${minAdvanceHours}-hour advance notice required). Please pick a later time slot or another date.`
+            );
+            return;
+          }
+        }
       }
       setTimeError(null);
+    }
+    if (step === 2) {
+      if (isFieldRequired('address') && !data.streetAddress.trim()) {
+        setAddressError('Please enter your street address / building details.');
+        return;
+      }
+      if (isFieldRequired('notes') && !data.notes.trim()) {
+        setAddressError('Please enter access notes / special instructions.');
+        return;
+      }
     }
     if (step === 3) {
       const errs = {};
       if (!data.name.trim()) errs.name = 'Full name is required.';
-      if (!data.phone.trim()) errs.phone = 'Phone number is required.';
+      if (!data.phone.trim())
+        errs.phone = 'Phone number is required for building access and arrival updates.';
       else if (!/^[\d\s\+\-\(\)]{7,}$/.test(data.phone)) errs.phone = 'Enter a valid phone number.';
-      if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
-        errs.email = 'Enter a valid email address.';
+      if (isFieldEnabled('email')) {
+        if (isFieldRequired('email') && !data.email.trim()) {
+          errs.email = 'Email address is required.';
+        } else if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+          errs.email = 'Enter a valid email address.';
+        }
+      }
+      if (isFieldRequired('promo_code') && !data.promoCode.trim()) {
+        errs.promoCode = 'Promo code is required.';
+      }
       setContactErrors(errs);
       if (Object.keys(errs).length > 0) return;
     }
@@ -437,27 +552,52 @@ export default function BookingPage() {
 
   const handleConfirm = async () => {
     setSubmitLoading(true);
-    const formattedAddress =
-      `${data.district ? data.district + ', ' : ''}${data.streetAddress}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`.trim();
+    setSubmitError('');
+    const addressParts = [];
+    if (isFieldEnabled('address') && data.streetAddress?.trim()) {
+      addressParts.push(data.streetAddress.trim());
+    }
+    if (data.district?.trim()) addressParts.push(data.district.trim());
+    if (data.city?.trim()) addressParts.push(data.city.trim());
+    let formattedAddress = addressParts.join(', ');
+    if (data.zipCode?.trim()) {
+      formattedAddress += ` (Makani: ${data.zipCode.trim()})`;
+    }
+    const effectiveTime = isFieldEnabled('preferred_time') ? data.time : null;
+    const customerNotes = isFieldEnabled('notes') ? data.notes?.trim() || '' : '';
+    const promoCodeVal = isFieldEnabled('promo_code') ? data.promoCode?.trim() || '' : '';
+    const formattedPriceLabel = formatCurrency(estimate.total, settings, { compact: true });
+    const noteSegments = [
+      `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath`,
+      effectiveTime ? `Time: ${effectiveTime}` : 'Time: Flexible',
+      `Est: ${formattedPriceLabel}`,
+      customerNotes ? `Notes: ${customerNotes}` : '',
+      promoCodeVal ? `Promo: ${promoCodeVal}` : '',
+    ].filter(Boolean);
+
     try {
       const payload = {
         // Client Details
         name: data.name.trim(),
         contact_number: data.phone.trim(),
         phone: data.phone.trim(),
-        email: data.email ? data.email.trim() : null,
+        email: isFieldEnabled('email') && data.email ? data.email.trim() : null,
         address: formattedAddress,
+        city: data.city?.trim() || null,
 
         // Booking Details
         service_id: data.serviceId,
         preferred_date: data.date,
         date: data.date,
-        preferred_time: data.time,
-        time: data.time,
+        preferred_time: effectiveTime || null,
+        time: effectiveTime || null,
         rates: estimate.total,
         total_amount: estimate.total,
         status: 'pending',
-        notes: `Property: ${data.propertyType}, ${data.rooms} Bed, ${data.bathrooms} Bath | Time: ${data.time} | Est: AED ${estimate.total} | Notes: ${data.notes || 'None'}`,
+        notes: noteSegments.join(' | '),
+        customer_notes: customerNotes || null,
+        rooms: isFieldEnabled('number_of_rooms') ? String(data.rooms || '') : null,
+        promo_code: promoCodeVal || null,
       };
 
       const res = await api.post('/bookings', payload);
@@ -469,12 +609,20 @@ export default function BookingPage() {
 
       setSubmitLoading(false);
       navigate('/booking-confirmation', {
-        state: { data, bookingId, service: selectedService, estimate },
+        state: {
+          data: {
+            ...data,
+            emirate: data.city || data.emirate,
+          },
+          bookingId,
+          service: selectedService,
+          estimate,
+        },
       });
     } catch (err) {
       console.error('Booking submission failed:', err);
       setSubmitLoading(false);
-      alert(
+      setSubmitError(
         err.response?.data?.message ||
           'Failed to submit booking. Please check your connection and try again.'
       );
@@ -558,10 +706,14 @@ export default function BookingPage() {
               letterSpacing: '-0.5px',
             }}
           >
-            Book a Cleaning
+            {translate(language, 'booking.heroTitle', 'Book a Cleaning')}
           </h1>
           <p style={{ color: '#93c5fd', fontSize: 14, fontWeight: 500, margin: 0 }}>
-            Fill in your details below for instant scheduling
+            {translate(
+              language,
+              'booking.heroSubtitle',
+              'Fill in your details below for instant scheduling'
+            )}
           </p>
         </div>
       </div>
@@ -656,7 +808,7 @@ export default function BookingPage() {
                       maxWidth: '100%',
                     }}
                   >
-                    {s.label}
+                    {translate(language, `booking.step.${s.key}`, s.label)}
                   </span>
                 </div>
                 {i < STEPS.length - 1 && (
@@ -1080,7 +1232,15 @@ export default function BookingPage() {
                             Starting Rate
                           </span>
                           <span style={{ fontSize: 13, fontWeight: 800, color: '#2563eb' }}>
-                            {s.startingPrice}
+                            {s.basePrice
+                              ? `${formatCurrency(s.basePrice, settings, { compact: true })}${
+                                  s.rateUnit === 'hr'
+                                    ? ' / hr'
+                                    : s.rateUnit === 'flat'
+                                      ? ' flat'
+                                      : ''
+                                }`
+                              : s.startingPrice}
                           </span>
                         </div>
                       </div>
@@ -1116,20 +1276,66 @@ export default function BookingPage() {
                   set('date', newDate);
                   setTimeError(null);
                 }}
-                minDate={toYMD(new Date())}
+                minDate={getTodayGST()}
+                maxDate={maxBookingDate}
+                disabledDates={fullDates}
                 label="Choose a Date"
               />
 
               {/* Custom Polished Time Picker */}
-              <TimePicker
-                value={data.time}
-                onChange={(newTime) => {
-                  set('time', newTime);
-                  setTimeError(null);
-                }}
-                selectedDate={data.date}
-                slots={activeTimeSlots}
-              />
+              {isFieldEnabled('preferred_time') ? (
+                <div>
+                  <TimePicker
+                    value={data.time}
+                    onChange={(newTime) => {
+                      set('time', newTime);
+                      setTimeError(null);
+                    }}
+                    selectedDate={data.date}
+                    slots={activeTimeSlots}
+                    minAdvanceHours={minAdvanceHours}
+                    timeFormat={settings?.time_format || '12h'}
+                  />
+                  {!isFieldRequired('preferred_time') && data.time && (
+                    <div style={{ marginTop: 8, textAlign: 'right' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          set('time', '');
+                          setTimeError(null);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#64748b',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          textDecoration: 'underline',
+                        }}
+                      >
+                        Clear time (flexible arrival — optional)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    marginTop: 18,
+                    padding: '12px 14px',
+                    borderRadius: 12,
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    fontSize: 12.5,
+                    color: '#1e40af',
+                    fontWeight: 500,
+                  }}
+                >
+                  Preferred time selection is optional — our team will coordinate exact arrival time
+                  after confirming your booking.
+                </div>
+              )}
 
               {timeError && (
                 <div
@@ -1186,11 +1392,14 @@ export default function BookingPage() {
                 Your address stays private — shared only with your assigned specialist.
               </p>
 
-              {/* City and District Selection */}
+              {/* Emirate and Area / Community Selection */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <span style={labelStyle}>City</span>
+                  <label htmlFor="booking-city" style={labelStyle}>
+                    Emirate / City
+                  </label>
                   <select
+                    id="booking-city"
                     value={data.city}
                     onChange={(e) => handleCityChange(e.target.value)}
                     style={selectStyle}
@@ -1204,19 +1413,16 @@ export default function BookingPage() {
                 </div>
 
                 <div>
-                  <span style={labelStyle}>{data.city || 'UAE'} District</span>
+                  <label htmlFor="booking-district" style={labelStyle}>
+                    Area / Community
+                  </label>
                   <select
+                    id="booking-district"
                     value={data.district}
                     onChange={(e) => set('district', e.target.value)}
                     style={selectStyle}
                   >
-                    {(
-                      uaeDistricts[data.city] || [
-                        `Central ${data.city}`,
-                        `Downtown ${data.city}`,
-                        `Other ${data.city} Area`,
-                      ]
-                    ).map((d) => (
+                    {getDistrictsForCity(data.city).map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
@@ -1225,22 +1431,91 @@ export default function BookingPage() {
                 </div>
               </div>
 
-              {/* Street Address */}
-              <div style={{ marginTop: 16 }}>
-                <span style={labelStyle}>Street Address</span>
-                <input
-                  type="text"
-                  value={data.streetAddress}
-                  onChange={(e) => set('streetAddress', e.target.value)}
-                  placeholder="e.g. Tower 2, Apt 1402 or Villa 12, Street 8"
-                  style={inputStyle}
-                />
-              </div>
+              {isFieldEnabled('number_of_rooms') && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 12,
+                    marginTop: 16,
+                  }}
+                >
+                  <div>
+                    <label htmlFor="booking-property-type" style={labelStyle}>
+                      Property Type
+                    </label>
+                    <select
+                      id="booking-property-type"
+                      value={data.propertyType}
+                      onChange={(e) => set('propertyType', e.target.value)}
+                      style={selectStyle}
+                    >
+                      {propertyTypes.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="booking-rooms" style={labelStyle}>
+                      Number of Rooms
+                      {isFieldRequired('number_of_rooms') && (
+                        <span style={{ color: '#ef4444' }}> *</span>
+                      )}
+                    </label>
+                    <select
+                      id="booking-rooms"
+                      value={data.rooms}
+                      onChange={(e) => set('rooms', e.target.value)}
+                      style={selectStyle}
+                    >
+                      {ROOM_OPTIONS.map((r) => (
+                        <option key={r} value={r}>
+                          {r === 'Studio' ? 'Studio' : `${r} Bedroom${r === '1' ? '' : 's'}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
 
-              {/* Zip Code / Makani */}
+              {/* Street Address */}
+              {isFieldEnabled('address') && (
+                <div style={{ marginTop: 16 }}>
+                  <label htmlFor="booking-street-address" style={labelStyle}>
+                    Street Address{' '}
+                    {!isFieldRequired('address') && (
+                      <span
+                        style={{
+                          color: '#94a3b8',
+                          fontWeight: 400,
+                          textTransform: 'none',
+                          fontSize: 11,
+                        }}
+                      >
+                        (optional)
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id="booking-street-address"
+                    type="text"
+                    value={data.streetAddress}
+                    onChange={(e) => {
+                      set('streetAddress', e.target.value);
+                      if (addressError) setAddressError('');
+                    }}
+                    placeholder="e.g. Tower 2, Apt 1402 or Villa 12, Street 8"
+                    style={inputStyle}
+                  />
+                </div>
+              )}
+
+              {/* Makani Number / Location Code */}
               <div style={{ marginTop: 16 }}>
                 <span style={labelStyle}>
-                  Zip Code / Makani{' '}
+                  Makani Number / Location Code{' '}
                   <span
                     style={{
                       color: '#94a3b8',
@@ -1255,35 +1530,54 @@ export default function BookingPage() {
                 <input
                   type="text"
                   value={data.zipCode}
-                  onChange={(e) => set('zipCode', e.target.value)}
-                  placeholder="e.g. 6967"
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s-]/g, '').slice(0, 15);
+                    set('zipCode', sanitized);
+                  }}
+                  maxLength={15}
+                  placeholder="e.g. 30284 95821 (10-digit Makani)"
                   style={inputStyle}
+                  aria-label="Makani Number or Location Code (optional)"
                 />
               </div>
 
               {/* Access Notes */}
-              <div style={{ marginTop: 16 }}>
-                <span style={labelStyle}>
-                  Access Notes{' '}
-                  <span
-                    style={{
-                      color: '#94a3b8',
-                      fontWeight: 400,
-                      textTransform: 'none',
-                      fontSize: 11,
+              {isFieldEnabled('notes') && (
+                <div style={{ marginTop: 16 }}>
+                  <label htmlFor="booking-notes" style={labelStyle}>
+                    Access Notes{' '}
+                    {!isFieldRequired('notes') && (
+                      <span
+                        style={{
+                          color: '#94a3b8',
+                          fontWeight: 400,
+                          textTransform: 'none',
+                          fontSize: 11,
+                        }}
+                      >
+                        (optional)
+                      </span>
+                    )}
+                  </label>
+                  <textarea
+                    id="booking-notes"
+                    value={data.notes}
+                    onChange={(e) => {
+                      set('notes', e.target.value);
+                      if (addressError) setAddressError('');
                     }}
-                  >
-                    (optional)
-                  </span>
-                </span>
-                <textarea
-                  value={data.notes}
-                  onChange={(e) => set('notes', e.target.value)}
-                  placeholder="e.g. Key is with building security, extra focus on balcony..."
-                  rows={3}
-                  style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
-                />
-              </div>
+                    placeholder="e.g. Key is with building security, extra focus on balcony..."
+                    rows={3}
+                    style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
+                  />
+                </div>
+              )}
+
+              {addressError && (
+                <p style={{ margin: '10px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 600 }}>
+                  {addressError}
+                </p>
+              )}
             </div>
           )}
 
@@ -1326,36 +1620,66 @@ export default function BookingPage() {
               )}
 
               <div
-                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 16 }}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isFieldEnabled('email') ? '1fr 1fr' : '1fr',
+                  gap: 12,
+                  marginTop: 16,
+                }}
               >
+                {isFieldEnabled('email') && (
+                  <div>
+                    <label htmlFor="booking-email" style={labelStyle}>
+                      Email{' '}
+                      {!isFieldRequired('email') && (
+                        <span
+                          style={{
+                            color: '#94a3b8',
+                            fontWeight: 400,
+                            textTransform: 'none',
+                            fontSize: 11,
+                          }}
+                        >
+                          (optional)
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      id="booking-email"
+                      type="email"
+                      value={data.email}
+                      onChange={(e) => {
+                        set('email', e.target.value);
+                        if (contactErrors.email) setContactErrors((p) => ({ ...p, email: '' }));
+                      }}
+                      placeholder="client@email.com"
+                      style={{
+                        ...inputStyle,
+                        ...(contactErrors.email
+                          ? { borderColor: '#fca5a5', background: '#fff5f5' }
+                          : {}),
+                      }}
+                    />
+                    {contactErrors.email && (
+                      <p
+                        style={{
+                          margin: '6px 0 0',
+                          fontSize: 12,
+                          color: '#dc2626',
+                          fontWeight: 500,
+                        }}
+                      >
+                        {contactErrors.email}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div>
-                  <span style={labelStyle}>Email</span>
+                  <label htmlFor="booking-phone" style={labelStyle}>
+                    Phone
+                  </label>
                   <input
-                    type="email"
-                    value={data.email}
-                    onChange={(e) => {
-                      set('email', e.target.value);
-                      if (contactErrors.email) setContactErrors((p) => ({ ...p, email: '' }));
-                    }}
-                    placeholder="client@email.com"
-                    style={{
-                      ...inputStyle,
-                      ...(contactErrors.email
-                        ? { borderColor: '#fca5a5', background: '#fff5f5' }
-                        : {}),
-                    }}
-                  />
-                  {contactErrors.email && (
-                    <p
-                      style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}
-                    >
-                      {contactErrors.email}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <span style={labelStyle}>Phone</span>
-                  <input
+                    id="booking-phone"
                     type="tel"
                     value={data.phone}
                     onChange={(e) => {
@@ -1379,6 +1703,50 @@ export default function BookingPage() {
                   )}
                 </div>
               </div>
+
+              {isFieldEnabled('promo_code') && (
+                <div style={{ marginTop: 16 }}>
+                  <label htmlFor="booking-promo-code" style={labelStyle}>
+                    Promo Code{' '}
+                    {!isFieldRequired('promo_code') && (
+                      <span
+                        style={{
+                          color: '#94a3b8',
+                          fontWeight: 400,
+                          textTransform: 'none',
+                          fontSize: 11,
+                        }}
+                      >
+                        (optional)
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id="booking-promo-code"
+                    type="text"
+                    value={data.promoCode}
+                    onChange={(e) => {
+                      set('promoCode', e.target.value.toUpperCase());
+                      if (contactErrors.promoCode)
+                        setContactErrors((p) => ({ ...p, promoCode: '' }));
+                    }}
+                    placeholder="e.g. CLEAN15"
+                    style={{
+                      ...inputStyle,
+                      ...(contactErrors.promoCode
+                        ? { borderColor: '#fca5a5', background: '#fff5f5' }
+                        : {}),
+                    }}
+                  />
+                  {contactErrors.promoCode && (
+                    <p
+                      style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}
+                    >
+                      {contactErrors.promoCode}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1444,7 +1812,7 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'DATE',
-                    value: formatFriendlyDate(data.date),
+                    value: data.date ? formatSystemDate(data.date, settings) : '—',
                   },
                   {
                     icon: (
@@ -1461,7 +1829,11 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'TIME',
-                    value: data.time,
+                    value: isFieldEnabled('preferred_time')
+                      ? data.time
+                        ? formatSystemTime(data.time, settings)
+                        : 'Flexible arrival'
+                      : 'Coordinated upon confirmation',
                   },
                   {
                     icon: (
@@ -1482,7 +1854,21 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'ADDRESS',
-                    value: `${data.district}${data.streetAddress ? ', ' + data.streetAddress : ''}${data.city ? ', ' + data.city : ''}${data.zipCode ? ' ' + data.zipCode : ''}`,
+                    value: (() => {
+                      const parts = [];
+                      if (isFieldEnabled('address') && data.streetAddress?.trim()) {
+                        parts.push(data.streetAddress.trim());
+                      }
+                      if (data.district?.trim()) parts.push(data.district.trim());
+                      if (data.city?.trim()) parts.push(data.city.trim());
+                      let addr = parts.join(', ');
+                      if (data.zipCode?.trim()) {
+                        addr += ` (Makani: ${data.zipCode.trim()})`;
+                      }
+                      return addr || '—';
+                    })(),
+                    subValue:
+                      isFieldEnabled('notes') && data.notes?.trim() ? data.notes.trim() : null,
                   },
                   {
                     icon: (
@@ -1502,22 +1888,28 @@ export default function BookingPage() {
                       </svg>
                     ),
                     label: 'CONTACT',
-                    value: `${data.name}${data.phone ? ' · ' + data.phone : ''}`,
+                    value: `${data.name}${data.phone ? ' · ' + data.phone : ''}${
+                      isFieldEnabled('promo_code') && data.promoCode?.trim()
+                        ? ` · Promo: ${data.promoCode.trim()}`
+                        : ''
+                    }`,
                   },
                 ].map((row, i) => (
                   <div
                     key={row.label}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
+                      alignItems: row.subValue ? 'flex-start' : 'center',
                       gap: 14,
                       padding: '14px 20px',
                       background: i % 2 === 0 ? '#f8fafc' : '#fff',
                       borderBottom: i < 4 ? '1px solid #f1f5f9' : 'none',
                     }}
                   >
-                    <span style={{ fontSize: 14 }}>{row.icon}</span>
-                    <div>
+                    <span style={{ fontSize: 14, marginTop: row.subValue ? 2 : 0 }}>
+                      {row.icon}
+                    </span>
+                    <div style={{ flex: 1 }}>
                       <div
                         style={{
                           fontSize: 10,
@@ -1534,6 +1926,22 @@ export default function BookingPage() {
                       >
                         {row.value}
                       </div>
+                      {row.subValue && (
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: '#475569',
+                            marginTop: 4,
+                            background: '#f1f5f9',
+                            padding: '3px 8px',
+                            borderRadius: 6,
+                            display: 'inline-block',
+                          }}
+                        >
+                          <span style={{ fontWeight: 600, color: '#64748b' }}>Access Notes:</span>{' '}
+                          {row.subValue}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1598,20 +2006,71 @@ export default function BookingPage() {
                   borderTop: '2px solid #e2e8f0',
                 }}
               >
-                <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
-                  Total due on completion
-                </span>
-                <span
-                  style={{
-                    fontSize: 28,
-                    fontWeight: 900,
-                    color: '#0A2342',
-                    fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  }}
-                >
-                  AED {estimate.total}
-                </span>
+                <div>
+                  <span style={{ fontSize: 14, color: '#64748b', fontWeight: 600 }}>
+                    Total due on completion
+                  </span>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div
+                    style={{
+                      fontSize: 28,
+                      fontWeight: 900,
+                      color: '#0A2342',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      lineHeight: 1.1,
+                    }}
+                  >
+                    {formatCurrency(estimate.total, settings, { compact: true })}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#059669',
+                      marginTop: 3,
+                    }}
+                  >
+                    Incl. 5% VAT
+                  </div>
+                </div>
               </div>
+            </div>
+          )}
+
+          {!allowRegistrations && (step === 3 || step === 4) && (
+            <div
+              role="status"
+              style={{
+                marginTop: 18,
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                fontSize: 12.5,
+                color: '#92400e',
+                fontWeight: 500,
+              }}
+            >
+              {translate(language, 'booking.closedRegistrationsNotice')}
+            </div>
+          )}
+
+          {submitError && (
+            <div
+              role="alert"
+              style={{
+                marginTop: 18,
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                fontSize: 13,
+                color: '#b91c1c',
+                fontWeight: 600,
+              }}
+            >
+              {submitError}
             </div>
           )}
 
@@ -1680,6 +2139,16 @@ export default function BookingPage() {
                   cursor: isStepValid() ? 'pointer' : 'not-allowed',
                   boxShadow: isStepValid() ? '0 4px 14px rgba(10,35,66,0.25)' : 'none',
                   transition: 'all 0.15s',
+                }}
+                onMouseEnter={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '0.92';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (isStepValid()) {
+                    e.currentTarget.style.opacity = '1';
+                  }
                 }}
               >
                 Continue
@@ -1833,13 +2302,28 @@ export default function BookingPage() {
                 {
                   icon: CalendarSmallIcon,
                   label: 'Date',
-                  value: data.date ? formatFriendlyDate(data.date) : '—',
+                  value: data.date ? formatSystemDate(data.date, settings) : '—',
                 },
-                { icon: ClockSmallIcon, label: 'Time', value: data.time || '—' },
+                {
+                  icon: ClockSmallIcon,
+                  label: 'Time',
+                  value: isFieldEnabled('preferred_time')
+                    ? data.time
+                      ? formatSystemTime(data.time, settings)
+                      : 'Flexible'
+                    : 'Flexible',
+                },
                 {
                   icon: PinSmallIcon,
                   label: 'Address',
-                  value: data.streetAddress ? `${data.district}, ${data.city}` : '—',
+                  value:
+                    [
+                      isFieldEnabled('address') ? data.streetAddress?.trim() : '',
+                      data.district,
+                      data.city,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || '—',
                 },
               ].map((row) => (
                 <div
@@ -1897,15 +2381,21 @@ export default function BookingPage() {
                 </div>
                 <div style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{estimate.hours}</div>
               </div>
-              <div
-                style={{
-                  fontSize: 22,
-                  fontWeight: 900,
-                  color: '#0A2342',
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
-                }}
-              >
-                AED {estimate.total}
+              <div style={{ textAlign: 'right' }}>
+                <div
+                  style={{
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: '#0A2342',
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  {formatCurrency(estimate.total, settings, { compact: true })}
+                </div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#059669', marginTop: 2 }}>
+                  Incl. 5% VAT
+                </div>
               </div>
             </div>
           </div>

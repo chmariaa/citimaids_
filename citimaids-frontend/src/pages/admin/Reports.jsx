@@ -1,5 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import api from '../../api/axios';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { subscribeBookingsUpdated } from '../../utils/bookingSync';
+import { formatCurrency, formatSystemDate } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -12,8 +16,7 @@ import {
 } from './adminStyles';
 
 /* ── Helpers ─────────────────────────────────── */
-const AED = (v) =>
-  `AED ${Number(v || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+const formatReportMoney = (v, settings) => formatCurrency(v, settings, { decimals: 0 });
 const pct = (v) => `${Number(v || 0).toFixed(1)}%`;
 const chg = (v) => (v == null ? '—  vs prev' : `${v >= 0 ? '+' : ''}${v}% vs prev`);
 const PAL = [
@@ -32,11 +35,12 @@ function today() {
 }
 function firstOfMonth() {
   const d = new Date();
-  if (d.getDate() === 1) {
-    d.setDate(d.getDate() - 30);
-    return d.toISOString().slice(0, 10);
-  }
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+function daysAgo(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
 }
 
 const TABS = [
@@ -51,34 +55,118 @@ const TABS = [
    ROOT COMPONENT
 ═══════════════════════════════════════════════════════════ */
 export default function Reports() {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
   const [active, setActive] = useState('overview');
-  const [from, setFrom] = useState(firstOfMonth());
+  const [rangeMode, setRangeMode] = useState('all'); // 'all' | 'month' | '30d' | 'custom'
+  const [from, setFrom] = useState('');
   const [to, setTo] = useState(today());
   const [cache, setCache] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetch = useCallback(async (tab, f, t) => {
+  const latestRef = useRef({ active, rangeMode, from, to });
+  latestRef.current = { active, rangeMode, from, to };
+
+  const fetchReport = useCallback(async (tab, mode, f, t) => {
+    if (mode !== 'all') {
+      if (!f || !t) {
+        setLoading(false);
+        setError('Invalid date range: please select both a start date and an end date.');
+        return;
+      }
+      if (f > t) {
+        setLoading(false);
+        setError('Invalid date range: start date cannot be after end date.');
+        return;
+      }
+    }
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get(`/reports/${tab}`, { params: { from: f, to: t } });
+      const params =
+        mode === 'all' ? { all_time: 1, _t: Date.now() } : { from: f, to: t, _t: Date.now() };
+      const res = await api.get(`/reports/${tab}`, { params });
       setCache((prev) => ({ ...prev, [tab]: res.data }));
+      if (mode === 'all' && res.data?.period) {
+        if (res.data.period.from) setFrom(res.data.period.from);
+        if (res.data.period.to) setTo(res.data.period.to);
+      }
     } catch (e) {
       console.error(e);
-      setError('Unable to load report data. Please check your connection and try again.');
+      setError(
+        e.response?.data?.message ||
+          'Unable to load report data from the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetch(active, from, to);
-  }, [active]);
+    const { rangeMode: mode, from: f, to: t } = latestRef.current;
+    fetchReport(active, mode, f, t);
+  }, [active, fetchReport]);
+
+  // Automatically sync when bookings are created/updated/deleted or window regains focus
+  useEffect(() => {
+    const refreshActive = () => {
+      setCache({});
+      const { active: tab, rangeMode: mode, from: f, to: t } = latestRef.current;
+      fetchReport(tab, mode, f, t);
+    };
+    const unsubscribe = subscribeBookingsUpdated(refreshActive);
+    const onFocus = () => refreshActive();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshActive();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [fetchReport]);
+
+  const applyPreset = (mode) => {
+    setRangeMode(mode);
+    setCache({});
+    if (mode === 'all') {
+      fetchReport(active, 'all', '', '');
+    } else if (mode === 'month') {
+      const f = firstOfMonth();
+      const t = today();
+      setFrom(f);
+      setTo(t);
+      fetchReport(active, 'month', f, t);
+    } else if (mode === '30d') {
+      const f = daysAgo(30);
+      const t = today();
+      setFrom(f);
+      setTo(t);
+      fetchReport(active, '30d', f, t);
+    }
+  };
+
+  const handleDateChange = (which, val) => {
+    const nextFrom = which === 'from' ? val : from;
+    const nextTo = which === 'to' ? val : to;
+    setRangeMode('custom');
+    if (which === 'from') setFrom(val);
+    else setTo(val);
+    if (nextFrom && nextTo && nextFrom.length === 10 && nextTo.length === 10) {
+      setCache({});
+      fetchReport(active, 'custom', nextFrom, nextTo);
+    }
+  };
 
   const generate = () => {
     setCache((prev) => ({ ...prev, [active]: undefined }));
-    fetch(active, from, to);
+    fetchReport(active, rangeMode, from, to);
   };
 
   const exportCsv = () => {
@@ -152,6 +240,15 @@ export default function Reports() {
                         grid-template-columns: repeat(2, 1fr);
                     }
                 }
+                @keyframes reportsSkeletonPulse {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.45; }
+                }
+                .reports-skeleton-block {
+                    animation: reportsSkeletonPulse 1.4s ease-in-out infinite;
+                    background: #e2e8f0;
+                    border-radius: 8px;
+                }
                 @media (max-width: 640px) {
                     .reports-grid4 {
                         grid-template-columns: 1fr;
@@ -187,6 +284,45 @@ export default function Reports() {
             style={{
               display: 'flex',
               alignItems: 'center',
+              gap: 4,
+              background: '#fff',
+              border: `1.5px solid ${brand.border}`,
+              borderRadius: 12,
+              padding: 4,
+            }}
+          >
+            {[
+              { id: 'all', label: 'All Time' },
+              { id: 'month', label: 'This Month' },
+              { id: '30d', label: 'Last 30d' },
+            ].map((p) => {
+              const activePreset = rangeMode === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  style={{
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: activePreset ? brand.navy : 'transparent',
+                    color: activePreset ? '#fff' : '#64748b',
+                    transition: 'all .15s',
+                  }}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
               gap: 8,
               background: '#fff',
               border: `1.5px solid ${brand.border}`,
@@ -198,14 +334,14 @@ export default function Reports() {
             <input
               type="date"
               value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => handleDateChange('from', e.target.value)}
               style={dateInput}
             />
             <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 700 }}>to</span>
             <input
               type="date"
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => handleDateChange('to', e.target.value)}
               style={dateInput}
             />
           </div>
@@ -253,46 +389,162 @@ export default function Reports() {
         {/* Panel */}
         <div>
           {loading ? (
-            <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
-            >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>⏳</div>
-              Fetching live data from database…
-            </div>
+            <ReportSkeleton />
           ) : error ? (
             <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#dc2626', fontSize: 14 }}
+              role="alert"
+              style={{
+                background: '#fef2f2',
+                border: '1.5px solid #fecaca',
+                borderRadius: 16,
+                padding: '20px 24px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                flexWrap: 'wrap',
+                boxShadow: '0 4px 16px rgba(220, 38, 38, 0.06)',
+              }}
             >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
-              <div style={{ fontWeight: 600, marginBottom: 14, color: '#b91c1c' }}>{error}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: '#fee2e2',
+                    color: '#dc2626',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+                    />
+                  </svg>
+                </div>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: '#991b1b' }}>
+                    Unable to Load Report
+                  </div>
+                  <div style={{ fontSize: 13, color: '#b91c1c', marginTop: 2 }}>{error}</div>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={generate}
                 style={{
                   ...outlineBtnToken,
+                  borderColor: '#fca5a5',
+                  color: '#b91c1c',
+                  background: '#fff',
                   padding: '8px 18px',
                   fontSize: 13,
-                  cursor: 'pointer',
-                  margin: '0 auto',
+                  fontWeight: 700,
                 }}
               >
                 Retry
               </button>
             </div>
-          ) : !d ? (
+          ) : !d || isReportEmpty(active, d, rangeMode) ? (
             <div
-              style={{ ...card, padding: 60, textAlign: 'center', color: '#94a3b8', fontSize: 14 }}
+              style={{
+                ...card,
+                padding: '56px 28px',
+                textAlign: 'center',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+              }}
             >
-              <div style={{ fontSize: 40, marginBottom: 12 }}>📊</div>
-              Click Generate Report to load data.
+              <div
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: 14,
+                  background: '#f1f5f9',
+                  color: '#64748b',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <svg
+                  width="24"
+                  height="24"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <path d="M16 2v4M8 2v4M3 10h18" />
+                </svg>
+              </div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 800,
+                  color: brand.navy,
+                  fontFamily: fonts.heading,
+                }}
+              >
+                No records found for this date range
+              </div>
+              <div style={{ fontSize: 13, color: '#64748b', maxWidth: 420 }}>
+                {from && to
+                  ? `There is no activity recorded between ${from} and ${to}. Try expanding the dates or resetting to All Time.`
+                  : 'There is no activity recorded for the selected period.'}
+              </div>
+              {rangeMode !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => applyPreset('all')}
+                  style={{
+                    ...solidBtnToken,
+                    marginTop: 6,
+                    padding: '9px 20px',
+                    fontSize: 13,
+                  }}
+                >
+                  Reset to All Time
+                </button>
+              )}
             </div>
           ) : (
             <>
-              {active === 'overview' && <OverviewPanel d={d} />}
-              {active === 'bookings' && <BookingsPanel d={d} />}
-              {active === 'clients' && <ClientsPanel d={d} />}
-              {active === 'services' && <ServicesPanel d={d} />}
-              {active === 'revenue' && <RevenuePanel d={d} />}
+              {active === 'overview' && (
+                <OverviewPanel
+                  d={d}
+                  statusMap={statusMap}
+                  bookingStatusesRaw={settings?.booking_statuses}
+                  settings={settings}
+                />
+              )}
+              {active === 'bookings' && (
+                <BookingsPanel
+                  d={d}
+                  statusMap={statusMap}
+                  bookingStatusesRaw={settings?.booking_statuses}
+                  settings={settings}
+                />
+              )}
+              {active === 'clients' && <ClientsPanel d={d} settings={settings} />}
+              {active === 'services' && <ServicesPanel d={d} settings={settings} />}
+              {active === 'revenue' && <RevenuePanel d={d} settings={settings} />}
             </>
           )}
         </div>
@@ -301,10 +553,103 @@ export default function Reports() {
   );
 }
 
+function isReportEmpty(tab, data, rangeMode) {
+  if (!data) return true;
+  if (tab === 'overview') {
+    return (data.bookings?.total ?? 0) === 0 && (data.clients?.new_in_period ?? 0) === 0;
+  }
+  if (tab === 'bookings') {
+    return (data.summary?.total ?? 0) === 0;
+  }
+  if (tab === 'clients') {
+    return rangeMode === 'all'
+      ? (data.summary?.total ?? 0) === 0
+      : (data.summary?.new_in_period ?? 0) === 0;
+  }
+  if (tab === 'services') {
+    return (data.summary?.total_bookings ?? 0) === 0;
+  }
+  if (tab === 'revenue') {
+    return (
+      (data.summary?.completed_bookings ?? 0) === 0 &&
+      (data.summary?.outstanding ?? 0) === 0 &&
+      (data.summary?.lost_revenue ?? 0) === 0
+    );
+  }
+  return false;
+}
+
+function ReportSkeleton() {
+  return (
+    <Col>
+      <Grid4>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} style={{ ...card, padding: '18px 20px' }}>
+            <div
+              className="reports-skeleton-block"
+              style={{ height: 10, width: '55%', marginBottom: 14 }}
+            />
+            <div
+              className="reports-skeleton-block"
+              style={{ height: 28, width: '42%', marginBottom: 8 }}
+            />
+            <div className="reports-skeleton-block" style={{ height: 10, width: '68%' }} />
+          </div>
+        ))}
+      </Grid4>
+      <Grid2 left="1.2fr" right="1.5fr">
+        <div style={{ ...card, padding: 24 }}>
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 15, width: '48%', marginBottom: 8 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 11, width: '65%', marginBottom: 22 }}
+          />
+          {[0, 1, 2, 3].map((r) => (
+            <div key={r} style={{ marginBottom: 16 }}>
+              <div
+                className="reports-skeleton-block"
+                style={{ height: 10, width: '100%', marginBottom: 6 }}
+              />
+              <div className="reports-skeleton-block" style={{ height: 8, width: '80%' }} />
+            </div>
+          ))}
+        </div>
+        <div style={{ ...card, padding: 24 }}>
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 15, width: '42%', marginBottom: 8 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 11, width: '55%', marginBottom: 22 }}
+          />
+          <div
+            className="reports-skeleton-block"
+            style={{ height: 180, width: '100%', borderRadius: 12 }}
+          />
+        </div>
+      </Grid2>
+      <div style={{ ...card, padding: 24 }}>
+        <div
+          className="reports-skeleton-block"
+          style={{ height: 15, width: '32%', marginBottom: 16 }}
+        />
+        <div
+          className="reports-skeleton-block"
+          style={{ height: 64, width: '100%', borderRadius: 12 }}
+        />
+      </div>
+    </Col>
+  );
+}
+
 /* ═══════════════════════════════════════════════════════════
    OVERVIEW PANEL
 ═══════════════════════════════════════════════════════════ */
-function OverviewPanel({ d }) {
+function OverviewPanel({ d, statusMap, settings }) {
   const b = d.bookings,
     r = d.revenue,
     c = d.clients,
@@ -316,10 +661,10 @@ function OverviewPanel({ d }) {
       <Grid4>
         <Kpi label="Total Bookings" value={b.total} sub={chg(b.change)} clr="#2563eb" />
         <Kpi
-          label="Completed"
+          label={statusMap.completed.label}
           value={b.completed}
           sub={pct(b.completion_rate) + ' rate'}
-          clr="#059669"
+          clr={statusMap.completed.hex || '#059669'}
         />
         <Kpi
           label="New Clients (Period)"
@@ -327,17 +672,34 @@ function OverviewPanel({ d }) {
           sub={`${c.total} total`}
           clr="#7c3aed"
         />
-        <Kpi label="Revenue (Period)" value={AED(r.total)} sub={chg(r.change)} clr="#d97706" />
+        <Kpi
+          label="Revenue (Period)"
+          value={formatReportMoney(r.total, settings)}
+          sub={chg(r.change)}
+          clr="#d97706"
+        />
       </Grid4>
 
       <Grid2 left="1fr" right="1.7fr">
         {/* Status funnel */}
         <Pane title="Booking Status Funnel" sub="Distribution in selected period">
           {[
-            { label: 'Pending', v: b.pending, c: '#d97706' },
-            { label: 'Confirmed', v: b.confirmed, c: '#2563eb' },
-            { label: 'Completed', v: b.completed, c: '#059669' },
-            { label: 'Cancelled', v: b.cancelled, c: '#dc2626' },
+            { label: statusMap.pending.label, v: b.pending, c: statusMap.pending.hex || '#d97706' },
+            {
+              label: statusMap.confirmed.label,
+              v: b.confirmed,
+              c: statusMap.confirmed.hex || '#2563eb',
+            },
+            {
+              label: statusMap.completed.label,
+              v: b.completed,
+              c: statusMap.completed.hex || '#059669',
+            },
+            {
+              label: statusMap.cancelled.label,
+              v: b.cancelled,
+              c: statusMap.cancelled.hex || '#dc2626',
+            },
           ].map((s) => (
             <div key={s.label} style={{ marginBottom: 14 }}>
               <div
@@ -361,7 +723,7 @@ function OverviewPanel({ d }) {
         </Pane>
 
         {/* Weekly trend SVG grouped bar chart */}
-        <GroupedBarChart weeks={weeks} />
+        <GroupedBarChart weeks={weeks} statusMap={statusMap} />
       </Grid2>
 
       <Grid3>
@@ -372,12 +734,12 @@ function OverviewPanel({ d }) {
         />
         <StatTile
           label="Potential Revenue"
-          value={AED((b.confirmed + b.pending) * 350)}
+          value={formatReportMoney(r.potential ?? (b.confirmed + b.pending) * 350, settings)}
           suffix="outstanding jobs"
         />
         <StatTile
           label="Cancellation Loss"
-          value={AED(b.cancelled * 350)}
+          value={formatReportMoney(r.lost ?? b.cancelled * 350, settings)}
           suffix="estimated lost"
           red
         />
@@ -389,7 +751,7 @@ function OverviewPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    BOOKINGS PANEL
 ═══════════════════════════════════════════════════════════ */
-function BookingsPanel({ d }) {
+function BookingsPanel({ d, statusMap, bookingStatusesRaw, settings }) {
   const s = d.summary,
     buckets = d.volume_buckets || [],
     dow = d.by_day_of_week || [],
@@ -400,8 +762,16 @@ function BookingsPanel({ d }) {
     <Col>
       <Grid4>
         <Kpi label="Total Bookings" value={s.total} clr="#2563eb" />
-        <Kpi label="Completed" value={s.completed} clr="#059669" />
-        <Kpi label="Cancelled" value={s.cancelled} clr="#dc2626" />
+        <Kpi
+          label={statusMap.completed.label}
+          value={s.completed}
+          clr={statusMap.completed.hex || '#059669'}
+        />
+        <Kpi
+          label={statusMap.cancelled.label}
+          value={s.cancelled}
+          clr={statusMap.cancelled.hex || '#dc2626'}
+        />
         <Kpi label="Avg Lead Time" value={`${s.avg_lead_days}d`} sub="booking→appt" clr="#7c3aed" />
       </Grid4>
 
@@ -486,16 +856,11 @@ function BookingsPanel({ d }) {
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>{b.service?.name}</div>
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>
-                    {b.preferred_date
-                      ? new Date(b.preferred_date).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })
-                      : '—'}
+                    {b.preferred_date ? formatSystemDate(b.preferred_date, settings) : '—'}
                   </div>
-                  <span style={statusBadge(b.status)}>
-                    {b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
+                  <span style={statusBadge(b.status, bookingStatusesRaw)}>
+                    {statusMap[b.status]?.label ||
+                      b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
                   </span>
                 </div>
               ))
@@ -510,7 +875,7 @@ function BookingsPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    CLIENTS PANEL
 ═══════════════════════════════════════════════════════════ */
-function ClientsPanel({ d }) {
+function ClientsPanel({ d, settings }) {
   const s = d.summary,
     top = d.top_clients || [],
     growth = d.monthly_growth || [];
@@ -598,7 +963,7 @@ function ClientsPanel({ d }) {
                     <Bar pct={(c.bookings_count / maxBk) * 100} color={PAL[i % PAL.length]} />
                     {c.lifetime_value > 0 && (
                       <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>
-                        LTV: {AED(c.lifetime_value)}
+                        LTV: {formatReportMoney(c.lifetime_value, settings)}
                       </div>
                     )}
                   </div>
@@ -776,7 +1141,7 @@ function ClientsPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    SERVICES PANEL
 ═══════════════════════════════════════════════════════════ */
-function ServicesPanel({ d }) {
+function ServicesPanel({ d, settings }) {
   const s = d.summary,
     svcs = d.services || [];
   const maxBk = Math.max(...svcs.map((s) => s.total_bookings), 1);
@@ -787,7 +1152,11 @@ function ServicesPanel({ d }) {
         <Kpi label="Total Services" value={s.total} clr="#2563eb" />
         <Kpi label="Active" value={s.active} clr="#059669" />
         <Kpi label="Total Bookings" value={s.total_bookings} clr="#7c3aed" />
-        <Kpi label="Total Revenue" value={AED(s.total_revenue)} clr="#d97706" />
+        <Kpi
+          label="Total Revenue"
+          value={formatReportMoney(s.total_revenue, settings)}
+          clr="#d97706"
+        />
       </Grid4>
 
       {s.top_service && (
@@ -898,7 +1267,7 @@ function ServicesPanel({ d }) {
                   >
                     {pct(svc.completion_rate)}
                   </span>
-                  <span style={num}>{AED(svc.revenue)}</span>
+                  <span style={num}>{formatReportMoney(svc.revenue, settings)}</span>
                   <span style={{ ...num, color: '#64748b' }}>{pct(svc.booking_share)}</span>
                 </div>
               ))
@@ -913,7 +1282,7 @@ function ServicesPanel({ d }) {
 /* ═══════════════════════════════════════════════════════════
    REVENUE PANEL
 ═══════════════════════════════════════════════════════════ */
-function RevenuePanel({ d }) {
+function RevenuePanel({ d, settings }) {
   const s = d.summary,
     monthly = d.monthly_trend || [],
     bySvc = d.by_service || [];
@@ -925,20 +1294,25 @@ function RevenuePanel({ d }) {
       <Grid4>
         <Kpi
           label="Gross Revenue"
-          value={AED(s.gross_revenue)}
+          value={formatReportMoney(s.gross_revenue, settings)}
           sub={`${s.completed_bookings} jobs`}
           clr="#059669"
         />
-        <Kpi label="Outstanding" value={AED(s.outstanding)} sub="confirmed ahead" clr="#2563eb" />
+        <Kpi
+          label="Outstanding"
+          value={formatReportMoney(s.outstanding, settings)}
+          sub="confirmed ahead"
+          clr="#2563eb"
+        />
         <Kpi
           label="Lost (Cancellations)"
-          value={AED(s.lost_revenue)}
+          value={formatReportMoney(s.lost_revenue, settings)}
           sub="estimated"
           clr="#dc2626"
         />
         <Kpi
           label="Avg Booking Value"
-          value={AED(s.avg_booking_value)}
+          value={formatReportMoney(s.avg_booking_value, settings)}
           sub="per completed job"
           clr="#d97706"
         />
@@ -965,7 +1339,12 @@ function RevenuePanel({ d }) {
                   }}
                 >
                   <span style={{ fontSize: 10, fontWeight: 700, color: '#059669' }}>
-                    {Number(m.revenue) > 0 ? AED(m.revenue).replace('AED ', '') : '—'}
+                    {Number(m.revenue) > 0
+                      ? Number(m.revenue).toLocaleString('en-US', {
+                          minimumFractionDigits: 0,
+                          maximumFractionDigits: 0,
+                        })
+                      : '—'}
                   </span>
                   <div
                     style={{
@@ -1000,7 +1379,9 @@ function RevenuePanel({ d }) {
                   }}
                 >
                   <span style={{ color: brand.navy }}>{s.name}</span>
-                  <span style={{ color: PAL[i % PAL.length] }}>{AED(s.revenue)}</span>
+                  <span style={{ color: PAL[i % PAL.length] }}>
+                    {formatReportMoney(s.revenue, settings)}
+                  </span>
                 </div>
                 <Bar
                   pct={svcTot > 0 ? (s.revenue / svcTot) * 100 : 0}
@@ -1015,7 +1396,7 @@ function RevenuePanel({ d }) {
       <Grid3>
         <StatTile
           label="Projected (if all confirmed complete)"
-          value={AED(s.gross_revenue + s.outstanding)}
+          value={formatReportMoney(s.gross_revenue + s.outstanding, settings)}
           clr="#2563eb"
         />
         <StatTile
@@ -1029,7 +1410,7 @@ function RevenuePanel({ d }) {
         />
         <StatTile
           label="30% Win-back Estimate"
-          value={AED(s.lost_revenue * 0.3)}
+          value={formatReportMoney(s.lost_revenue * 0.3, settings)}
           suffix="recovery"
           clr="#d97706"
         />
@@ -1254,7 +1635,7 @@ function VolumeBarChart({ buckets }) {
   );
 }
 
-function GroupedBarChart({ weeks }) {
+function GroupedBarChart({ weeks, statusMap }) {
   if (!weeks?.length) return <Empty />;
   const W = 480,
     H = 240;
@@ -1269,10 +1650,22 @@ function GroupedBarChart({ weeks }) {
   const stepX = usableW / Math.max(weeks.length, 1);
 
   const colors = {
-    new: { hex: '#3b82f6', label: 'Pending / New' },
-    confirmed: { hex: '#f59e0b', label: 'Confirmed' },
-    completed: { hex: '#10b981', label: 'Completed' },
-    cancelled: { hex: '#ef4444', label: 'Cancelled' },
+    new: {
+      hex: statusMap?.pending?.hex || '#f59e0b',
+      label: statusMap?.pending?.label || 'Pending',
+    },
+    confirmed: {
+      hex: statusMap?.confirmed?.hex || '#3b82f6',
+      label: statusMap?.confirmed?.label || 'Confirmed',
+    },
+    completed: {
+      hex: statusMap?.completed?.hex || '#10b981',
+      label: statusMap?.completed?.label || 'Completed',
+    },
+    cancelled: {
+      hex: statusMap?.cancelled?.hex || '#ef4444',
+      label: statusMap?.cancelled?.label || 'Cancelled',
+    },
   };
 
   const toY = (v) => H - 52 - (v / mx) * (H - 72);

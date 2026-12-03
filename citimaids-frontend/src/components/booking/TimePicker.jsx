@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { formatSystemTime } from '../../utils/formatters';
 
 /**
  * Standard quick shortcuts for CitiMaids booking
@@ -13,10 +14,63 @@ export const DEFAULT_TIME_SLOTS = [
 ];
 
 /**
- * Operating hours: 7:00 AM (420 min) to 8:30 PM (1230 min)
+ * Operating hours: 8:00 AM (480 min) to 8:00 PM (1200 min) Gulf Standard Time (GST, UTC+4)
  */
-export const OPERATING_HOURS_START = 7 * 60; // 7:00 AM
-export const OPERATING_HOURS_END = 20 * 60 + 30; // 8:30 PM
+export const OPERATING_HOURS_START = 8 * 60; // 8:00 AM
+export const OPERATING_HOURS_END = 20 * 60; // 8:00 PM
+
+/**
+ * Minimum lead buffer in minutes for same-day bookings in the UAE (2 hours = 120 minutes).
+ * Gives cleaning specialists travel time across distant UAE communities
+ * (e.g., Dubai Marina to Mirdif, Al Reem Island to Khalifa City) and advance registration
+ * for gated building security passes.
+ */
+export const SAME_DAY_BUFFER_MINUTES = 120; // 2 hours
+
+/**
+ * Gulf Standard Time (GST, UTC+4) helper.
+ * Accurately extracts the current date and time in Asia/Dubai, regardless of client device timezone.
+ */
+export function getNowGST() {
+  const now = new Date();
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dubai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(now);
+  const map = {};
+  for (const { type, value } of parts) {
+    map[type] = value;
+  }
+  const year = parseInt(map.year, 10);
+  const month = parseInt(map.month, 10);
+  const day = parseInt(map.day, 10);
+  const hour = parseInt(map.hour, 10);
+  const minute = parseInt(map.minute, 10);
+  const ymd = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    minutesFromMidnight: hour * 60 + minute,
+    ymd,
+  };
+}
+
+/**
+ * Returns today's date string (YYYY-MM-DD) in Gulf Standard Time (Asia/Dubai).
+ */
+export function getTodayGST() {
+  return getNowGST().ymd;
+}
 
 /**
  * Parse time string (e.g. "9:00 AM", "10:30 PM") into minutes from midnight
@@ -41,7 +95,7 @@ export function parseTimeToMinutes(timeStr) {
 }
 
 /**
- * Check if a time string is within CitiMaids operating hours (7:00 AM to 8:30 PM)
+ * Check if a time string is within CitiMaids operating hours (8:00 AM to 8:00 PM GST)
  */
 export function isTimeWithinWorkingHours(timeStr) {
   const minutes = parseTimeToMinutes(timeStr);
@@ -60,22 +114,48 @@ export function formatTime12(hours, minutes, period) {
 }
 
 /**
- * Check if a given time slot has already passed for today
+ * Check if a given time slot has already passed for today (or falls within the 2-hour minimum lead buffer),
+ * evaluated strictly in Gulf Standard Time (GST, UTC+4).
  */
-export function isSlotPassedToday(dateStr, timeStr) {
+export function isSlotPassedToday(dateStr, timeStr, bufferMinutes = SAME_DAY_BUFFER_MINUTES) {
   if (!dateStr || !timeStr) return false;
-  const now = new Date();
-  const todayYMD = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  if (dateStr !== todayYMD) return false;
+  const nowGst = getNowGST();
+
+  // If selected date is prior to today in GST, the slot has passed
+  if (dateStr < nowGst.ymd) return true;
 
   const slotMinutes = parseTimeToMinutes(timeStr);
   if (slotMinutes === null) return false;
 
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  return slotMinutes <= currentMinutes;
+  const parts = String(dateStr)
+    .slice(0, 10)
+    .split('-')
+    .map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return dateStr === nowGst.ymd && slotMinutes < nowGst.minutesFromMidnight + bufferMinutes;
+  }
+
+  const slotUtcDay = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  const nowUtcDay = Date.UTC(nowGst.year, nowGst.month - 1, nowGst.day);
+  const diffDays = Math.round((slotUtcDay - nowUtcDay) / 86400000);
+  const slotOffsetMinutes = diffDays * 1440 + slotMinutes;
+
+  return slotOffsetMinutes < nowGst.minutesFromMidnight + bufferMinutes;
 }
 
-export default function TimePicker({ value, onChange, selectedDate, slots = DEFAULT_TIME_SLOTS }) {
+export default function TimePicker({
+  value,
+  onChange,
+  selectedDate,
+  slots = DEFAULT_TIME_SLOTS,
+  minAdvanceHours = 2,
+  timeFormat = '12h',
+}) {
+  const leadHours = Math.max(
+    0,
+    Number.isFinite(Number(minAdvanceHours)) ? Number(minAdvanceHours) : 2
+  );
+  const bufferMinutes = leadHours * 60;
   const isCustomTime = value && !slots.includes(value);
   const [showCustomPicker, setShowCustomPicker] = useState(() => isCustomTime);
 
@@ -100,6 +180,20 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
   const [inlineError, setInlineError] = useState(null);
   const [justApplied, setJustApplied] = useState(false);
 
+  const isApplied = useMemo(() => {
+    if (!value) return false;
+    const rawH = String(hourInput || '').trim();
+    const rawM = String(minuteInput || '').trim();
+    if (!rawH || !rawM) return false;
+    const numH = parseInt(rawH, 10);
+    const numM = parseInt(rawM, 10);
+    if (isNaN(numH) || isNaN(numM) || numH < 1 || numH > 12 || numM < 0 || numM > 59) {
+      return false;
+    }
+    const typedFormatted = formatTime12(numH, numM, periodInput);
+    return value.trim().toLowerCase() === typedFormatted.trim().toLowerCase();
+  }, [value, hourInput, minuteInput, periodInput]);
+
   const minuteInputRef = useRef(null);
 
   // Sync state if value changes externally
@@ -119,16 +213,18 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
     if (!value) return;
     if (!isTimeWithinWorkingHours(value)) {
       setInlineError(
-        'CitiMaids operating hours are 7:00 AM – 8:30 PM. Please enter a time within working hours.'
+        'CitiMaids operating hours are 8:00 AM – 8:00 PM (GST). Please enter a time within working hours.'
       );
       return;
     }
-    if (isSlotPassedToday(selectedDate, value)) {
-      setInlineError('Selected time has already passed for today. Please select an upcoming slot.');
+    if (isSlotPassedToday(selectedDate, value, bufferMinutes)) {
+      setInlineError(
+        `Selected time is unavailable (requires at least ${leadHours} hour${leadHours === 1 ? '' : 's'} advance notice). Please select a later slot.`
+      );
       return;
     }
     setInlineError(null);
-  }, [selectedDate, value]);
+  }, [selectedDate, value, bufferMinutes, leadHours]);
 
   /**
    * Validate user-typed time and update parent only if valid
@@ -158,17 +254,19 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
     const formattedTime = formatTime12(numH, numM, p);
     const minutesFromMidnight = parseTimeToMinutes(formattedTime);
 
-    // Enforce working hours strictly: 7:00 AM to 8:30 PM
+    // Enforce working hours strictly: 8:00 AM to 8:00 PM (GST)
     if (minutesFromMidnight < OPERATING_HOURS_START || minutesFromMidnight > OPERATING_HOURS_END) {
       setInlineError(
-        'CitiMaids operating hours are 7:00 AM – 8:30 PM. We do not accept bookings outside working hours.'
+        'CitiMaids operating hours are 8:00 AM – 8:00 PM (GST). We do not accept bookings outside working hours.'
       );
       return;
     }
 
-    // Check if time has passed for today
-    if (isSlotPassedToday(selectedDate, formattedTime)) {
-      setInlineError('This time has already passed for today. Please enter an upcoming time.');
+    // Check if time has passed for lead notice window
+    if (isSlotPassedToday(selectedDate, formattedTime, bufferMinutes)) {
+      setInlineError(
+        `Selected time is unavailable (minimum ${leadHours}-hour advance notice required). Please select a later slot or date.`
+      );
       return;
     }
 
@@ -208,14 +306,22 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
   };
 
   const handleSelectQuickSlot = (slot) => {
-    if (isSlotPassedToday(selectedDate, slot)) {
-      setInlineError(`The ${slot} slot has already passed for today. Please select a later time.`);
+    if (isSlotPassedToday(selectedDate, slot, bufferMinutes)) {
+      setInlineError(
+        `The ${formatSystemTime(slot, { time_format: timeFormat })} slot is unavailable (minimum ${leadHours}-hour advance notice required). Please select a later slot.`
+      );
       return;
     }
     setInlineError(null);
     setJustApplied(false);
     onChange(slot);
   };
+
+  const allQuickSlotsPassed = useMemo(() => {
+    return (
+      slots.length > 0 && slots.every((s) => isSlotPassedToday(selectedDate, s, bufferMinutes))
+    );
+  }, [slots, selectedDate, bufferMinutes]);
 
   return (
     <div style={{ marginTop: 24 }}>
@@ -238,7 +344,8 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
         {slots.map((t) => {
           const isActive = value === t;
-          const isPassed = isSlotPassedToday(selectedDate, t);
+          const isPassed = isSlotPassedToday(selectedDate, t, bufferMinutes);
+          const displayLabel = formatSystemTime(t, { time_format: timeFormat });
 
           return (
             <button
@@ -277,9 +384,9 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                   e.currentTarget.style.background = '#ffffff';
                 }
               }}
-              aria-label={`Select time slot ${t}${isPassed ? ' (Already passed)' : ''}`}
+              aria-label={`Select time slot ${displayLabel}${isPassed ? ' (Already passed)' : ''}`}
             >
-              <div>{t}</div>
+              <div>{displayLabel}</div>
               {isPassed && (
                 <div
                   style={{
@@ -297,6 +404,44 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
           );
         })}
       </div>
+
+      {/* Same-day notice if all standard slots have concluded */}
+      {allQuickSlotsPassed && (
+        <div
+          style={{
+            marginTop: 10,
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: '#f8fafc',
+            border: '1px solid #e2e8f0',
+            fontSize: 12,
+            color: '#64748b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <svg
+            width="15"
+            height="15"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="#64748b"
+            strokeWidth="2"
+            style={{ flexShrink: 0 }}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          <span>
+            No quick slots are available on the selected date ({leadHours}-hour advance notice
+            required). Pick an upcoming date or enter a later time below.
+          </span>
+        </div>
+      )}
 
       {/* ── "Choose a different time" Drop Button (Matching services accordion style) ── */}
       <div style={{ marginTop: 14 }}>
@@ -396,7 +541,7 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
             >
               <span>Enter Preferred Time</span>
               <span style={{ fontSize: 11, fontWeight: 600, color: '#64748b' }}>
-                Working Hours: 7:00 AM – 8:30 PM
+                Working Hours: 8:00 AM – 8:00 PM (GST)
               </span>
             </div>
 
@@ -581,16 +726,18 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                     padding: '0 18px',
                     borderRadius: 10,
                     border: 'none',
-                    background: justApplied
-                      ? '#059669'
-                      : 'linear-gradient(135deg, #0A2342, #1E3A8A)',
+                    background:
+                      isApplied || justApplied
+                        ? '#059669'
+                        : 'linear-gradient(135deg, #0A2342, #1E3A8A)',
                     color: '#ffffff',
                     fontSize: 13,
                     fontWeight: 700,
                     cursor: 'pointer',
-                    boxShadow: justApplied
-                      ? '0 2px 8px rgba(5,150,105,0.25)'
-                      : '0 2px 8px rgba(10,35,66,0.15)',
+                    boxShadow:
+                      isApplied || justApplied
+                        ? '0 2px 8px rgba(5,150,105,0.25)'
+                        : '0 2px 8px rgba(10,35,66,0.15)',
                     transition: 'all 0.2s ease',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -602,9 +749,9 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                   onMouseLeave={(e) => {
                     e.currentTarget.style.opacity = '1';
                   }}
-                  aria-label="Apply preferred time"
+                  aria-label={isApplied || justApplied ? 'Time applied' : 'Apply preferred time'}
                 >
-                  {justApplied ? (
+                  {isApplied || justApplied ? (
                     <>
                       <svg
                         width="15"
@@ -616,7 +763,7 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                       >
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
-                      <span>Applied ✓</span>
+                      <span>Applied</span>
                     </>
                   ) : (
                     <span>Apply Time</span>
@@ -624,62 +771,6 @@ export default function TimePicker({ value, onChange, selectedDate, slots = DEFA
                 </button>
               </div>
             </div>
-
-            {/* Helper guidance: prompts user to tap Apply Time to reflect */}
-            {hourInput && minuteInput && !justApplied && (
-              <div
-                style={{
-                  marginTop: 10,
-                  fontSize: 11,
-                  color: '#2563eb',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  style={{ flexShrink: 0 }}
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3" />
-                </svg>
-                <span>Tap "Apply Time" to reflect this preferred time in your order summary.</span>
-              </div>
-            )}
-
-            {justApplied && (
-              <div
-                style={{
-                  marginTop: 10,
-                  fontSize: 11,
-                  color: '#059669',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                }}
-              >
-                <svg
-                  width="13"
-                  height="13"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  style={{ flexShrink: 0 }}
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                <span>Preferred time applied and reflected in your order summary!</span>
-              </div>
-            )}
           </div>
         </div>
       </div>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 
 class ClientController extends Controller
@@ -13,17 +14,39 @@ class ClientController extends Controller
         $query = Client::query()
             ->select('clients.*')
             ->selectRaw('(SELECT COUNT(*) FROM bookings WHERE bookings.client_id = clients.id) as bookings_count')
-            ->selectRaw('(SELECT MAX(preferred_date) FROM bookings WHERE bookings.client_id = clients.id) as last_booking_date');
+            ->selectRaw('(SELECT MAX(preferred_date) FROM bookings WHERE bookings.client_id = clients.id) as last_booking_date')
+            ->selectRaw('COALESCE((SELECT SUM(total_amount) FROM bookings WHERE bookings.client_id = clients.id), 0) as total_spend');
 
         $sortBy = $request->input('sort_by', 'created_at');
         $sortDir = $request->input('sort_dir', 'desc');
 
         if ($sortBy === 'bookings_count') {
             $query->orderByRaw("(SELECT COUNT(*) FROM bookings WHERE bookings.client_id = clients.id) $sortDir");
+        } elseif ($sortBy === 'total_spend') {
+            $query->orderByRaw("(SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE bookings.client_id = clients.id) $sortDir");
         } elseif ($sortBy === 'name') {
             $query->orderBy('clients.name', $sortDir);
         } else {
             $query->orderBy('clients.created_at', $sortDir);
+        }
+
+        if ($request->filled('emirate') && $request->emirate !== 'all') {
+            $emirate = $request->emirate;
+            $query->where(function ($q) use ($emirate) {
+                $q->where('clients.address', 'like', "%{$emirate}%")
+                    ->orWhereRaw('EXISTS (SELECT 1 FROM bookings WHERE bookings.client_id = clients.id AND bookings.address LIKE ?)', ["%{$emirate}%"]);
+            });
+        }
+
+        if ($request->filled('client_type') && $request->client_type !== 'all') {
+            $type = $request->client_type;
+            if ($type === 'repeat') {
+                $query->has('bookings', '>=', 2);
+            } elseif ($type === 'first_time') {
+                $query->has('bookings', '=', 1);
+            } elseif ($type === 'no_bookings') {
+                $query->doesntHave('bookings');
+            }
         }
 
         if ($request->filled('search')) {
@@ -39,7 +62,7 @@ class ClientController extends Controller
             return response()->json($query->get());
         }
 
-        $perPage = min((int) $request->get('per_page', 15), 100);
+        $perPage = Setting::resolvePerPage($request, 15);
 
         return response()->json($query->paginate($perPage));
     }

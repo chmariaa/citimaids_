@@ -11,6 +11,7 @@ export default function ActionMenu({
   disabled = false,
   title = 'More options',
   size = 32,
+  ghost = false,
 }) {
   const [open, setOpen] = useState(false);
   const [coords, setCoords] = useState({ top: 0, bottom: 0, right: 0, openUpward: false });
@@ -118,8 +119,8 @@ export default function ActionMenu({
           width: size,
           height: size,
           borderRadius: 8,
-          border: open ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-          background: open ? '#eff6ff' : '#ffffff',
+          border: open ? '1.5px solid #2563eb' : ghost ? 'none' : '1px solid #e2e8f0',
+          background: open ? '#eff6ff' : ghost ? 'transparent' : '#ffffff',
           color: open ? '#1d4ed8' : '#64748b',
           display: 'inline-flex',
           alignItems: 'center',
@@ -127,26 +128,34 @@ export default function ActionMenu({
           cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.45 : 1,
           transition: 'all 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
-          boxShadow: open ? '0 0 0 3px rgba(37, 99, 235, 0.12)' : '0 1px 2px rgba(0, 0, 0, 0.04)',
+          boxShadow: open
+            ? '0 0 0 3px rgba(37, 99, 235, 0.12)'
+            : ghost
+              ? 'none'
+              : '0 1px 2px rgba(0, 0, 0, 0.04)',
           outline: 'none',
           flexShrink: 0,
         }}
         onMouseEnter={(e) => {
           if (!disabled && !open) {
-            e.currentTarget.style.background = '#f8fafc';
-            e.currentTarget.style.borderColor = '#cbd5e1';
+            e.currentTarget.style.background = '#f1f5f9';
+            if (!ghost) e.currentTarget.style.borderColor = '#cbd5e1';
             e.currentTarget.style.color = '#0f172a';
-            e.currentTarget.style.transform = 'translateY(-1px)';
-            e.currentTarget.style.boxShadow = '0 3px 8px rgba(0, 0, 0, 0.06)';
+            if (!ghost) {
+              e.currentTarget.style.transform = 'translateY(-1px)';
+              e.currentTarget.style.boxShadow = '0 3px 8px rgba(0, 0, 0, 0.06)';
+            }
           }
         }}
         onMouseLeave={(e) => {
           if (!open) {
-            e.currentTarget.style.background = '#ffffff';
-            e.currentTarget.style.borderColor = '#e2e8f0';
+            e.currentTarget.style.background = ghost ? 'transparent' : '#ffffff';
+            if (!ghost) e.currentTarget.style.borderColor = '#e2e8f0';
             e.currentTarget.style.color = '#64748b';
-            e.currentTarget.style.transform = 'translateY(0)';
-            e.currentTarget.style.boxShadow = '0 1px 2px rgba(0, 0, 0, 0.04)';
+            if (!ghost) {
+              e.currentTarget.style.transform = 'translateY(0)';
+              e.currentTarget.style.boxShadow = '0 1px 2px rgba(0, 0, 0, 0.04)';
+            }
           }
         }}
       >

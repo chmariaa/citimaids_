@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
 import api from '../api/axios';
+import { DEFAULT_BOOKING_STATUSES } from '../utils/bookingStatuses';
+import { DEFAULT_BOOKING_FORM_FIELDS } from '../utils/bookingForm';
+
+const SETTINGS_UPDATED_EVENT = 'citimaids:settings-updated';
 
 const DEFAULT_SETTINGS = {
   business_name: 'CitiMaids Cleaning Services',
@@ -17,9 +21,33 @@ const DEFAULT_SETTINGS = {
   homes_cleaned_base: '500',
   completed_cleanings_count: '504',
   booking_time_slots: '8:00 AM, 10:00 AM, 12:00 PM, 2:00 PM, 4:00 PM, 6:00 PM',
+  booking_statuses: JSON.stringify(DEFAULT_BOOKING_STATUSES),
+  booking_form_fields: JSON.stringify(DEFAULT_BOOKING_FORM_FIELDS),
+  notification_preferences: JSON.stringify({
+    email_new_booking: true,
+    email_status_change: true,
+    email_booking_reminder: false,
+    sms_new_booking: false,
+    sms_status_change: false,
+    daily_digest: true,
+    weekly_report: false,
+    notify_client_on_confirm: true,
+    notify_client_on_complete: true,
+  }),
   active_cities: 'Abu Dhabi, Dubai, Sharjah',
+  session_timeout_minutes: '60',
   timezone: 'Asia/Dubai',
+  language: 'en',
   currency: 'AED',
+  currency_symbol: 'AED',
+  date_format: 'MMM DD, YYYY',
+  time_format: '12h',
+  items_per_page: '10',
+  maintenance_mode: 'false',
+  allow_registrations: 'true',
+  max_bookings_per_day: '20',
+  advance_booking_days: '60',
+  min_advance_hours: '2',
 };
 
 let globalSettings = DEFAULT_SETTINGS;
@@ -28,6 +56,9 @@ let globalSettingsPromise = null;
 export function clearSettingsCache() {
   globalSettings = DEFAULT_SETTINGS;
   globalSettingsPromise = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SETTINGS_UPDATED_EVENT));
+  }
 }
 
 export function useSettings() {
@@ -36,29 +67,47 @@ export function useSettings() {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (globalSettings && globalSettings !== DEFAULT_SETTINGS) {
-      return;
+    let active = true;
+
+    const loadSettings = () => {
+      if (!globalSettingsPromise) {
+        globalSettingsPromise = api.get('/settings').then((res) => {
+          const merged = { ...DEFAULT_SETTINGS, ...res.data };
+          globalSettings = merged;
+          return merged;
+        });
+      }
+
+      globalSettingsPromise
+        .then((data) => {
+          if (!active) return;
+          setSettings(data);
+          setLoading(false);
+        })
+        .catch((err) => {
+          console.warn('useSettings fetch error (using defaults):', err);
+          if (!active) return;
+          setError(err);
+          setLoading(false);
+          globalSettingsPromise = null;
+        });
+    };
+
+    if (globalSettings === DEFAULT_SETTINGS) {
+      loadSettings();
     }
 
-    if (!globalSettingsPromise) {
-      globalSettingsPromise = api.get('/settings').then((res) => {
-        const merged = { ...DEFAULT_SETTINGS, ...res.data };
-        globalSettings = merged;
-        return merged;
-      });
+    const onUpdated = () => loadSettings();
+    if (typeof window !== 'undefined') {
+      window.addEventListener(SETTINGS_UPDATED_EVENT, onUpdated);
     }
 
-    globalSettingsPromise
-      .then((data) => {
-        setSettings(data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.warn('useSettings fetch error (using defaults):', err);
-        setError(err);
-        setLoading(false);
-        globalSettingsPromise = null;
-      });
+    return () => {
+      active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(SETTINGS_UPDATED_EVENT, onUpdated);
+      }
+    };
   }, []);
 
   return { settings, loading, error };

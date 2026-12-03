@@ -15,6 +15,7 @@ class AdminSeeder extends Seeder
                 'name' => 'Admin',
                 'password' => env('ADMIN_PASSWORD', 'Citimaids@admin!$123'),
                 'role' => 'admin',
+                'status' => 'active',
             ]
         );
     }

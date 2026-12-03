@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\Setting;
 use App\Models\Transaction;
 use App\Services\AdcbPacePayService;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +18,18 @@ class PaymentController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $sortDir = strtolower($request->get('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
-            ->orderBy('created_at', $sortDir);
+        $sortDirRaw = strtolower($request->get('sort_dir', 'desc'));
+        if ($sortDirRaw === 'amount_desc') {
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('amount', 'desc');
+        } elseif ($sortDirRaw === 'amount_asc') {
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('amount', 'asc');
+        } else {
+            $sortDir = $sortDirRaw === 'asc' ? 'asc' : 'desc';
+            $query = Payment::with(['booking.service', 'booking.processedBy', 'booking.details.service', 'client', 'transactions'])
+                ->orderBy('created_at', $sortDir);
+        }
 
         // ── Filters ──
         if ($request->filled('service_id') && $request->service_id !== 'all') {
@@ -27,8 +37,8 @@ class PaymentController extends Controller
         }
         if ($request->filled('status')) {
             $status = $request->status;
-            if ($status === 'unpaid' || $status === 'failed') {
-                $query->whereIn('status', ['unpaid', 'failed']);
+            if ($status === 'unpaid' || $status === 'failed' || $status === 'pending') {
+                $query->whereIn('status', ['unpaid', 'failed', 'pending']);
             } else {
                 $query->where('status', $status);
             }
@@ -62,7 +72,7 @@ class PaymentController extends Controller
             });
         }
 
-        $payments = $query->paginate($request->get('per_page', 15));
+        $payments = $query->paginate(Setting::resolvePerPage($request, 15));
 
         return response()->json($payments);
     }
@@ -105,11 +115,12 @@ class PaymentController extends Controller
         $paymentMethod = $request->payment_method ?? 'cash';
 
         // Create payment record
+        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
         $payment = Payment::create([
             'booking_id' => $booking->id,
             'client_id' => $booking->client_id,
             'amount' => $amount,
-            'currency' => 'AED',
+            'currency' => $currency,
             'payment_method' => $paymentMethod,
             'status' => 'unpaid',
             'reference_number' => Payment::generateReference(),

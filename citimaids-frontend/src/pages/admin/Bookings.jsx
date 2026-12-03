@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import {
@@ -9,131 +10,47 @@ import {
   card,
   solidBtn as solidBtnBase,
   outlineBtn as outlineBtnBase,
+  tabBtn,
   searchBar,
   searchInput,
   idBadge,
-  statusBadge,
   avatar,
   inputStyle as inputStyleBase,
   selectStyle as selectStyleBase,
+  getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
+import { notifyBookingsUpdated } from '../../utils/bookingSync';
+import { BOOKING_STATUS_KEYS, getBookingStatusMap } from '../../utils/bookingStatuses';
 import PrintManifestModal from './PrintManifestModal';
 import ActionMenu from './ActionMenu';
+import AdminToast from '../../components/AdminToast';
+import { useSettings } from '../../hooks/useSettings';
+import {
+  formatCurrency,
+  formatSystemDate,
+  getCurrencyMeta,
+  getItemsPerPage,
+} from '../../utils/formatters';
+import { parseActiveCities } from '../../utils/bookingForm';
+import {
+  formatUAEPhone,
+  autoCompleteGmail,
+  extractCustomerNote,
+  extractMetadataPrefix,
+  extractBookingTime,
+  CustomSelect,
+  CustomTimePicker,
+} from './BookingEditComponents';
 
-/**
- * ── Status Tab Filter Box Configurations ──
- * Provides distinct visual color themes (background, border, text, badge, and indicator dot)
- * for each status box (All, Pending, Confirmed, Completed, Cancelled).
- * Both inactive and active states are clearly styled so users can immediately distinguish them.
- */
-const STATUS_TABS_CONFIG = {
-  all: {
-    label: 'All',
-    dotColor: '#0A2342',
-    // Inactive: Crisp slate-tinted box so it is visible and defined
-    inactive: {
-      bg: '#f8fafc',
-      border: '#cbd5e1',
-      text: '#1e293b',
-      badgeBg: '#e2e8f0',
-      badgeText: '#0f172a',
-    },
-    // Active: Citimaids signature navy brand gradient
-    active: {
-      bg: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
-      border: '#0A2342',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.22)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(10, 35, 66, 0.25)',
-    },
-  },
-  pending: {
-    label: 'Pending',
-    dotColor: '#d97706',
-    // Inactive: Warm soft amber/yellow box so the user can easily see it
-    inactive: {
-      bg: '#fffbeb',
-      border: '#fcd34d',
-      text: '#b45309',
-      badgeBg: '#fef3c7',
-      badgeText: '#92400e',
-    },
-    // Active: Vibrant amber gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #d97706 0%, #b45309 100%)',
-      border: '#d97706',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(217, 119, 6, 0.35)',
-    },
-  },
-  confirmed: {
-    label: 'Confirmed',
-    dotColor: '#2563eb',
-    // Inactive: Soft royal blue box
-    inactive: {
-      bg: '#eff6ff',
-      border: '#93c5fd',
-      text: '#1d4ed8',
-      badgeBg: '#dbeafe',
-      badgeText: '#1e40af',
-    },
-    // Active: Royal blue gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-      border: '#2563eb',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
-    },
-  },
-  completed: {
-    label: 'Completed',
-    dotColor: '#059669',
-    // Inactive: Soft emerald green box
-    inactive: {
-      bg: '#ecfdf5',
-      border: '#86efac',
-      text: '#047857',
-      badgeBg: '#d1fae5',
-      badgeText: '#065f46',
-    },
-    // Active: Emerald green gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
-      border: '#059669',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(5, 150, 105, 0.35)',
-    },
-  },
-  cancelled: {
-    label: 'Cancelled',
-    dotColor: '#dc2626',
-    // Inactive: Soft rose-red box
-    inactive: {
-      bg: '#fef2f2',
-      border: '#fca5a5',
-      text: '#b91c1c',
-      badgeBg: '#fee2e2',
-      badgeText: '#991b1b',
-    },
-    // Active: Crimson red gradient with glow
-    active: {
-      bg: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-      border: '#dc2626',
-      text: '#ffffff',
-      badgeBg: 'rgba(255, 255, 255, 0.28)',
-      badgeText: '#ffffff',
-      shadow: '0 4px 14px rgba(220, 38, 38, 0.35)',
-    },
-  },
-};
+/* Status tabs matching Services tab layout with counts (Blue brand palette only, matching Services section) */
+const STATUS_TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'confirmed', label: 'Confirmed' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
 
 const serviceColors = {
   'Home Cleaning': '#059669',
@@ -145,7 +62,39 @@ const serviceColors = {
   'Move-in / Move-out Cleaning': '#dc2626',
 };
 
-const avatarColors = ['#2563eb', '#7c3aed', '#ec4899', '#d97706', '#059669', '#0891b2'];
+// Category color config — mirrors Services.jsx CATEGORY_CONFIG exactly
+const BOOKING_CATEGORY_CONFIG = {
+  residential: {
+    label: 'Residential',
+    dot: '#059669',
+    color: '#065f46',
+    bg: '#ecfdf5',
+    border: '#a7f3d0',
+  },
+  commercial: {
+    label: 'Commercial',
+    dot: '#2563eb',
+    color: '#1e40af',
+    bg: '#eff6ff',
+    border: '#bfdbfe',
+  },
+  specialized: {
+    label: 'Specialized',
+    dot: '#7c3aed',
+    color: '#5b21b6',
+    bg: '#f5f3ff',
+    border: '#ddd6fe',
+  },
+  maintenance: {
+    label: 'Maintenance',
+    dot: '#d97706',
+    color: '#92400e',
+    bg: '#fffbeb',
+    border: '#fde68a',
+  },
+};
+// Fallback for unknown category
+const DEFAULT_CATEGORY_CFG = { dot: '#6366f1', color: '#3730a3', bg: '#eef2ff', border: '#c7d2fe' };
 
 const TIME_SLOTS = [
   'Morning (08:00 - 12:00)',
@@ -154,9 +103,70 @@ const TIME_SLOTS = [
   'Custom Time',
 ];
 
+// Smart phone number auto-formatter (UAE & International)
+const formatPhoneNumber = (value) => {
+  if (!value) return '';
+  const hasPlus = value.startsWith('+');
+  let digits = value.replace(/\D/g, '');
+
+  if (digits.length === 0) {
+    return hasPlus ? '+' : '';
+  }
+
+  // If user starts with 05... or 971...
+  if (digits.startsWith('05')) {
+    digits = digits.slice(1);
+  } else if (digits.startsWith('971')) {
+    digits = digits.slice(3);
+  }
+
+  // UAE mobile format: +971 50 000 0000
+  if (digits.startsWith('5') || (!hasPlus && digits.length <= 9)) {
+    if (digits.length <= 2) return `+971 ${digits}`;
+    if (digits.length <= 5) return `+971 ${digits.slice(0, 2)} ${digits.slice(2)}`;
+    return `+971 ${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5, 9)}`;
+  }
+
+  // Generic international format
+  if (digits.length <= 3) return `+${digits}`;
+  if (digits.length <= 6) return `+${digits.slice(0, 3)} ${digits.slice(3)}`;
+  if (digits.length <= 9) return `+${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  return `+${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9, 13)}`;
+};
+
+// Assemble time string from hour, minute, and period
+const formatTimeBox = (hour, minute, period, is12H) => {
+  if (!hour && !minute) return '';
+  const h = hour ? hour.padStart(2, '0') : '12';
+  const m = minute ? minute.padStart(2, '0') : '00';
+  if (is12H) {
+    return `${h}:${m} ${period || 'AM'}`;
+  }
+  return `${h}:${m}`;
+};
+
 export default function Bookings() {
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Settings for time format (12h vs 24h) and dynamic booking statuses
+  const { settings } = useSettings();
+  const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+  const BOOKING_STATUS_CONFIG = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+  const statusTabs = useMemo(
+    () => [
+      { key: 'all', label: 'All' },
+      ...BOOKING_STATUS_KEYS.map((key) => ({
+        key,
+        label: BOOKING_STATUS_CONFIG[key]?.label || key,
+      })),
+    ],
+    [BOOKING_STATUS_CONFIG]
+  );
 
   // Table state
   const [bookings, setBookings] = useState([]);
@@ -184,8 +194,7 @@ export default function Bookings() {
     email: '',
     serviceId: '',
     preferredDate: new Date().toISOString().split('T')[0],
-    timeSlot: 'Morning (08:00 - 12:00)',
-    customTime: '',
+    preferredTime: '09:00 AM',
     address: '',
     status: 'pending',
     totalAmount: '',
@@ -209,14 +218,53 @@ export default function Bookings() {
   // Print Manifest Modal state
   const [printManifestBooking, setPrintManifestBooking] = useState(null);
 
-  // Sort & Filters Modal state
-  const [filterModal, setFilterModal] = useState(false);
+  // Refresh button hover state
+  const [refreshHovered, setRefreshHovered] = useState(false);
+
+  // Contextual dropdown menu anchor state (for Portal-based positioning outside table)
+  const [menuAnchor, setMenuAnchor] = useState(null); // { id, booking, rect }
+
+  // Quick Status change state
+  const [statusMenuAnchor, setStatusMenuAnchor] = useState(null); // { id, booking, rect }
+  const [statusModal, setStatusModal] = useState(null); // { booking, newStatus }
+  const [statusUpdating, setStatusUpdating] = useState(false);
+
+  // Sort & Filters Dropdown state (inline dropdown matching Citimaids theme)
+  const [filterBoxOpen, setFilterBoxOpen] = useState(false);
+  const filterBoxRef = useRef(null);
   const [filters, setFilters] = useState({
     sort_by: 'created_at',
     sort_dir: 'desc',
-    payment_status: 'all',
+    status: 'all',
     service_id: 'all',
+    emirate: 'all',
   });
+  // Draft filter values inside dropdown
+  // draftSort encodes both field + direction as a single value, e.g. 'preferred_date_asc'
+  const [draftSort, setDraftSort] = useState('created_at_desc');
+  const [draftStatus, setDraftStatus] = useState('all');
+  const [draftServiceId, setDraftServiceId] = useState('all');
+  const [draftEmirate, setDraftEmirate] = useState('all');
+
+  // Close filter dropdown on click outside or escape key press
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (filterBoxRef.current && !filterBoxRef.current.contains(e.target)) {
+        setFilterBoxOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setFilterBoxOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   /**
    * Debounce search input changes by 350ms so user typing doesn't trigger
@@ -238,7 +286,7 @@ export default function Bookings() {
    */
   useEffect(() => {
     fetchBookings();
-  }, [activeTab, debouncedSearch, page, filters]);
+  }, [activeTab, debouncedSearch, page, filters, settings?.items_per_page]);
 
   // Handle incoming navigation with openNewBooking flag (e.g. from Dashboard)
   useEffect(() => {
@@ -282,14 +330,16 @@ export default function Bookings() {
   const fetchBookings = async () => {
     setLoading(true);
     try {
-      const params = { page };
-      if (activeTab !== 'all') params.status = activeTab;
+      const params = { page, per_page: getItemsPerPage(settings, 15) };
+      const effectiveStatus =
+        filters.status !== 'all' ? filters.status : activeTab !== 'all' ? activeTab : null;
+      if (effectiveStatus) params.status = effectiveStatus;
       if (debouncedSearch) params.search = debouncedSearch;
       // Sort & Filter params
       if (filters.sort_by !== 'created_at') params.sort_by = filters.sort_by;
       if (filters.sort_dir !== 'desc') params.sort_dir = filters.sort_dir;
-      if (filters.payment_status !== 'all') params.payment_status = filters.payment_status;
       if (filters.service_id !== 'all') params.service_id = filters.service_id;
+      if (filters.emirate !== 'all') params.emirate = filters.emirate;
       const res = await api.get('/bookings', { params });
       setBookings(res.data.data || []);
       setMeta(res.data);
@@ -346,6 +396,11 @@ export default function Bookings() {
       return;
     }
 
+    if (form.email.trim() && !form.email.includes('@')) {
+      setFormError('Please enter a valid email address containing an "@" symbol.');
+      return;
+    }
+
     if (!form.serviceId) {
       setFormError('Please choose a service.');
       return;
@@ -363,27 +418,24 @@ export default function Bookings() {
 
     setFormSubmitting(true);
     try {
-      const timeDesc =
-        form.timeSlot === 'Custom Time'
-          ? form.customTime.trim()
-            ? `Time: ${form.customTime.trim()}`
-            : ''
-          : form.timeSlot
-            ? `Slot: ${form.timeSlot}`
-            : '';
+      const timeDesc = form.preferredTime ? form.preferredTime.trim() : '';
 
-      const fullNotes = [timeDesc, form.notes.trim()].filter(Boolean).join(' | ') || null;
+      const fullNotes =
+        [timeDesc ? `Time: ${timeDesc}` : '', form.notes.trim()].filter(Boolean).join(' | ') ||
+        null;
 
       const payload = {
         name: form.name.trim(),
         contact_number: form.contactNumber.trim(),
         service_id: Number(form.serviceId),
         preferred_date: form.preferredDate,
+        preferred_time: timeDesc || undefined,
+        time: timeDesc || undefined,
         address: form.address.trim(),
         status: form.status,
         total_amount: form.totalAmount ? Number(form.totalAmount) : undefined,
-        payment_status: form.paymentStatus,
-        payment_method: form.paymentMethod,
+        payment_status: 'unpaid',
+        payment_method: 'Cash on Completion',
         notes: fullNotes,
       };
 
@@ -399,6 +451,7 @@ export default function Bookings() {
       showToast(`Booking ${refStr} created successfully!`, 'success');
       setShowNewModal(false);
       setForm(defaultForm);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error creating booking:', err);
@@ -423,27 +476,8 @@ export default function Bookings() {
       loadModalData();
     }
 
-    // Parse time slot / custom time from notes if stored as "Slot: ... | notes" or "Time: ... | notes"
-    let initialSlot = 'Morning (08:00 - 12:00)';
-    let initialCustomTime = '';
-    let cleanedNotes = b.notes || '';
-
-    if (cleanedNotes.startsWith('Slot: ')) {
-      const parts = cleanedNotes.split(' | ');
-      const slotPart = parts[0].replace('Slot: ', '').trim();
-      if (TIME_SLOTS.includes(slotPart)) {
-        initialSlot = slotPart;
-      } else {
-        initialSlot = 'Custom Time';
-        initialCustomTime = slotPart;
-      }
-      cleanedNotes = parts.slice(1).join(' | ');
-    } else if (cleanedNotes.startsWith('Time: ')) {
-      const parts = cleanedNotes.split(' | ');
-      initialSlot = 'Custom Time';
-      initialCustomTime = parts[0].replace('Time: ', '').trim();
-      cleanedNotes = parts.slice(1).join(' | ');
-    }
+    const initialTime = extractBookingTime(b);
+    const customerNote = extractCustomerNote(b.notes);
 
     setEditForm({
       name: b.client?.name || '',
@@ -453,8 +487,7 @@ export default function Bookings() {
       preferredDate: b.preferred_date
         ? b.preferred_date.slice(0, 10)
         : new Date().toISOString().split('T')[0],
-      timeSlot: initialSlot,
-      customTime: initialCustomTime,
+      preferredTime: initialTime,
       address: b.address || b.client?.address || '',
       status: b.status || 'pending',
       totalAmount: b.total_amount
@@ -462,9 +495,7 @@ export default function Bookings() {
         : b.service?.base_price
           ? String(b.service.base_price)
           : '',
-      paymentStatus: b.payment_status || 'unpaid',
-      paymentMethod: b.payment_method || 'Cash on Completion',
-      notes: cleanedNotes,
+      notes: customerNote,
     });
     setEditError('');
     setEditBooking(b);
@@ -506,16 +537,16 @@ export default function Bookings() {
 
     setEditSubmitting(true);
     try {
-      const timeDesc =
-        editForm.timeSlot === 'Custom Time'
-          ? editForm.customTime.trim()
-            ? `Time: ${editForm.customTime.trim()}`
-            : ''
-          : editForm.timeSlot
-            ? `Slot: ${editForm.timeSlot}`
-            : '';
+      let fullNotes = '';
+      const prefix = extractMetadataPrefix(editBooking.notes);
+      const timeStr = editForm.preferredTime ? `Time: ${editForm.preferredTime}` : '';
+      const userNote = editForm.notes.trim();
 
-      const fullNotes = [timeDesc, editForm.notes.trim()].filter(Boolean).join(' | ') || null;
+      const parts = [];
+      if (prefix) parts.push(prefix);
+      if (timeStr) parts.push(timeStr);
+      if (userNote) parts.push(`Notes: ${userNote}`);
+      fullNotes = parts.join(' | ') || null;
 
       const payload = {
         name: editForm.name.trim(),
@@ -525,8 +556,6 @@ export default function Bookings() {
         address: editForm.address.trim(),
         status: editForm.status,
         total_amount: editForm.totalAmount ? Number(editForm.totalAmount) : undefined,
-        payment_status: editForm.paymentStatus,
-        payment_method: editForm.paymentMethod,
         notes: fullNotes,
       };
 
@@ -539,6 +568,7 @@ export default function Bookings() {
 
       showToast(`Booking ${refStr} updated successfully!`, 'success');
       setEditBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error updating booking:', err);
@@ -563,12 +593,49 @@ export default function Bookings() {
       const refStr = `#${String(deleteBooking.id).padStart(4, '0')}`;
       showToast(`Booking ${refStr} deleted successfully!`, 'success');
       setDeleteBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error deleting booking:', err);
       showToast('Failed to delete booking. Please try again.', 'error');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  // Direct (no-modal) status update — used for low-risk transitions (pending ↔ confirmed)
+  const applyStatusChange = async (booking, newStatus) => {
+    try {
+      await api.patch(`/bookings/${booking.id}/status`, { status: newStatus });
+      const refStr = `#${String(booking.id).padStart(4, '0')}`;
+      const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
+      showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      notifyBookingsUpdated();
+      fetchBookings();
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      showToast('Failed to update booking status. Please try again.', 'error');
+    }
+  };
+
+  const handleConfirmStatusChange = async () => {
+    if (!statusModal) return;
+    setStatusUpdating(true);
+    try {
+      await api.patch(`/bookings/${statusModal.booking.id}/status`, {
+        status: statusModal.newStatus,
+      });
+      const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
+      const newLabel = BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
+      showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      setStatusModal(null);
+      notifyBookingsUpdated();
+      fetchBookings();
+    } catch (err) {
+      console.error('Failed to update status:', err);
+      showToast('Failed to update booking status. Please try again.', 'error');
+    } finally {
+      setStatusUpdating(false);
     }
   };
 
@@ -588,46 +655,17 @@ export default function Bookings() {
       meta.status_counts?.cancelled ?? bookings.filter((b) => b.status === 'cancelled').length,
   };
 
+  const hasActiveFilters =
+    filters.sort_by !== 'created_at' ||
+    filters.sort_dir !== 'desc' ||
+    filters.status !== 'all' ||
+    filters.service_id !== 'all' ||
+    filters.emirate !== 'all';
+
   return (
     <div style={{ fontFamily: fonts.body }}>
       {/* Toast Notification */}
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 24,
-            right: 24,
-            zIndex: 9999,
-            padding: '14px 22px',
-            borderRadius: 14,
-            fontSize: 14,
-            fontWeight: 600,
-            background: toast.type === 'success' ? '#059669' : '#dc2626',
-            color: '#fff',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-        >
-          <svg
-            width="18"
-            height="18"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
-          >
-            {toast.type === 'success' ? (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            ) : (
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            )}
-          </svg>
-          <span>{toast.msg}</span>
-        </div>
-      )}
+      <AdminToast toast={toast} />
 
       {/* Header */}
       <div
@@ -642,30 +680,80 @@ export default function Bookings() {
           <h1 style={pageTitle}>Bookings</h1>
           <p style={pageSubtitle}>Manage all customer booking requests</p>
         </div>
-        <button
-          onClick={() => setShowNewModal(true)}
-          style={{
-            ...solidBtnBase,
-            padding: '11px 24px',
-            cursor: 'pointer',
-            transform: 'translateY(0)',
-            transition: 'all 0.15s ease-in-out',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
-          onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
-        >
-          <svg
-            width="15"
-            height="15"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="2.5"
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {/* Refresh Button */}
+          <button
+            onClick={() => fetchBookings()}
+            onMouseEnter={() => setRefreshHovered(true)}
+            onMouseLeave={() => setRefreshHovered(false)}
+            disabled={loading}
+            style={{
+              ...outlineBtnBase,
+              background: refreshHovered ? '#eff6ff' : '#fff',
+              borderColor: refreshHovered ? '#93c5fd' : '#e2e8f0',
+              color: refreshHovered ? '#1d4ed8' : '#334155',
+              boxShadow: refreshHovered
+                ? '0 4px 12px rgba(37, 99, 235, 0.12)'
+                : '0 1px 2px rgba(0, 0, 0, 0.04)',
+              transform: refreshHovered ? 'translateY(-1px)' : 'translateY(0)',
+              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              opacity: loading ? 0.7 : 1,
+              padding: '11px 20px',
+            }}
           >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          New Booking
-        </button>
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                transition: 'transform 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
+                transform: loading
+                  ? 'rotate(360deg)'
+                  : refreshHovered
+                    ? 'rotate(180deg)'
+                    : 'rotate(0deg)',
+                animation: loading ? 'spin 0.8s linear infinite' : 'none',
+              }}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+              />
+            </svg>
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </button>
+
+          {/* New Booking Button */}
+          <button
+            onClick={() => setShowNewModal(true)}
+            style={{
+              ...solidBtnBase,
+              padding: '11px 24px',
+              cursor: 'pointer',
+              transform: 'translateY(0)',
+              transition: 'all 0.15s ease-in-out',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-1px)')}
+            onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
+          >
+            <svg
+              width="15"
+              height="15"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            New Booking
+          </button>
+        </div>
       </div>
 
       {/* ── Search Toolbar ──
@@ -762,90 +850,57 @@ export default function Bookings() {
           )}
         </div>
 
-        {/* Sort & Filters Button */}
-        <SortFilterBtn
-          onClick={() => setFilterModal(true)}
-          hasActiveFilters={
-            filters.sort_by !== 'created_at' ||
-            filters.sort_dir !== 'desc' ||
-            filters.payment_status !== 'all' ||
-            filters.service_id !== 'all'
-          }
-        />
-
-        {/* Search query active badge pill */}
-        {debouncedSearch && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#1d4ed8',
+        {/* ── Single Unified Filter Dropdown Box (Exact match with Billing & Transactions) ── */}
+        <div ref={filterBoxRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!filterBoxOpen) {
+                setDraftSort(`${filters.sort_by}_${filters.sort_dir}`);
+                setDraftStatus(filters.status !== 'all' ? filters.status : activeTab);
+                setDraftServiceId(filters.service_id);
+                setDraftEmirate(filters.emirate);
+              }
+              setFilterBoxOpen((prev) => !prev);
             }}
-          >
-            <span>
-              Searching: <strong>"{debouncedSearch}"</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setDebouncedSearch('');
-                setPage(1);
-              }}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#1d4ed8',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Clear search filter"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
-
-        {/* Active filter indicator pills */}
-        {(filters.sort_by !== 'created_at' ||
-          filters.sort_dir !== 'desc' ||
-          filters.payment_status !== 'all' ||
-          filters.service_id !== 'all') && (
-          <div
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              background: '#faf5ff',
-              border: '1px solid #d8b4fe',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 600,
-              color: '#7c3aed',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 12,
+              border: hasActiveFilters
+                ? `1.5px solid ${brand.royal}`
+                : `1.5px solid ${brand.border}`,
+              background: filterBoxOpen ? '#f1f5f9' : '#fff',
+              color: hasActiveFilters ? brand.royal : '#334155',
+              fontSize: 13,
+              fontWeight: 700,
+              fontFamily: fonts.heading,
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+              boxShadow: filterBoxOpen
+                ? '0 4px 12px rgba(10,35,66,0.1)'
+                : '0 2px 6px rgba(10,35,66,0.02)',
+            }}
+            onMouseEnter={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#f8fafc';
+                e.currentTarget.style.borderColor = '#cbd5e1';
+                e.currentTarget.style.transform = 'translateY(-1px)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!filterBoxOpen) {
+                e.currentTarget.style.background = '#fff';
+                e.currentTarget.style.borderColor = hasActiveFilters ? brand.royal : brand.border;
+                e.currentTarget.style.transform = 'translateY(0)';
+              }
             }}
           >
             <svg
-              width="12"
-              height="12"
+              width="14"
+              height="14"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -853,124 +908,362 @@ export default function Bookings() {
             >
               <path d="M3 4h18M7 8h10M10 12h4" />
             </svg>
-            <span>Filters active</span>
-            <button
-              type="button"
-              onClick={() => {
-                setFilters({
-                  sort_by: 'created_at',
-                  sort_dir: 'desc',
-                  payment_status: 'all',
-                  service_id: 'all',
-                });
-                setPage(1);
-              }}
+            Sort & Filters
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth="2.5"
               style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#7c3aed',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-              }}
-              title="Clear all filters"
-            >
-              <svg
-                width="13"
-                height="13"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* ── Status Tab Filter Buttons with Distinct Box Colors ──
-       * Color-coded boxes so users can clearly see each category:
-       * - "All": Slate / Navy
-       * - "Pending": Amber / Yellow
-       * - "Confirmed": Royal Blue
-       * - "Completed": Emerald Green
-       * - "Cancelled": Rose Red
-       * Each button has a colored box background, colored border, status dot, label, and counter badge.
-       */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 22, flexWrap: 'wrap' }}>
-        {Object.keys(STATUS_TABS_CONFIG).map((tabKey) => {
-          const cfg = STATUS_TABS_CONFIG[tabKey];
-          const isActive = activeTab === tabKey;
-          const styleTheme = isActive ? cfg.active : cfg.inactive;
-          const count = tabCounts[tabKey] ?? 0;
-
-          return (
-            <button
-              key={tabKey}
-              type="button"
-              onClick={() => {
-                setActiveTab(tabKey);
-                setPage(1); // Reset page to 1 when switching status tab
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '9px 18px',
-                borderRadius: 12,
-                border: `1.5px solid ${styleTheme.border}`,
-                background: styleTheme.bg,
-                color: styleTheme.text,
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: 'pointer',
-                transition: 'all 0.18s ease-in-out',
-                boxShadow: isActive ? styleTheme.shadow : '0 1px 3px rgba(0,0,0,0.04)',
-                transform: isActive ? 'translateY(-1px)' : 'translateY(0)',
-              }}
-              onMouseEnter={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.transform = 'translateY(-1px)';
-                  e.currentTarget.style.boxShadow = '0 3px 8px rgba(0,0,0,0.08)';
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (!isActive) {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 1px 3px rgba(0,0,0,0.04)';
-                }
+                transform: filterBoxOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transition: 'transform 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                pointerEvents: 'none',
               }}
             >
-              {/* Color-coded status indicator dot */}
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+            {hasActiveFilters && (
               <span
                 style={{
                   width: 8,
                   height: 8,
                   borderRadius: '50%',
-                  backgroundColor: isActive ? '#ffffff' : cfg.dotColor,
-                  boxShadow: isActive ? '0 0 6px rgba(255,255,255,0.8)' : 'none',
-                  flexShrink: 0,
+                  background: brand.royal,
                 }}
               />
+            )}
+          </button>
 
-              {/* Status label */}
-              <span>{cfg.label}</span>
+          {/* Unified Filter Dropdown Box Popup (Matches Citimaids Theme) */}
+          {filterBoxOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                left: 0,
+                zIndex: 1050,
+                background: '#fff',
+                borderRadius: 18,
+                padding: '22px 24px',
+                width: 350,
+                maxWidth: '92vw',
+                boxShadow: '0 20px 50px rgba(10,35,66,0.22)',
+                border: `1.5px solid ${brand.border}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 16,
+                animation: 'fadeIn 0.15s ease-out',
+                fontFamily: fonts.body,
+              }}
+            >
+              {/* Filter Box Header */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.5,
+                    }}
+                  >
+                    Filters & Sorting
+                  </div>
+                  <h4
+                    style={{
+                      margin: '2px 0 0',
+                      fontSize: 16,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Filter Options
+                  </h4>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFilterBoxOpen(false)}
+                  title="Close"
+                  style={{
+                    border: 'none',
+                    background: '#f1f5f9',
+                    borderRadius: '50%',
+                    width: 28,
+                    height: 28,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 13,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#e2e8f0';
+                    e.currentTarget.style.color = '#0f172a';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#f1f5f9';
+                    e.currentTarget.style.color = '#64748b';
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
 
-              {/* Count pill badge showing total items in this status */}
+              {/* 1. Sort By (combined field + direction) */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Sort By
+                </label>
+                <CustomSelect
+                  value={draftSort}
+                  onChange={(val) => setDraftSort(val)}
+                  options={[
+                    { value: 'preferred_date_asc', label: 'Preferred Date: Earliest First' },
+                    { value: 'preferred_date_desc', label: 'Preferred Date: Latest First' },
+                    { value: 'created_at_desc', label: 'Date Created: Newest First' },
+                    { value: 'created_at_asc', label: 'Date Created: Oldest First' },
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 2. Filter by Emirate */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Filter By Emirate
+                </label>
+                <CustomSelect
+                  value={draftEmirate}
+                  onChange={(val) => setDraftEmirate(val)}
+                  options={[
+                    { value: 'all', label: 'All Emirates' },
+                    ...parseActiveCities(settings?.active_cities).map((city) => ({
+                      value: city,
+                      label: city,
+                    })),
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* 3. Filter by Service Type */}
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    color: '#475569',
+                    textTransform: 'uppercase',
+                    marginBottom: 6,
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Filter By Service Type
+                </label>
+                <CustomSelect
+                  value={draftServiceId}
+                  onChange={(val) => setDraftServiceId(val)}
+                  options={[
+                    { value: 'all', label: 'All Services' },
+                    ...services
+                      .filter((s) => s.status === 'active')
+                      .map((svc) => ({
+                        value: String(svc.id),
+                        label: svc.name,
+                      })),
+                  ]}
+                  menuZIndex={1100}
+                />
+              </div>
+
+              {/* Filter Box Action Buttons */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 10,
+                  marginTop: 4,
+                  paddingTop: 12,
+                  borderTop: '1px solid #f1f5f9',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftSort('created_at_desc');
+                    setDraftStatus('all');
+                    setDraftServiceId('all');
+                    setDraftEmirate('all');
+                    setFilters({
+                      sort_by: 'created_at',
+                      sort_dir: 'desc',
+                      status: 'all',
+                      service_id: 'all',
+                      emirate: 'all',
+                    });
+                    setActiveTab('all');
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...outlineBtnBase,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#fee2e2';
+                    e.currentTarget.style.color = '#dc2626';
+                    e.currentTarget.style.borderColor = '#fca5a5';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#fff';
+                    e.currentTarget.style.color = '#334155';
+                    e.currentTarget.style.borderColor = brand.border;
+                  }}
+                >
+                  Reset All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Parse combined sort value back into sort_by + sort_dir
+                    const lastUnderscore = draftSort.lastIndexOf('_');
+                    const sortBy = draftSort.slice(0, lastUnderscore);
+                    const sortDir = draftSort.slice(lastUnderscore + 1);
+                    setFilters({
+                      sort_by: sortBy,
+                      sort_dir: sortDir,
+                      status: draftStatus,
+                      service_id: draftServiceId,
+                      emirate: draftEmirate,
+                    });
+                    if (draftStatus !== 'all') {
+                      setActiveTab(draftStatus);
+                    } else if (filters.status !== 'all' && draftStatus === 'all') {
+                      setActiveTab('all');
+                    }
+                    setPage(1);
+                    setFilterBoxOpen(false);
+                  }}
+                  style={{
+                    ...solidBtnBase,
+                    flex: 1,
+                    justifyContent: 'center',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    fontFamily: fonts.heading,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.opacity = '0.88';
+                    e.currentTarget.style.transform = 'translateY(-1px)';
+                    e.currentTarget.style.boxShadow = '0 6px 20px rgba(10,35,66,0.30)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = '0 4px 12px rgba(10,35,66,0.2)';
+                  }}
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
+      <div style={{ display: 'flex', gap: 6, marginBottom: 22, flexWrap: 'wrap' }}>
+        {statusTabs.map((tab) => {
+          const isSelected = activeTab === tab.key;
+          const count = tabCounts[tab.key] ?? 0;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.key);
+                setFilters((prev) => ({ ...prev, status: tab.key }));
+                setDraftStatus(tab.key);
+                setPage(1);
+              }}
+              style={{
+                ...tabBtn(isSelected),
+                fontFamily: fonts.heading,
+                border: isSelected ? '1.5px solid transparent' : `1.5px solid ${brand.border}`,
+                boxSizing: 'border-box',
+                height: 38,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                whiteSpace: 'nowrap',
+                userSelect: 'none',
+              }}
+              onMouseEnter={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.transform = 'translateY(-1px)';
+                  e.currentTarget.style.boxShadow = '0 3px 8px rgba(10,35,66,0.1)';
+                  e.currentTarget.style.borderColor = '#cbd5e1';
+                  e.currentTarget.style.background = '#f8fafc';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.boxShadow = 'none';
+                  e.currentTarget.style.borderColor = brand.border;
+                  e.currentTarget.style.background = '#fff';
+                }
+              }}
+            >
+              {tab.label}
               <span
                 style={{
-                  fontSize: 11,
+                  fontSize: 10,
                   fontWeight: 800,
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  background: styleTheme.badgeBg,
-                  color: styleTheme.badgeText,
-                  minWidth: 18,
-                  textAlign: 'center',
-                  lineHeight: '14px',
+                  marginLeft: 2,
+                  opacity: isSelected ? 0.85 : 0.5,
                 }}
               >
                 {count}
@@ -981,17 +1274,21 @@ export default function Bookings() {
       </div>
 
       {/* Bookings Table */}
-      <div style={{ ...card, overflow: 'hidden' }}>
-        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <div style={{ minWidth: 800 }}>
+      <div style={{ ...card, overflow: 'visible', position: 'relative' }}>
+        <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', borderRadius: 18 }}>
+          <div style={{ minWidth: 880 }}>
             {/* Table Header */}
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                 padding: '14px 24px',
                 borderBottom: `1px solid ${brand.border}`,
                 background: brand.softBg,
+                alignItems: 'center',
+                gap: 16,
+                borderTopLeftRadius: 18,
+                borderTopRightRadius: 18,
               }}
             >
               {['BOOKING ID', 'CLIENT', 'SERVICE', 'PREFERRED DATE', 'STATUS', 'ACTIONS'].map(
@@ -1004,6 +1301,8 @@ export default function Bookings() {
                       color: '#64748b',
                       letterSpacing: 0.8,
                       textTransform: 'uppercase',
+                      textAlign: h === 'ACTIONS' ? 'right' : 'left',
+                      paddingRight: h === 'ACTIONS' ? 6 : 0,
                     }}
                   >
                     {h}
@@ -1095,7 +1394,7 @@ export default function Bookings() {
                 )}
               </div>
             ) : (
-              bookings.map((booking) => {
+              bookings.map((booking, idx) => {
                 const initials = booking.client?.name
                   ? booking.client.name
                       .split(' ')
@@ -1104,7 +1403,9 @@ export default function Bookings() {
                       .toUpperCase()
                       .slice(0, 2)
                   : 'CM';
-                const avatarColor = avatarColors[booking.id % avatarColors.length];
+                const avatarColor = getClientAvatarColor(booking.client);
+                const catCfg =
+                  BOOKING_CATEGORY_CONFIG[booking.service?.category] || DEFAULT_CATEGORY_CFG;
                 const svcColor = serviceColors[booking.service?.name] || '#6366f1';
                 const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
 
@@ -1113,36 +1414,51 @@ export default function Bookings() {
                     key={booking.id}
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 125px 60px',
+                      gridTemplateColumns: '95px 1.35fr 1.25fr 1.2fr 135px 120px',
                       padding: '16px 24px',
                       borderBottom: '1px solid #f1f5f9',
                       alignItems: 'center',
+                      gap: 16,
                       transition: 'background 0.15s',
-                      cursor: 'pointer',
+                      background: '#fff',
                     }}
-                    onClick={() => navigate(`/admin/bookings/${booking.id}`)}
                     onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
                     onMouseLeave={(e) => (e.currentTarget.style.background = '#fff')}
                   >
                     {/* Booking ID */}
-                    <span style={idBadge}>{bookingIdStr}</span>
+                    <div>
+                      <span style={idBadge}>{bookingIdStr}</span>
+                    </div>
 
                     {/* Client */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div style={avatar(avatarColor, 36)}>{initials}</div>
-                      <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                      <div style={avatar(avatarColor, 38)}>{initials}</div>
+                      <div style={{ minWidth: 0, overflow: 'hidden' }}>
                         <span
                           style={{
                             fontSize: 14,
                             fontWeight: 600,
                             color: brand.navy,
                             display: 'block',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
                           }}
                         >
                           {booking.client?.name || '—'}
                         </span>
                         {booking.client?.contact_number && (
-                          <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              color: '#94a3b8',
+                              fontWeight: 600,
+                              display: 'block',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
                             {booking.client.contact_number}
                           </span>
                         )}
@@ -1150,13 +1466,13 @@ export default function Bookings() {
                     </div>
 
                     {/* Service */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <span
                         style={{
                           width: 7,
                           height: 7,
                           borderRadius: '50%',
-                          background: svcColor,
+                          background: catCfg.dot,
                           flexShrink: 0,
                         }}
                       />
@@ -1164,7 +1480,10 @@ export default function Bookings() {
                         style={{
                           fontSize: 13,
                           fontWeight: 600,
-                          color: svcColor,
+                          color: catCfg.color,
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
                         }}
                       >
                         {booking.service?.name || '—'}
@@ -1179,6 +1498,7 @@ export default function Bookings() {
                         gap: 6,
                         color: '#64748b',
                         fontSize: 13,
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       <svg
@@ -1193,55 +1513,177 @@ export default function Bookings() {
                         <path d="M16 2v4M8 2v4M3 10h18" />
                       </svg>
                       {booking.preferred_date
-                        ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })
+                        ? formatSystemDate(booking.preferred_date, settings)
                         : '—'}
                     </div>
 
-                    {/* Status */}
-                    <div>
-                      <span style={statusBadge(booking.status)}>
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: 'currentColor',
-                          }}
-                        />
-                        {booking.status.charAt(0).toUpperCase() + booking.status.slice(1)}
-                      </span>
+                    {/* Status (Clickable Dropdown Pill) */}
+                    <div onClick={(e) => e.stopPropagation()} style={{ paddingRight: 28 }}>
+                      {(() => {
+                        const cfg =
+                          BOOKING_STATUS_CONFIG[booking.status] || BOOKING_STATUS_CONFIG.pending;
+                        const isMenuOpen = statusMenuAnchor?.id === booking.id;
+                        return (
+                          <button
+                            type="button"
+                            data-status-trigger={booking.id}
+                            title="Click to change booking status"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (isMenuOpen) {
+                                setStatusMenuAnchor(null);
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                setStatusMenuAnchor({ id: booking.id, booking, rect });
+                              }
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '3px 8px',
+                              borderRadius: 9999,
+                              fontSize: 11,
+                              fontWeight: 600,
+                              border: `1px solid ${cfg.border}`,
+                              background: cfg.bg,
+                              color: cfg.color,
+                              lineHeight: 1.2,
+                              whiteSpace: 'nowrap',
+                              userSelect: 'none',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                              boxShadow: isMenuOpen ? '0 0 0 2px rgba(10,35,66,0.1)' : 'none',
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.transform = 'translateY(-1px)';
+                              e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.06)';
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.transform = 'none';
+                              e.currentTarget.style.boxShadow = isMenuOpen
+                                ? '0 0 0 2px rgba(10,35,66,0.1)'
+                                : 'none';
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 6,
+                                height: 6,
+                                borderRadius: '50%',
+                                background: cfg.dot,
+                                flexShrink: 0,
+                              }}
+                            />
+                            {cfg.label}
+                            {/* Little chevron */}
+                            <svg
+                              width="9"
+                              height="9"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                              strokeWidth="2.5"
+                              style={{
+                                transform: isMenuOpen ? 'rotate(180deg)' : 'none',
+                                transition: 'transform 0.2s ease',
+                                opacity: 0.7,
+                                marginLeft: 1,
+                              }}
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M19 9l-7 7-7-7"
+                              />
+                            </svg>
+                          </button>
+                        );
+                      })()}
                     </div>
 
                     {/* Actions */}
                     <div
-                      style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'flex-end',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
                       onClick={(e) => e.stopPropagation()}
                     >
+                      {/* WhatsApp ghost button */}
+                      <a
+                        href={getAdminDispatchWALink(
+                          booking,
+                          booking.status === 'completed' ? 'completed' : 'confirmed'
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="WhatsApp Client"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: 'transparent',
+                          color: '#16a34a',
+                          border: 'none',
+                          cursor: 'pointer',
+                          textDecoration: 'none',
+                          flexShrink: 0,
+                          transition: 'background 0.15s',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                      >
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                        </svg>
+                      </a>
+
+                      {/* View Details ghost button */}
+                      <button
+                        type="button"
+                        title="View Details"
+                        onClick={() => navigate(`/admin/bookings/${booking.id}`)}
+                        onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                        onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 32,
+                          height: 32,
+                          borderRadius: 8,
+                          background: 'transparent',
+                          color: '#2563eb',
+                          border: 'none',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                          transition: 'background 0.15s',
+                        }}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                        >
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+
+                      {/* Three-dot overflow menu — Edit, Print Manifest, Delete */}
                       <ActionMenu
-                        title="Booking Options"
+                        title="More Actions"
+                        ghost
                         items={[
-                          {
-                            label: 'View Details',
-                            icon: (
-                              <svg
-                                width="15"
-                                height="15"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                              >
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            ),
-                            color: '#1d4ed8',
-                            onClick: () => navigate(`/admin/bookings/${booking.id}`),
-                          },
                           {
                             label: 'Edit Booking',
                             icon: (
@@ -1264,22 +1706,25 @@ export default function Bookings() {
                             onClick: () => openEditModal(booking),
                           },
                           {
-                            label: 'WhatsApp Client',
+                            label: 'Print Manifest',
                             icon: (
-                              <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0012.04 2z" />
+                              <svg
+                                width="15"
+                                height="15"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+                                />
                               </svg>
                             ),
-                            color: '#16a34a',
-                            hoverBg: '#f0fdf4',
-                            hoverColor: '#15803d',
-                            onClick: () => {
-                              const url = getAdminDispatchWALink(
-                                booking,
-                                booking.status === 'completed' ? 'completed' : 'confirmed'
-                              );
-                              window.open(url, '_blank');
-                            },
+                            color: '#0A2342',
+                            onClick: () => setPrintManifestBooking(booking),
                           },
                           {
                             label: 'Delete Booking',
@@ -1320,6 +1765,9 @@ export default function Bookings() {
               alignItems: 'center',
               padding: '16px 24px',
               borderTop: `1px solid ${brand.border}`,
+              borderBottomLeftRadius: 18,
+              borderBottomRightRadius: 18,
+              background: '#fff',
             }}
           >
             <span style={{ fontSize: 13, color: '#64748b' }}>
@@ -1378,10 +1826,10 @@ export default function Bookings() {
           <div
             style={{
               background: '#fff',
-              borderRadius: 22,
+              borderRadius: 20,
               width: '100%',
               maxWidth: 680,
-              maxHeight: '90vh',
+              maxHeight: '92vh',
               display: 'flex',
               flexDirection: 'column',
               boxShadow: '0 25px 60px rgba(10, 35, 66, 0.25)',
@@ -1392,7 +1840,7 @@ export default function Bookings() {
             {/* Modal Header */}
             <div
               style={{
-                padding: '22px 28px',
+                padding: '20px 26px',
                 borderBottom: `1px solid ${brand.border}`,
                 display: 'flex',
                 alignItems: 'center',
@@ -1403,8 +1851,8 @@ export default function Bookings() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <div
                   style={{
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     borderRadius: 12,
                     background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
                     color: brand.royal,
@@ -1414,12 +1862,12 @@ export default function Bookings() {
                   }}
                 >
                   <svg
-                    width="22"
-                    height="22"
+                    width="20"
+                    height="20"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
-                    strokeWidth="2"
+                    strokeWidth="2.2"
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                   </svg>
@@ -1428,15 +1876,16 @@ export default function Bookings() {
                   <h2
                     style={{
                       margin: 0,
-                      fontSize: 19,
+                      fontSize: 18,
                       fontWeight: 800,
                       color: brand.navy,
                       fontFamily: fonts.heading,
+                      letterSpacing: '-0.01em',
                     }}
                   >
                     Create New Booking
                   </h2>
-                  <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748b' }}>
+                  <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#64748b' }}>
                     Schedule cleaning service & assign customer dispatch details
                   </p>
                 </div>
@@ -1446,8 +1895,8 @@ export default function Bookings() {
                 onClick={() => !formSubmitting && setShowNewModal(false)}
                 disabled={formSubmitting}
                 style={{
-                  width: 34,
-                  height: 34,
+                  width: 32,
+                  height: 32,
                   borderRadius: 10,
                   border: `1px solid ${brand.border}`,
                   background: '#f8fafc',
@@ -1460,8 +1909,8 @@ export default function Bookings() {
                 }}
               >
                 <svg
-                  width="16"
-                  height="16"
+                  width="15"
+                  height="15"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
@@ -1479,11 +1928,11 @@ export default function Bookings() {
             >
               <div
                 style={{
-                  padding: '24px 28px',
+                  padding: '22px 26px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 22,
+                  gap: 16,
                 }}
               >
                 {formError && (
@@ -1520,17 +1969,17 @@ export default function Bookings() {
                   style={{
                     background: '#f8fafc',
                     border: `1px solid ${brand.border}`,
-                    borderRadius: 16,
-                    padding: '18px 20px',
+                    borderRadius: 14,
+                    padding: '16px 18px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 12 }}>
                     <svg
-                      width="16"
-                      height="16"
+                      width="15"
+                      height="15"
                       fill="none"
                       viewBox="0 0 24 24"
-                      stroke={brand.navy}
+                      stroke={brand.royal}
                       strokeWidth="2.2"
                     >
                       <path
@@ -1541,11 +1990,12 @@ export default function Bookings() {
                     </svg>
                     <span
                       style={{
-                        fontSize: 13,
+                        fontSize: 11.5,
                         fontWeight: 800,
                         color: brand.navy,
                         textTransform: 'uppercase',
                         letterSpacing: 0.5,
+                        fontFamily: fonts.heading,
                       }}
                     >
                       Client Information
@@ -1568,10 +2018,13 @@ export default function Bookings() {
                       <FormLabel required>Contact Number</FormLabel>
                       <input
                         type="text"
-                        placeholder="+971 50 000 0000"
+                        placeholder="+971 4 XXX XXXX or +971 50 XXX XXXX"
                         value={form.contactNumber}
                         onChange={(e) =>
-                          setForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                          setForm((prev) => ({
+                            ...prev,
+                            contactNumber: formatUAEPhone(e.target.value),
+                          }))
                         }
                         required
                         style={{ ...inputStyleBase, background: '#fff' }}
@@ -1581,92 +2034,178 @@ export default function Bookings() {
                       <FormLabel>Email (Optional)</FormLabel>
                       <input
                         type="email"
-                        placeholder="client@mail.com"
+                        placeholder="client@gmail.com"
                         value={form.email}
                         onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
-                        style={{ ...inputStyleBase, background: '#fff' }}
+                        onBlur={(e) =>
+                          setForm((prev) => ({ ...prev, email: autoCompleteGmail(e.target.value) }))
+                        }
+                        style={{
+                          ...inputStyleBase,
+                          background: '#fff',
+                          borderColor:
+                            form.email.trim() && !form.email.includes('@') ? '#fca5a5' : undefined,
+                        }}
                       />
-                    </div>
-                  </div>
-                </div>
-
-                {/* SECTION 2: Service & Schedule */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 14 }}>
-                  <div>
-                    <FormLabel required>Service Type</FormLabel>
-                    <select
-                      value={form.serviceId}
-                      onChange={(e) => handleServiceChange(e.target.value)}
-                      required
-                      style={selectStyleBase}
-                    >
-                      <option value="">-- Choose Service --</option>
-                      {services.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} {s.base_price ? `(AED ${s.base_price})` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <FormLabel required>Preferred Date</FormLabel>
-                    <input
-                      type="date"
-                      value={form.preferredDate}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, preferredDate: e.target.value }))
-                      }
-                      required
-                      style={inputStyleBase}
-                    />
-                  </div>
-                </div>
-
-                {/* SECTION 3: Time Slot */}
-                <div>
-                  <FormLabel>Time Slot</FormLabel>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                    {TIME_SLOTS.map((slot) => {
-                      const active = form.timeSlot === slot;
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => setForm((prev) => ({ ...prev, timeSlot: slot }))}
+                      {form.email.trim() && !form.email.includes('@') && (
+                        <div
                           style={{
-                            padding: '9px 8px',
-                            borderRadius: 10,
-                            border: `1.5px solid ${active ? brand.royal : brand.border}`,
-                            background: active ? '#eff6ff' : '#fff',
-                            color: active ? brand.royal : '#475569',
-                            fontSize: 11.5,
-                            fontWeight: active ? 700 : 500,
-                            cursor: 'pointer',
-                            transition: 'all 0.15s',
-                            textAlign: 'center',
+                            marginTop: 5,
+                            padding: '4px 8px',
+                            borderRadius: 6,
+                            background: 'rgba(239, 68, 68, 0.08)',
+                            border: '1px solid rgba(239, 68, 68, 0.22)',
+                            color: '#dc2626',
+                            fontSize: 11,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontWeight: 600,
                           }}
                         >
-                          {slot}
-                        </button>
-                      );
-                    })}
+                          <svg
+                            width="12"
+                            height="12"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth="2.5"
+                          >
+                            <circle cx="12" cy="12" r="10" />
+                            <path d="M12 8v4m0 4h.01" />
+                          </svg>
+                          <span>Email must include an @ symbol</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  {form.timeSlot === 'Custom Time' && (
-                    <div style={{ marginTop: 10 }}>
+                </div>
+                {/* SECTION 2: Service & Timing */}
+                <div
+                  style={{
+                    background: '#f8fafc',
+                    border: `1px solid ${brand.border}`,
+                    borderRadius: 14,
+                    padding: '16px 18px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <svg
+                      width="15"
+                      height="15"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke={brand.royal}
+                      strokeWidth="2.2"
+                    >
+                      <rect
+                        x="3"
+                        y="4"
+                        width="18"
+                        height="18"
+                        rx="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M16 2v4M8 2v4M3 10h18"
+                      />
+                    </svg>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        color: brand.navy,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5,
+                        fontFamily: fonts.heading,
+                      }}
+                    >
+                      Service & Timing
+                    </span>
+                  </div>
+
+                  {/* Service Type */}
+                  <div>
+                    <FormLabel required>Service Type</FormLabel>
+                    <CustomSelect
+                      value={form.serviceId}
+                      onChange={(val) => handleServiceChange(val)}
+                      options={services.map((s) => ({
+                        value: s.id,
+                        label: `${s.name}${s.base_price ? ` (${formatCurrency(s.base_price, settings, { compact: true })})` : ''}`,
+                      }))}
+                      placeholder="-- Choose Service --"
+                      required
+                    />
+                  </div>
+
+                  {/* Preferred Date & Preferred Time */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          height: 20,
+                          marginBottom: 6,
+                        }}
+                      >
+                        <FormLabel required style={{ margin: 0 }}>
+                          Preferred Date
+                        </FormLabel>
+                      </div>
                       <input
-                        type="text"
-                        placeholder="e.g. 10:30 AM or Specific window"
-                        value={form.customTime}
+                        type="date"
+                        value={form.preferredDate}
                         onChange={(e) =>
-                          setForm((prev) => ({ ...prev, customTime: e.target.value }))
+                          setForm((prev) => ({ ...prev, preferredDate: e.target.value }))
                         }
-                        style={inputStyleBase}
+                        required
+                        style={{ ...inputStyleBase, background: '#fff', height: 48 }}
                       />
                     </div>
-                  )}
+                    <div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          height: 20,
+                          marginBottom: 6,
+                        }}
+                      >
+                        <FormLabel required style={{ margin: 0 }}>
+                          Preferred Time
+                        </FormLabel>
+                        <span
+                          style={{
+                            fontSize: 10,
+                            fontWeight: 600,
+                            color: '#94a3b8',
+                            textTransform: 'uppercase',
+                            letterSpacing: 0.5,
+                            userSelect: 'none',
+                          }}
+                        >
+                          {is12Hour ? '12-Hour' : '24-Hour'}
+                        </span>
+                      </div>
+                      <CustomTimePicker
+                        value={form.preferredTime}
+                        is12Hour={is12Hour}
+                        onChange={(time) => setForm((prev) => ({ ...prev, preferredTime: time }))}
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                {/* SECTION 4: Service Address */}
+                {/* SECTION 3: Service Address */}
                 <div>
                   <FormLabel required>Service Address</FormLabel>
                   <textarea
@@ -1678,17 +2217,16 @@ export default function Bookings() {
                     style={{ ...inputStyleBase, resize: 'vertical' }}
                   />
                 </div>
-
-                {/* SECTION 5: Status, Total Amount & Payment */}
+                {/* SECTION 4: Status & Total Amount (Payment Status & Payment Method REMOVED) */}
                 <div
                   style={{
                     background: '#f8fafc',
                     border: `1px solid ${brand.border}`,
-                    borderRadius: 16,
-                    padding: '16px 20px',
+                    borderRadius: 14,
+                    padding: '16px 18px',
                     display: 'grid',
-                    gridTemplateColumns: '1.2fr 1fr 1fr 1fr',
-                    gap: 12,
+                    gridTemplateColumns: '1.2fr 1fr',
+                    gap: 16,
                     alignItems: 'end',
                   }}
                 >
@@ -1706,24 +2244,18 @@ export default function Bookings() {
                               flex: 1,
                               padding: '9px 10px',
                               borderRadius: 10,
-                              border: `1.5px solid ${active ? (st === 'confirmed' ? '#2563eb' : '#d97706') : brand.border}`,
-                              background: active
-                                ? st === 'confirmed'
-                                  ? '#dbeafe'
-                                  : '#fef3c7'
-                                : '#fff',
-                              color: active
-                                ? st === 'confirmed'
-                                  ? '#1d4ed8'
-                                  : '#b45309'
-                                : '#64748b',
+                              border: `1.5px solid ${active ? brand.royal : brand.border}`,
+                              background: active ? '#eff6ff' : '#fff',
+                              color: active ? brand.royal : '#64748b',
                               fontSize: 12,
-                              fontWeight: 700,
+                              fontWeight: active ? 700 : 500,
+                              fontFamily: fonts.heading,
                               textTransform: 'capitalize',
                               cursor: 'pointer',
+                              transition: 'all 0.15s ease',
                             }}
                           >
-                            {st}
+                            {BOOKING_STATUS_CONFIG[st]?.label || st}
                           </button>
                         );
                       })}
@@ -1731,11 +2263,11 @@ export default function Bookings() {
                   </div>
 
                   <div>
-                    <FormLabel>Total Rate (AED)</FormLabel>
+                    <FormLabel>Total Rate ({currencyMeta.code})</FormLabel>
                     <input
                       type="number"
                       step="0.01"
-                      placeholder="35.00"
+                      placeholder="60.00"
                       value={form.totalAmount}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, totalAmount: e.target.value }))
@@ -1743,40 +2275,9 @@ export default function Bookings() {
                       style={{ ...inputStyleBase, background: '#fff' }}
                     />
                   </div>
-
-                  <div>
-                    <FormLabel>Payment Status</FormLabel>
-                    <select
-                      value={form.paymentStatus}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, paymentStatus: e.target.value }))
-                      }
-                      style={{ ...selectStyleBase, background: '#fff' }}
-                    >
-                      <option value="unpaid">Unpaid</option>
-                      <option value="paid">Paid</option>
-                      <option value="partial">Partial</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <FormLabel>Payment Method</FormLabel>
-                    <select
-                      value={form.paymentMethod}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, paymentMethod: e.target.value }))
-                      }
-                      style={{ ...selectStyleBase, background: '#fff' }}
-                    >
-                      <option value="Cash on Completion">Cash on Completion</option>
-                      <option value="Credit/Debit Card">Credit/Debit Card</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="ADCB Pace Pay Link">ADCB Pace Pay Link</option>
-                    </select>
-                  </div>
                 </div>
 
-                {/* SECTION 6: Special Instructions / Notes */}
+                {/* SECTION 5: Special Notes & Dispatch Instructions */}
                 <div>
                   <FormLabel>Special Notes & Dispatch Instructions</FormLabel>
                   <textarea
@@ -1792,7 +2293,7 @@ export default function Bookings() {
               {/* Modal Footer */}
               <div
                 style={{
-                  padding: '16px 28px',
+                  padding: '16px 26px',
                   borderTop: `1px solid ${brand.border}`,
                   display: 'flex',
                   justifyContent: 'flex-end',
@@ -1806,8 +2307,9 @@ export default function Bookings() {
                   disabled={formSubmitting}
                   style={{
                     ...outlineBtnBase,
-                    padding: '11px 22px',
+                    padding: '10px 20px',
                     fontSize: 13,
+                    fontFamily: fonts.heading,
                   }}
                 >
                   Cancel
@@ -1817,8 +2319,9 @@ export default function Bookings() {
                   disabled={formSubmitting || loadingModalData}
                   style={{
                     ...solidBtnBase,
-                    padding: '11px 26px',
+                    padding: '10px 24px',
                     fontSize: 13,
+                    fontFamily: fonts.heading,
                     opacity: formSubmitting ? 0.7 : 1,
                     cursor: formSubmitting ? 'not-allowed' : 'pointer',
                   }}
@@ -2029,9 +2532,12 @@ export default function Bookings() {
                       type="text"
                       value={editForm.contactNumber}
                       onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, contactNumber: e.target.value }))
+                        setEditForm((prev) => ({
+                          ...prev,
+                          contactNumber: formatUAEPhone(e.target.value),
+                        }))
                       }
-                      placeholder="+971 50 123 4567"
+                      placeholder="+971 4 XXX XXXX or +971 50 XXX XXXX"
                       style={inputStyleBase}
                       required
                     />
@@ -2046,74 +2552,84 @@ export default function Bookings() {
                       type="email"
                       value={editForm.email}
                       onChange={(e) => setEditForm((prev) => ({ ...prev, email: e.target.value }))}
-                      placeholder="client@example.com"
+                      onBlur={(e) =>
+                        setEditForm((prev) => ({
+                          ...prev,
+                          email: autoCompleteGmail(e.target.value),
+                        }))
+                      }
+                      placeholder="client@gmail.com"
                       style={inputStyleBase}
                     />
                   </div>
                   <div>
                     <FormLabel required>Service Type</FormLabel>
-                    <select
+                    <CustomSelect
                       value={editForm.serviceId}
-                      onChange={(e) => handleEditServiceChange(e.target.value)}
-                      style={selectStyleBase}
+                      onChange={handleEditServiceChange}
+                      options={services.map((svc) => ({
+                        value: svc.id,
+                        label: `${svc.name}${svc.base_price ? ` (${formatCurrency(svc.base_price, settings, { compact: true })})` : ''}`,
+                      }))}
+                      placeholder="Select a service..."
                       required
-                    >
-                      <option value="">Select a service...</option>
-                      {services.map((svc) => (
-                        <option key={svc.id} value={svc.id}>
-                          {svc.name} {svc.base_price ? `(AED ${svc.base_price})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
 
-                {/* Row 3: Preferred Date & Time Slot */}
+                {/* Row 3: Preferred Date & Custom Preferred Time */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                   <div>
-                    <FormLabel required>Preferred Date</FormLabel>
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', height: 20, marginBottom: 6 }}
+                    >
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Date
+                      </FormLabel>
+                    </div>
                     <input
                       type="date"
                       value={editForm.preferredDate}
                       onChange={(e) =>
                         setEditForm((prev) => ({ ...prev, preferredDate: e.target.value }))
                       }
-                      style={inputStyleBase}
+                      style={{ ...inputStyleBase, height: 48 }}
                       required
                     />
                   </div>
                   <div>
-                    <FormLabel>Preferred Time Slot</FormLabel>
-                    <select
-                      value={editForm.timeSlot}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, timeSlot: e.target.value }))
-                      }
-                      style={selectStyleBase}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        height: 20,
+                        marginBottom: 6,
+                      }}
                     >
-                      {TIME_SLOTS.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {editForm.timeSlot === 'Custom Time' && (
-                  <div>
-                    <FormLabel>Specify Custom Dispatch Time</FormLabel>
-                    <input
-                      type="text"
-                      placeholder="E.g., 10:30 AM or 02:15 PM sharp"
-                      value={editForm.customTime}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, customTime: e.target.value }))
-                      }
-                      style={inputStyleBase}
+                      <FormLabel required style={{ margin: 0 }}>
+                        Preferred Time
+                      </FormLabel>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 600,
+                          color: '#94a3b8',
+                          textTransform: 'uppercase',
+                          letterSpacing: 0.5,
+                          userSelect: 'none',
+                        }}
+                      >
+                        {is12Hour ? '12-Hour' : '24-Hour'}
+                      </span>
+                    </div>
+                    <CustomTimePicker
+                      value={editForm.preferredTime}
+                      is12Hour={is12Hour}
+                      onChange={(time) => setEditForm((prev) => ({ ...prev, preferredTime: time }))}
                     />
                   </div>
-                )}
+                </div>
 
                 {/* Row 4: Service Address */}
                 <div>
@@ -2128,104 +2644,26 @@ export default function Bookings() {
                   />
                 </div>
 
-                {/* Row 5: Status (with color preview badge) & Total Amount */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1.2fr 1fr',
-                    gap: 16,
-                    alignItems: 'flex-start',
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        marginBottom: 6,
-                      }}
-                    >
-                      <FormLabel>Booking Status</FormLabel>
-                      <span style={statusBadge(editForm.status)}>
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: 'currentColor',
-                          }}
-                        />
-                        {editForm.status.toUpperCase()}
-                      </span>
-                    </div>
-                    <select
-                      value={editForm.status}
-                      onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
-                      style={selectStyleBase}
-                    >
-                      <option value="pending">Pending (Awaiting Dispatch)</option>
-                      <option value="confirmed">Confirmed (Scheduled)</option>
-                      <option value="completed">Completed (Finished)</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <FormLabel>Total Due (AED)</FormLabel>
-                    <input
-                      type="number"
-                      step="0.01"
-                      placeholder="35.00"
-                      value={editForm.totalAmount}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, totalAmount: e.target.value }))
-                      }
-                      style={inputStyleBase}
-                    />
-                  </div>
-                </div>
-
-                {/* Row 6: Payment Status & Method */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                  <div>
-                    <FormLabel>Payment Status</FormLabel>
-                    <select
-                      value={editForm.paymentStatus}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, paymentStatus: e.target.value }))
-                      }
-                      style={selectStyleBase}
-                    >
-                      <option value="unpaid">Unpaid</option>
-                      <option value="partial">Partial</option>
-                      <option value="paid">Paid</option>
-                      <option value="refunded">Refunded</option>
-                    </select>
-                  </div>
-                  <div>
-                    <FormLabel>Payment Method</FormLabel>
-                    <select
-                      value={editForm.paymentMethod}
-                      onChange={(e) =>
-                        setEditForm((prev) => ({ ...prev, paymentMethod: e.target.value }))
-                      }
-                      style={selectStyleBase}
-                    >
-                      <option value="Cash on Completion">Cash on Completion</option>
-                      <option value="Credit / Debit Card">Credit / Debit Card</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="Online Payment Link">Online Payment Link</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Notes */}
+                {/* Row 5: Total Amount */}
                 <div>
-                  <FormLabel>Special Notes & Dispatch Instructions</FormLabel>
+                  <FormLabel>Total Due ({currencyMeta.code})</FormLabel>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="35.00"
+                    value={editForm.totalAmount}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({ ...prev, totalAmount: e.target.value }))
+                    }
+                    style={inputStyleBase}
+                  />
+                </div>
+                {/* Special Instructions / Notes */}
+                <div>
+                  <FormLabel>Special Instructions / Notes</FormLabel>
                   <textarea
                     rows={2}
-                    placeholder="E.g., Gate code, key with reception, focus on living room..."
+                    placeholder="Gate code, key with reception, focus on living room..."
                     value={editForm.notes}
                     onChange={(e) => setEditForm((prev) => ({ ...prev, notes: e.target.value }))}
                     style={{ ...inputStyleBase, resize: 'vertical' }}
@@ -2485,233 +2923,6 @@ export default function Bookings() {
         </div>
       )}
 
-      {/* ── SORT & FILTERS MODAL ───────────────────────── */}
-      {filterModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(6, 20, 41, 0.55)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 1000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-            animation: 'fadeIn 0.2s ease-out',
-          }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setFilterModal(false);
-          }}
-        >
-          <div
-            style={{
-              position: 'relative',
-              background: '#fff',
-              borderRadius: 20,
-              padding: 32,
-              width: 460,
-              maxWidth: '90vw',
-              boxShadow: '0 25px 60px rgba(10,35,66,0.2)',
-              border: `1px solid ${brand.border}`,
-            }}
-          >
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={() => setFilterModal(false)}
-              style={{
-                position: 'absolute',
-                top: 20,
-                right: 20,
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                border: 'none',
-                background: 'transparent',
-                color: '#94a3b8',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                transition: 'all 0.15s',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = '#f1f5f9';
-                e.currentTarget.style.color = '#0f172a';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent';
-                e.currentTarget.style.color = '#94a3b8';
-              }}
-            >
-              <svg
-                width="18"
-                height="18"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            <h3
-              style={{
-                margin: '0 0 22px',
-                fontSize: 20,
-                fontWeight: 800,
-                color: brand.navy,
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-              }}
-            >
-              Sort & Filter Bookings
-            </h3>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Sort By */}
-              <div>
-                <FormLabel>Sort By</FormLabel>
-                <select
-                  value={filters.sort_by}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, sort_by: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="created_at">Date Created (Default)</option>
-                  <option value="id">Booking ID</option>
-                  <option value="preferred_date">Preferred Date</option>
-                  <option value="client_name">Client Name</option>
-                  <option value="service_name">Service Name</option>
-                  <option value="total_amount">Total Amount</option>
-                  <option value="status">Status</option>
-                </select>
-              </div>
-
-              {/* Sort Direction */}
-              <div>
-                <FormLabel>Sort Direction</FormLabel>
-                <select
-                  value={filters.sort_dir}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, sort_dir: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="desc">Descending (Newest / Highest First)</option>
-                  <option value="asc">Ascending (Oldest / Lowest First)</option>
-                </select>
-              </div>
-
-              {/* Payment Status Filter */}
-              <div>
-                <FormLabel>Payment Status</FormLabel>
-                <select
-                  value={filters.payment_status}
-                  onChange={(e) =>
-                    setFilters((prev) => ({ ...prev, payment_status: e.target.value }))
-                  }
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="all">All Payment Statuses</option>
-                  <option value="unpaid">Unpaid</option>
-                  <option value="partial">Partial</option>
-                  <option value="paid">Paid</option>
-                  <option value="refunded">Refunded</option>
-                </select>
-              </div>
-
-              {/* Service Filter */}
-              <div>
-                <FormLabel>Service Type</FormLabel>
-                <select
-                  value={filters.service_id}
-                  onChange={(e) => setFilters((prev) => ({ ...prev, service_id: e.target.value }))}
-                  style={{
-                    ...inputStyleBase,
-                    width: '100%',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="all">All Services</option>
-                  {services.map((svc) => (
-                    <option key={svc.id} value={svc.id}>
-                      {svc.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Action Buttons */}
-              <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilters({
-                      sort_by: 'created_at',
-                      sort_dir: 'desc',
-                      payment_status: 'all',
-                      service_id: 'all',
-                    });
-                    setPage(1);
-                  }}
-                  style={{
-                    ...outlineBtnBase,
-                    flex: 1,
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.background = '#f1f5f9';
-                    e.currentTarget.style.borderColor = '#cbd5e1';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = '#fff';
-                    e.currentTarget.style.borderColor = brand.border;
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  Reset All
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterModal(false)}
-                  style={{
-                    ...solidBtnBase,
-                    flex: 1,
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.opacity = '0.88';
-                    e.currentTarget.style.transform = 'translateY(-1px)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.opacity = '1';
-                    e.currentTarget.style.transform = 'translateY(0)';
-                  }}
-                >
-                  Apply Filters
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── PRINT MANIFEST MODAL ───────────────────────────── */}
       {printManifestBooking && (
         <PrintManifestModal
@@ -2719,6 +2930,449 @@ export default function Bookings() {
           onClose={() => setPrintManifestBooking(null)}
         />
       )}
+
+      {/* ── CONTEXTUAL ACTION MENU PORTAL (escapes all table & card overflow containers) ── */}
+      {menuAnchor &&
+        createPortal(
+          <BookingActionMenu
+            booking={menuAnchor.booking}
+            rect={menuAnchor.rect}
+            onClose={() => setMenuAnchor(null)}
+            onEdit={() => {
+              openEditModal(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+            onPrintManifest={() => {
+              setPrintManifestBooking(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+            onDelete={() => {
+              setDeleteBooking(menuAnchor.booking);
+              setMenuAnchor(null);
+            }}
+          />,
+          document.body
+        )}
+
+      {/* ── STATUS DROPDOWN PORTAL ── */}
+      {statusMenuAnchor &&
+        createPortal(
+          <BookingStatusMenu
+            booking={statusMenuAnchor.booking}
+            rect={statusMenuAnchor.rect}
+            statusConfig={BOOKING_STATUS_CONFIG}
+            onClose={() => setStatusMenuAnchor(null)}
+            onSelect={(newStatus) => {
+              const booking = statusMenuAnchor.booking;
+              setStatusMenuAnchor(null);
+              // Only show confirmation modal for irreversible/high-impact transitions
+              if (newStatus === 'completed' || newStatus === 'cancelled') {
+                setStatusModal({ booking, newStatus });
+              } else {
+                // pending ↔ confirmed: apply instantly, no modal
+                applyStatusChange(booking, newStatus);
+              }
+            }}
+          />,
+          document.body
+        )}
+
+      {/* ── QUICK STATUS CHANGE CONFIRMATION MODAL ── */}
+      {statusModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 99998,
+            background: 'rgba(10,35,66,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+          }}
+          onClick={() => !statusUpdating && setStatusModal(null)}
+        >
+          <div
+            style={{
+              background: '#fff',
+              borderRadius: 20,
+              padding: '32px 28px',
+              maxWidth: 400,
+              width: '100%',
+              boxShadow: '0 20px 60px rgba(10,35,66,0.25)',
+              textAlign: 'center',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const cfg =
+                BOOKING_STATUS_CONFIG[statusModal.newStatus] || BOOKING_STATUS_CONFIG.pending;
+              const refStr = `#${String(statusModal.booking.id).padStart(4, '0')}`;
+              return (
+                <>
+                  {/* Status color icon */}
+                  <div
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: '50%',
+                      background: cfg.bg,
+                      border: `2px solid ${cfg.border}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      margin: '0 auto 16px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 14,
+                        height: 14,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+
+                  <h3
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 800,
+                      color: brand.navy,
+                      margin: '0 0 8px',
+                      fontFamily: fonts.heading,
+                    }}
+                  >
+                    Update Booking Status?
+                  </h3>
+                  <p style={{ color: '#64748b', fontSize: 14, margin: '0 0 10px' }}>
+                    Change booking <strong>{refStr}</strong> status to:
+                  </p>
+
+                  {/* New status pill preview */}
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 14px',
+                      borderRadius: 9999,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      border: `1.5px solid ${cfg.border}`,
+                      background: cfg.bg,
+                      color: cfg.color,
+                      marginBottom: 24,
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: cfg.dot,
+                        display: 'inline-block',
+                      }}
+                    />
+                    {cfg.label}
+                  </span>
+
+                  <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => setStatusModal(null)}
+                      disabled={statusUpdating}
+                      style={{
+                        ...outlineBtnBase,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.6 : 1,
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmStatusChange}
+                      disabled={statusUpdating}
+                      style={{
+                        ...solidBtnBase,
+                        padding: '10px 22px',
+                        fontSize: 13,
+                        background: `linear-gradient(135deg, ${cfg.dot} 0%, ${cfg.color} 100%)`,
+                        cursor: statusUpdating ? 'not-allowed' : 'pointer',
+                        opacity: statusUpdating ? 0.7 : 1,
+                      }}
+                    >
+                      {statusUpdating ? 'Updating…' : `Set to ${cfg.label}`}
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ClockTimeInput component matching Material Design time-picker box:
+ * [ Hour ] : [ Minute ] [ AM/PM stacked ]
+ */
+function ClockTimeInput({
+  label,
+  hour,
+  minute,
+  period,
+  is12Hour,
+  onHourChange,
+  onMinuteChange,
+  onPeriodChange,
+  onClear,
+}) {
+  const minuteRef = useRef(null);
+
+  const handleHour = (e) => {
+    let val = e.target.value.replace(/\D/g, '');
+    if (val.length > 2) val = val.slice(0, 2);
+    const num = parseInt(val, 10);
+    if (!isNaN(num)) {
+      if (is12Hour) {
+        if (num > 12) val = '12';
+        if (num === 0 && val.length === 2) val = '12';
+      } else {
+        if (num > 23) val = '23';
+      }
+    }
+    onHourChange(val);
+    if (val.length === 2 || (is12Hour && !isNaN(num) && num > 1)) {
+      minuteRef.current?.focus();
+      minuteRef.current?.select();
+    }
+  };
+
+  const handleHourBlur = () => {
+    if (hour && hour.length === 1) {
+      onHourChange(hour.padStart(2, '0'));
+    }
+  };
+
+  const handleMinute = (e) => {
+    let val = e.target.value.replace(/\D/g, '');
+    if (val.length > 2) val = val.slice(0, 2);
+    const num = parseInt(val, 10);
+    if (!isNaN(num) && num > 59) val = '59';
+    onMinuteChange(val);
+  };
+
+  const handleMinuteBlur = () => {
+    if (minute && minute.length === 1) {
+      onMinuteChange(minute.padStart(2, '0'));
+    }
+  };
+
+  const hasValue = Boolean(hour || minute);
+
+  return (
+    <div style={{ flex: 1 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 6,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 11,
+            fontWeight: 700,
+            color: '#475569',
+            textTransform: 'uppercase',
+            letterSpacing: 0.6,
+            fontFamily: fonts.heading,
+          }}
+        >
+          {label}
+        </span>
+        {hasValue && (
+          <button
+            type="button"
+            onClick={onClear}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              color: '#94a3b8',
+              fontSize: 11,
+              cursor: 'pointer',
+              fontFamily: fonts.heading,
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+
+      <div
+        style={{
+          background: '#fff',
+          border: `1.5px solid ${hasValue ? brand.royal : '#cbd5e1'}`,
+          borderRadius: 12,
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 10,
+          transition: 'all 0.15s ease',
+          boxShadow: hasValue ? '0 0 0 3px rgba(37, 99, 235, 0.08)' : 'none',
+        }}
+      >
+        {/* Hour Input Box */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <input
+            type="text"
+            inputMode="numeric"
+            placeholder="--"
+            value={hour}
+            onChange={handleHour}
+            onBlur={handleHourBlur}
+            style={{
+              width: 52,
+              height: 46,
+              borderRadius: 8,
+              border: `1.5px solid ${hour ? brand.royal : '#e2e8f0'}`,
+              background: hour ? '#eff6ff' : '#f8fafc',
+              fontSize: 22,
+              fontWeight: 800,
+              textAlign: 'center',
+              color: brand.navy,
+              outline: 'none',
+              fontFamily: fonts.heading,
+              transition: 'all 0.15s',
+            }}
+          />
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: '#94a3b8',
+              marginTop: 4,
+              textTransform: 'uppercase',
+              letterSpacing: 0.5,
+            }}
+          >
+            Hour
+          </span>
+        </div>
+
+        {/* Colon */}
+        <span
+          style={{
+            fontSize: 24,
+            fontWeight: 800,
+            color: brand.navy,
+            marginBottom: 16,
+            lineHeight: 1,
+          }}
+        >
+          :
+        </span>
+
+        {/* Minute Input Box */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <input
+            ref={minuteRef}
+            type="text"
+            inputMode="numeric"
+            placeholder="--"
+            value={minute}
+            onChange={handleMinute}
+            onBlur={handleMinuteBlur}
+            style={{
+              width: 52,
+              height: 46,
+              borderRadius: 8,
+              border: `1.5px solid ${minute ? brand.royal : '#e2e8f0'}`,
+              background: minute ? '#eff6ff' : '#f8fafc',
+              fontSize: 22,
+              fontWeight: 800,
+              textAlign: 'center',
+              color: brand.navy,
+              outline: 'none',
+              fontFamily: fonts.heading,
+              transition: 'all 0.15s',
+            }}
+          />
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              color: '#94a3b8',
+              marginTop: 4,
+              textTransform: 'uppercase',
+              letterSpacing: 0.5,
+            }}
+          >
+            Minute
+          </span>
+        </div>
+
+        {/* AM / PM Stacked Selector inside the box */}
+        {is12Hour && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              borderRadius: 8,
+              border: '1.5px solid #cbd5e1',
+              overflow: 'hidden',
+              marginLeft: 4,
+              marginBottom: 16,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => onPeriodChange('AM')}
+              style={{
+                padding: '4px 10px',
+                border: 'none',
+                borderBottom: '1px solid #cbd5e1',
+                background: period === 'AM' ? '#eff6ff' : '#fff',
+                color: period === 'AM' ? brand.royal : '#64748b',
+                fontSize: 11,
+                fontWeight: period === 'AM' ? 800 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                fontFamily: fonts.heading,
+              }}
+            >
+              AM
+            </button>
+            <button
+              type="button"
+              onClick={() => onPeriodChange('PM')}
+              style={{
+                padding: '4px 10px',
+                border: 'none',
+                background: period === 'PM' ? '#eff6ff' : '#fff',
+                color: period === 'PM' ? brand.royal : '#64748b',
+                fontSize: 11,
+                fontWeight: period === 'PM' ? 800 : 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                fontFamily: fonts.heading,
+              }}
+            >
+              PM
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -2756,6 +3410,24 @@ const actionBtn = {
   transition: 'all 0.15s',
 };
 
+const dropdownItemStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  width: '100%',
+  padding: '8px 12px',
+  borderRadius: 8,
+  border: 'none',
+  background: 'transparent',
+  fontSize: 13,
+  fontWeight: 600,
+  color: '#334155',
+  cursor: 'pointer',
+  fontFamily: fonts.heading,
+  textAlign: 'left',
+  transition: 'all 0.12s ease',
+};
+
 function PaginationBtn({ label, active, disabled, onClick }) {
   return (
     <button
@@ -2784,59 +3456,293 @@ function PaginationBtn({ label, active, disabled, onClick }) {
   );
 }
 
-function SortFilterBtn({ onClick, hasActiveFilters }) {
-  const [hovered, setHovered] = useState(false);
+/**
+ * BookingStatusMenu — portal dropdown listing all 4 statuses.
+ * Current status is highlighted and non-actionable; others call onSelect.
+ */
+function BookingStatusMenu({ booking, rect, statusConfig, onClose, onSelect }) {
+  const menuRef = useRef(null);
+  const statuses = BOOKING_STATUS_KEYS;
+  const menuHeight = statuses.length * 42 + 16;
+  const menuWidth = 168;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 10 && rect.top > menuHeight;
+  const top = openUp ? rect.top - menuHeight - 4 : rect.bottom + 4;
+  let left = rect.left;
+  if (left + menuWidth > window.innerWidth - 10) left = window.innerWidth - menuWidth - 10;
+  if (left < 10) left = 10;
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      if (e.target.closest('[data-status-trigger]')) return;
+      if (menuRef.current && !menuRef.current.contains(e.target)) onClose();
+    };
+    const handleScroll = () => onClose();
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+    <div
+      ref={menuRef}
       style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '10px 20px',
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
         borderRadius: 12,
-        border: `1.5px solid ${hovered ? '#cbd5e1' : hasActiveFilters ? '#7c3aed' : brand.border}`,
-        background: hovered ? '#f1f5f9' : hasActiveFilters ? '#faf5ff' : '#fff',
-        color: hovered ? brand.navy : hasActiveFilters ? '#7c3aed' : '#334155',
-        fontSize: 13,
-        fontWeight: 600,
-        cursor: 'pointer',
-        transition: 'all 0.15s',
-        transform: hovered ? 'translateY(-1px)' : 'translateY(0)',
-        boxShadow: hovered ? '0 4px 10px rgba(0,0,0,0.06)' : 'none',
-        position: 'relative',
-        flexShrink: 0,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.18), 0 4px 10px -2px rgba(10,35,66,0.08)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
       }}
+      onClick={(e) => e.stopPropagation()}
     >
-      <svg
-        width="14"
-        height="14"
-        fill="none"
-        viewBox="0 0 24 24"
-        stroke="currentColor"
-        strokeWidth="2"
+      {statuses.map((s) => {
+        const cfg = statusConfig[s] || getBookingStatusMap()[s];
+        const isCurrent = booking.status === s;
+        return (
+          <button
+            key={s}
+            type="button"
+            onClick={() => {
+              if (!isCurrent) onSelect(s);
+              else onClose();
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '7px 12px',
+              borderRadius: 8,
+              border: 'none',
+              background: isCurrent ? cfg.bg : 'transparent',
+              fontSize: 12,
+              fontWeight: 600,
+              color: isCurrent ? cfg.color : '#334155',
+              cursor: isCurrent ? 'default' : 'pointer',
+              fontFamily: fonts.heading,
+              transition: 'all 0.12s',
+            }}
+            onMouseEnter={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = '#f8fafc';
+            }}
+            onMouseLeave={(e) => {
+              if (!isCurrent) e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: '50%',
+                background: cfg.dot,
+                flexShrink: 0,
+              }}
+            />
+            {cfg.label}
+            {isCurrent && (
+              <svg
+                width="12"
+                height="12"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke={cfg.color}
+                strokeWidth="2.5"
+                style={{ marginLeft: 'auto', flexShrink: 0 }}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * BookingActionMenu — portal ⋮ dropdown with Edit, Print Manifest, Delete.
+ * Supports auto-flipping upward when near the viewport bottom.
+ */
+function BookingActionMenu({ booking, rect, onClose, onEdit, onPrintManifest, onDelete }) {
+  const menuRef = useRef(null);
+
+  // Auto-flip upward detection
+  const menuHeight = 145;
+  const menuWidth = 165;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const openUp = spaceBelow < menuHeight + 14 && rect.top > menuHeight;
+
+  const top = openUp ? rect.top - menuHeight - 6 : rect.bottom + 6;
+  let left = rect.right - menuWidth;
+  if (left < 10) left = 10;
+  if (left + menuWidth > window.innerWidth - 10) {
+    left = window.innerWidth - menuWidth - 10;
+  }
+
+  useEffect(() => {
+    const handleDown = (e) => {
+      // If user clicked any action trigger button, let that button's onClick toggle it
+      if (e.target.closest('[data-action-trigger]')) {
+        return;
+      }
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        onClose();
+      }
+    };
+    const handleScroll = () => {
+      onClose();
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+
+    document.addEventListener('mousedown', handleDown, true);
+    window.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('resize', handleScroll);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleDown, true);
+      window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('resize', handleScroll);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: Math.max(10, top),
+        left,
+        width: menuWidth,
+        zIndex: 99999,
+        background: '#fff',
+        border: `1px solid ${brand.border}`,
+        borderRadius: 12,
+        boxShadow: '0 12px 32px -4px rgba(10,35,66,0.20), 0 6px 14px -2px rgba(10,35,66,0.10)',
+        padding: 6,
+        animation: 'fadeIn 0.12s ease-out',
+      }}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Edit Booking */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEdit();
+        }}
+        style={dropdownItemStyle}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#f8fafc';
+          e.currentTarget.style.color = brand.navy;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#334155';
+        }}
       >
-        <path d="M3 4h18M7 8h10M10 12h4" />
-      </svg>
-      Sort & Filters
-      {hasActiveFilters && (
-        <span
-          style={{
-            position: 'absolute',
-            top: -4,
-            right: -4,
-            width: 10,
-            height: 10,
-            borderRadius: '50%',
-            background: '#7c3aed',
-            border: '2px solid #fff',
-            boxShadow: '0 0 6px rgba(124,58,237,0.5)',
-          }}
-        />
-      )}
-    </button>
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+          />
+        </svg>
+        Edit Booking
+      </button>
+
+      {/* Print Manifest */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onPrintManifest();
+        }}
+        style={dropdownItemStyle}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#f8fafc';
+          e.currentTarget.style.color = brand.navy;
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#334155';
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
+          />
+        </svg>
+        Print Manifest
+      </button>
+
+      <div style={{ height: 1, background: '#f1f5f9', margin: '4px 0' }} />
+
+      {/* Delete Booking */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
+        style={{ ...dropdownItemStyle, color: '#dc2626' }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.background = '#fef2f2';
+          e.currentTarget.style.color = '#b91c1c';
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.background = 'transparent';
+          e.currentTarget.style.color = '#dc2626';
+        }}
+      >
+        <svg
+          width="14"
+          height="14"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="2"
+        >
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6l-1 14H6L5 6" />
+          <path d="M10 11v6M14 11v6M9 6V4h6v2" />
+        </svg>
+        Delete Booking
+      </button>
+    </div>
   );
 }

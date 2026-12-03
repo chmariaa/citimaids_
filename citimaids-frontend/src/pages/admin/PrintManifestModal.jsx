@@ -1,5 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { formatCurrency, formatSystemDate, getCurrencyMeta } from '../../utils/formatters';
 
 /**
  * Redesigned Print Manifest Modal & Printable Sheet
@@ -12,33 +15,33 @@ import { brand, fonts, solidBtn, outlineBtn } from './adminStyles';
  *   5. Verification: Client/Staff signature lines and completion timestamp
  */
 export default function PrintManifestModal({ booking, onClose }) {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+
   if (!booking) return null;
 
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
   const refCode = `CM-${String(booking.id).padStart(5, '0')}`;
 
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+
   const formattedDate = booking.preferred_date
-    ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
+    ? formatSystemDate(booking.preferred_date, settings, {
+        includeWeekday: true,
+        longMonth: true,
       })
     : 'To Be Scheduled';
 
-  const issueDate = new Date().toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  const issueDate = formatSystemDate(new Date(), settings);
 
-  const statusConfig = {
-    pending: { label: 'PENDING', color: '#b45309', bg: '#fef3c7', border: '#fcd34d' },
-    confirmed: { label: 'CONFIRMED', color: '#1d4ed8', bg: '#dbeafe', border: '#93c5fd' },
-    completed: { label: 'COMPLETED', color: '#047857', bg: '#d1fae5', border: '#86efac' },
-    cancelled: { label: 'CANCELLED', color: '#b91c1c', bg: '#fee2e2', border: '#fca5a5' },
+  const baseStatus = statusMap[booking.status] || statusMap.pending;
+  const currentStatus = {
+    ...baseStatus,
+    label: String(baseStatus.label || booking.status || 'PENDING').toUpperCase(),
   };
-  const currentStatus = statusConfig[booking.status] || statusConfig.pending;
 
   const basePrice = booking.total_amount
     ? Number(booking.total_amount)
@@ -708,7 +711,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         color: '#0A2342',
                       }}
                     >
-                      AED {basePrice.toFixed(2)}
+                      {formatCurrency(basePrice, settings)}
                     </td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
@@ -752,7 +755,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         fontFamily: fonts.heading,
                       }}
                     >
-                      TOTAL DUE (AED)
+                      TOTAL DUE ({currencyMeta.code})
                     </td>
                     <td
                       style={{
@@ -764,7 +767,7 @@ export default function PrintManifestModal({ booking, onClose }) {
                         fontFamily: fonts.heading,
                       }}
                     >
-                      AED {basePrice.toFixed(2)}
+                      {formatCurrency(basePrice, settings)}
                     </td>
                   </tr>
                 </tbody>

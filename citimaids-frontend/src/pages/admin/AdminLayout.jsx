@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../hooks/useSettings';
 
 const navItems = [
   { label: 'Dashboard', path: '/admin/dashboard', icon: DashboardIcon },
@@ -8,6 +9,7 @@ const navItems = [
   { label: 'Billing & Transactions', path: '/admin/payments', icon: BillingIcon },
   { label: 'Clients', path: '/admin/clients', icon: ClientsIcon },
   { label: 'Services', path: '/admin/services', icon: ServicesIcon },
+  { label: 'Portfolio', path: '/admin/portfolio', icon: PortfolioIcon },
   { label: 'Reviews', path: '/admin/reviews', icon: ReviewsIcon },
   { label: 'Reports', path: '/admin/reports', icon: ReportsIcon },
   { label: 'Settings', path: '/admin/settings', icon: SettingsIcon },
@@ -15,14 +17,69 @@ const navItems = [
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const lastActivityRef = useRef(0);
 
   // Auto-close mobile drawer on route change
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
+
+  // Enforce configured inactivity session timeout
+  useEffect(() => {
+    const rawTimeout = Number(settings?.session_timeout_minutes ?? 60);
+    if (!Number.isFinite(rawTimeout) || rawTimeout <= 0) {
+      return undefined;
+    }
+
+    const timeoutMs = rawTimeout * 60 * 1000;
+    lastActivityRef.current = Date.now();
+    let timerId = null;
+    let loggingOut = false;
+
+    const triggerTimeoutLogout = async () => {
+      if (loggingOut) return;
+      loggingOut = true;
+      await logout();
+      navigate('/admin/login?reason=timeout', { replace: true });
+    };
+
+    const resetTimer = () => {
+      lastActivityRef.current = Date.now();
+      if (timerId) window.clearTimeout(timerId);
+      timerId = window.setTimeout(triggerTimeoutLogout, timeoutMs);
+    };
+
+    const handleActivity = () => {
+      if (Date.now() - lastActivityRef.current >= 1000) {
+        resetTimer();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityRef.current >= timeoutMs) {
+          triggerTimeoutLogout();
+        } else {
+          resetTimer();
+        }
+      }
+    };
+
+    resetTimer();
+    const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((evt) => window.addEventListener(evt, handleActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (timerId) window.clearTimeout(timerId);
+      events.forEach((evt) => window.removeEventListener(evt, handleActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [settings?.session_timeout_minutes, logout, navigate]);
 
   // Close on Escape key
   useEffect(() => {
@@ -46,7 +103,6 @@ export default function AdminLayout() {
         background: '#f8fafc',
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
         width: '100%',
-        overflowX: 'hidden',
       }}
     >
       <style>{`
@@ -571,6 +627,23 @@ function ServicesIcon() {
         strokeLinejoin="round"
         d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"
       />
+    </svg>
+  );
+}
+
+function PortfolioIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="8.5" cy="10.5" r="1.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M21 15l-5-5L5 19" />
     </svg>
   );
 }

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useServices } from '../hooks/useServices';
+import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import Reveal from '../components/Reveal';
 import {
   HomeIcon,
@@ -32,6 +34,8 @@ function getIcon(iconName) {
 
 export default function ServicesPage() {
   const { services, loading, error, refetch } = useServices();
+  const { settings } = useSettings();
+  const language = settings?.language || 'en';
   const [filter, setFilter] = useState('all');
 
   if (loading) {
@@ -90,14 +94,17 @@ export default function ServicesPage() {
       >
         <div className="relative z-10 max-w-3xl mx-auto px-6">
           <span className="inline-block px-4 py-1.5 rounded-full bg-white/10 text-sky-300 text-xs font-bold uppercase tracking-widest mb-4 backdrop-blur-md">
-            Full Service Catalog
+            {translate(language, 'services.badge', 'Full Service Catalog')}
           </span>
           <h1 className="text-4xl sm:text-6xl font-black mb-4 tracking-tight">
-            Our Cleaning Services
+            {translate(language, 'services.title', 'Our Cleaning Services')}
           </h1>
           <p className="text-sky-100 text-base sm:text-lg leading-relaxed max-w-xl mx-auto">
-            From routine residential upkeep to specialized deep cleaning and commercial facilities
-            across Abu Dhabi.
+            {translate(
+              language,
+              'services.subtitle',
+              'From routine residential upkeep to specialized deep cleaning and commercial facilities across Abu Dhabi.'
+            )}
           </p>
         </div>
       </div>
