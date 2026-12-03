@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             ClientBookingSeeder::class,
             PaymentSeeder::class,
             ReviewSeeder::class,
+            PortfolioSeeder::class,
         ]);
     }
 }

@@ -1,0 +1,23 @@
+$kind: http-request
+name: 'Update review'
+method: PUT
+url: '{{base_url}}/reviews/:id'
+order: 5000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jane Doe",
+      "whatsapp": "+971500000000",
+      "location": "Dubai",
+      "stars": 5,
+      "body": "Excellent service, highly recommended!"
+    }

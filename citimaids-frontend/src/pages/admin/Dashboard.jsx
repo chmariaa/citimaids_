@@ -1,6 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../../api/axios';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { formatCurrency, formatSystemDate } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -14,7 +17,7 @@ import {
 } from './adminStyles';
 
 // ── Pure-CSS 7-Day Trend Chart ────────────────────────────────────────────────
-function MiniBarChart({ bars }) {
+function MiniBarChart({ bars, settings }) {
   const max = Math.max(...bars.map((b) => b.value), 1);
   return (
     <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8, height: 80, paddingTop: 10 }}>
@@ -53,7 +56,7 @@ function MiniBarChart({ bars }) {
                 transition: 'height 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
                 boxShadow: b.today ? '0 4px 10px rgba(37, 99, 235, 0.25)' : 'none',
               }}
-              title={`${b.label}: ${b.value} bookings (${b.revenue || 'AED 0'})`}
+              title={`${b.label}: ${b.value} bookings (${b.revenue || formatCurrency(0, settings, { compact: true })})`}
             />
             <span
               style={{
@@ -215,6 +218,11 @@ function extractTimeSlot(b) {
 }
 
 export default function Dashboard() {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
   const [stats, setStats] = useState(null);
   const [recent, setRecent] = useState([]);
   const [todayDispatch, setTodayDispatch] = useState([]);
@@ -338,12 +346,7 @@ export default function Dashboard() {
     }
   };
 
-  const todayFormatted = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  const todayFormatted = formatSystemDate(new Date(), settings, { includeWeekday: true });
 
   if (loading) {
     return (
@@ -460,12 +463,12 @@ export default function Dashboard() {
     },
     {
       label: 'COLLECTED REVENUE',
-      value: `AED ${realRevenue.toLocaleString()}`,
+      value: formatCurrency(realRevenue, settings, { decimals: 0 }),
       color: '#7c3aed',
       iconBg: '#ede9fe',
       subtitle:
         pipelineRevenue > 0
-          ? `AED ${pipelineRevenue.toLocaleString()} in pipeline`
+          ? `${formatCurrency(pipelineRevenue, settings, { decimals: 0 })} in pipeline`
           : 'From completed services',
       icon: (
         <svg
@@ -1072,10 +1075,9 @@ export default function Dashboard() {
                             </span>
                             <span>•</span>
                             <span>
-                              {new Date(b.preferred_date).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                              })}
+                              {b.preferred_date
+                                ? formatSystemDate(b.preferred_date, settings)
+                                : '—'}
                             </span>
                           </div>
                         </div>
@@ -1084,14 +1086,18 @@ export default function Dashboard() {
                       {/* Right: amount + status + 22px gap + borderless ghost action buttons */}
                       <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                         <span style={{ fontSize: 13, fontWeight: 800, color: brand.navy }}>
-                          AED{' '}
                           {b.total_amount
-                            ? Number(b.total_amount).toLocaleString()
+                            ? formatCurrency(b.total_amount, settings, { compact: true })
                             : b.service?.base_price
-                              ? Number(b.service.base_price).toLocaleString()
+                              ? formatCurrency(b.service.base_price, settings, { compact: true })
                               : '—'}
                         </span>
-                        <span style={{ ...statusBadge(b.status), marginLeft: 8 }}>
+                        <span
+                          style={{
+                            ...statusBadge(b.status, settings?.booking_statuses),
+                            marginLeft: 8,
+                          }}
+                        >
                           <span
                             style={{
                               width: 6,
@@ -1100,7 +1106,8 @@ export default function Dashboard() {
                               background: 'currentColor',
                             }}
                           />
-                          {b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
+                          {statusMap[b.status]?.label ||
+                            b.status?.charAt(0).toUpperCase() + b.status?.slice(1)}
                         </span>
                         <span style={{ ...idBadge, marginLeft: 8 }}>
                           #{String(b.id).padStart(4, '0')}
@@ -1298,7 +1305,7 @@ export default function Dashboard() {
 
                       {/* Right: Status pill + 22px gap + borderless ghost action buttons */}
                       <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-                        <span style={statusBadge(job.status)}>
+                        <span style={statusBadge(job.status, settings?.booking_statuses)}>
                           <span
                             style={{
                               width: 6,
@@ -1307,7 +1314,8 @@ export default function Dashboard() {
                               background: 'currentColor',
                             }}
                           />
-                          {job.status?.charAt(0).toUpperCase() + job.status?.slice(1)}
+                          {statusMap[job.status]?.label ||
+                            job.status?.charAt(0).toUpperCase() + job.status?.slice(1)}
                         </span>
                         <div
                           style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 22 }}
@@ -1363,7 +1371,7 @@ export default function Dashboard() {
               </span>
             </div>
             {weekTrend.length > 0 ? (
-              <MiniBarChart bars={weekTrend} />
+              <MiniBarChart bars={weekTrend} settings={settings} />
             ) : (
               <div
                 style={{

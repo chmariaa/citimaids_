@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\Payment;
+use App\Models\Setting;
 use App\Models\Transaction;
 use App\Services\AdcbPacePayService;
 use Illuminate\Http\JsonResponse;
@@ -71,7 +72,7 @@ class PaymentController extends Controller
             });
         }
 
-        $payments = $query->paginate($request->get('per_page', 15));
+        $payments = $query->paginate(Setting::resolvePerPage($request, 15));
 
         return response()->json($payments);
     }
@@ -114,11 +115,12 @@ class PaymentController extends Controller
         $paymentMethod = $request->payment_method ?? 'cash';
 
         // Create payment record
+        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
         $payment = Payment::create([
             'booking_id' => $booking->id,
             'client_id' => $booking->client_id,
             'amount' => $amount,
-            'currency' => 'AED',
+            'currency' => $currency,
             'payment_method' => $paymentMethod,
             'status' => 'unpaid',
             'reference_number' => Payment::generateReference(),

@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'Update review status'
+method: PATCH
+url: '{{base_url}}/reviews/:id/status'
+order: 6000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "approved"
+    }

@@ -1,0 +1,22 @@
+$kind: http-request
+name: 'Submit review (public)'
+method: POST
+url: '{{base_url}}/reviews'
+order: 2000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jane Doe",
+      "whatsapp": "+971500000000",
+      "location": "Dubai",
+      "stars": 5,
+      "body": "Excellent service, highly recommended!"
+    }
+auth:
+  type: noauth

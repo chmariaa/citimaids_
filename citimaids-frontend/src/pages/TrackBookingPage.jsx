@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import api from '../api/axios';
 import Reveal from '../components/Reveal';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
+import { getBookingStatusMap } from '../utils/bookingStatuses';
+import { formatCurrency, formatSystemDate } from '../utils/formatters';
 import {
   getCustomerBookingWALink,
   getCustomerRescheduleWALink,
@@ -26,6 +29,11 @@ import {
  */
 export default function TrackBookingPage() {
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const initialRef = searchParams.get('ref') || searchParams.get('reference') || '';
   const initialPhone = searchParams.get('phone') || '';
@@ -82,43 +90,47 @@ export default function TrackBookingPage() {
 
   const getStatusBadge = (status, isCancelled) => {
     if (isCancelled || status === 'cancelled') {
+      const cfg = statusMap.cancelled;
       return (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
-          <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-          Cancelled
+        <span
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
+          style={{
+            background: cfg.bg,
+            color: cfg.color,
+            border: `1px solid ${cfg.border}`,
+          }}
+        >
+          <span className="w-2 h-2 rounded-full" style={{ background: cfg.dot }}></span>
+          {cfg.label}
         </span>
       );
     }
-    switch (status) {
-      case 'completed':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            Completed
-          </span>
-        );
-      case 'confirmed':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span>
-            Confirmed & Scheduled
-          </span>
-        );
-      case 'en_route':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-            Crew En Route
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200">
-            <span className="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
-            Pending Review
-          </span>
-        );
+    if (status === 'en_route') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+          <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+          Crew En Route
+        </span>
+      );
     }
+    const cfg = statusMap[status] || statusMap.pending;
+    const isAnimated = status === 'pending' || status === 'confirmed' || !statusMap[status];
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold"
+        style={{
+          background: cfg.bg,
+          color: cfg.color,
+          border: `1px solid ${cfg.border}`,
+        }}
+      >
+        <span
+          className={`w-2 h-2 rounded-full ${isAnimated ? 'animate-pulse' : ''}`}
+          style={{ background: cfg.dot }}
+        ></span>
+        {cfg.label}
+      </span>
+    );
   };
 
   return (
@@ -148,14 +160,17 @@ export default function TrackBookingPage() {
                 d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
               />
             </svg>
-            Live Service Tracking
+            {translate(language, 'track.badge', 'Live Service Tracking')}
           </span>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight mb-4 text-white">
-            Track Your Booking
+            {translate(language, 'track.title', 'Track Your Booking')}
           </h1>
           <p className="text-slate-300 text-sm sm:text-base max-w-xl mx-auto mb-10 leading-relaxed">
-            Stay updated in real-time on your CitiMaids cleaning team, scheduled time window, and
-            dispatch status across Abu Dhabi.
+            {translate(
+              language,
+              'track.subtitle',
+              'Stay updated in real-time on your CitiMaids cleaning team, scheduled time window, and dispatch status across Abu Dhabi.'
+            )}
           </p>
 
           {/* Search Card */}
@@ -435,12 +450,7 @@ export default function TrackBookingPage() {
                         <div className="text-xs text-slate-400 font-semibold">Scheduled Date</div>
                         <div className="font-extrabold text-slate-900">
                           {booking.preferred_date
-                            ? new Date(booking.preferred_date).toLocaleDateString('en-GB', {
-                                weekday: 'long',
-                                day: 'numeric',
-                                month: 'long',
-                                year: 'numeric',
-                              })
+                            ? formatSystemDate(booking.preferred_date, settings)
                             : 'To be confirmed'}
                         </div>
                       </div>
@@ -538,7 +548,7 @@ export default function TrackBookingPage() {
                       <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
                         <span className="text-sm font-black text-slate-900">Estimated Total</span>
                         <span className="text-lg font-black text-[#0A2342]">
-                          AED {parseFloat(booking.total_amount).toFixed(2)}
+                          {formatCurrency(booking.total_amount, settings)}
                         </span>
                       </div>
                     )}

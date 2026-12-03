@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Setting;
 use App\Models\Transaction;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -64,7 +65,7 @@ class TransactionController extends Controller
             });
         }
 
-        $transactions = $query->paginate($request->get('per_page', 20));
+        $transactions = $query->paginate(Setting::resolvePerPage($request, 20));
 
         return response()->json($transactions);
     }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
@@ -14,17 +14,25 @@ import {
   searchBar,
   searchInput,
   idBadge,
-  statusBadge,
   avatar,
   inputStyle as inputStyleBase,
   selectStyle as selectStyleBase,
   getClientAvatarColor,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
+import { notifyBookingsUpdated } from '../../utils/bookingSync';
+import { BOOKING_STATUS_KEYS, getBookingStatusMap } from '../../utils/bookingStatuses';
 import PrintManifestModal from './PrintManifestModal';
 import ActionMenu from './ActionMenu';
 import AdminToast from '../../components/AdminToast';
 import { useSettings } from '../../hooks/useSettings';
+import {
+  formatCurrency,
+  formatSystemDate,
+  getCurrencyMeta,
+  getItemsPerPage,
+} from '../../utils/formatters';
+import { parseActiveCities } from '../../utils/bookingForm';
 import {
   formatUAEPhone,
   autoCompleteGmail,
@@ -88,37 +96,6 @@ const BOOKING_CATEGORY_CONFIG = {
 // Fallback for unknown category
 const DEFAULT_CATEGORY_CFG = { dot: '#6366f1', color: '#3730a3', bg: '#eef2ff', border: '#c7d2fe' };
 
-const BOOKING_STATUS_CONFIG = {
-  pending: {
-    color: '#b45309',
-    bg: '#fef3c7',
-    border: '#fde68a',
-    dot: '#d97706',
-    label: 'Pending',
-  },
-  confirmed: {
-    color: '#1d4ed8',
-    bg: '#eff6ff',
-    border: '#bfdbfe',
-    dot: '#2563eb',
-    label: 'Confirmed',
-  },
-  completed: {
-    color: '#166534',
-    bg: '#f0fdf4',
-    border: '#dcfce7',
-    dot: '#16a34a',
-    label: 'Completed',
-  },
-  cancelled: {
-    color: '#991b1b',
-    bg: '#fef2f2',
-    border: '#fecaca',
-    dot: '#dc2626',
-    label: 'Cancelled',
-  },
-};
-
 const TIME_SLOTS = [
   'Morning (08:00 - 12:00)',
   'Afternoon (13:00 - 17:00)',
@@ -172,9 +149,24 @@ export default function Bookings() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Settings for time format (12h vs 24h)
+  // Settings for time format (12h vs 24h) and dynamic booking statuses
   const { settings } = useSettings();
   const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+  const BOOKING_STATUS_CONFIG = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+  const statusTabs = useMemo(
+    () => [
+      { key: 'all', label: 'All' },
+      ...BOOKING_STATUS_KEYS.map((key) => ({
+        key,
+        label: BOOKING_STATUS_CONFIG[key]?.label || key,
+      })),
+    ],
+    [BOOKING_STATUS_CONFIG]
+  );
 
   // Table state
   const [bookings, setBookings] = useState([]);
@@ -294,7 +286,7 @@ export default function Bookings() {
    */
   useEffect(() => {
     fetchBookings();
-  }, [activeTab, debouncedSearch, page, filters]);
+  }, [activeTab, debouncedSearch, page, filters, settings?.items_per_page]);
 
   // Handle incoming navigation with openNewBooking flag (e.g. from Dashboard)
   useEffect(() => {
@@ -338,7 +330,7 @@ export default function Bookings() {
   const fetchBookings = async () => {
     setLoading(true);
     try {
-      const params = { page };
+      const params = { page, per_page: getItemsPerPage(settings, 15) };
       const effectiveStatus =
         filters.status !== 'all' ? filters.status : activeTab !== 'all' ? activeTab : null;
       if (effectiveStatus) params.status = effectiveStatus;
@@ -459,6 +451,7 @@ export default function Bookings() {
       showToast(`Booking ${refStr} created successfully!`, 'success');
       setShowNewModal(false);
       setForm(defaultForm);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error creating booking:', err);
@@ -575,6 +568,7 @@ export default function Bookings() {
 
       showToast(`Booking ${refStr} updated successfully!`, 'success');
       setEditBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error updating booking:', err);
@@ -599,6 +593,7 @@ export default function Bookings() {
       const refStr = `#${String(deleteBooking.id).padStart(4, '0')}`;
       showToast(`Booking ${refStr} deleted successfully!`, 'success');
       setDeleteBooking(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Error deleting booking:', err);
@@ -615,6 +610,7 @@ export default function Bookings() {
       const refStr = `#${String(booking.id).padStart(4, '0')}`;
       const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
       showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Failed to update status:', err);
@@ -633,6 +629,7 @@ export default function Bookings() {
       const newLabel = BOOKING_STATUS_CONFIG[statusModal.newStatus]?.label || statusModal.newStatus;
       showToast(`Booking ${refStr} status updated to ${newLabel}.`, 'success');
       setStatusModal(null);
+      notifyBookingsUpdated();
       fetchBookings();
     } catch (err) {
       console.error('Failed to update status:', err);
@@ -1073,9 +1070,10 @@ export default function Bookings() {
                   onChange={(val) => setDraftEmirate(val)}
                   options={[
                     { value: 'all', label: 'All Emirates' },
-                    { value: 'Dubai', label: 'Dubai' },
-                    { value: 'Abu Dhabi', label: 'Abu Dhabi' },
-                    { value: 'Sharjah', label: 'Sharjah' },
+                    ...parseActiveCities(settings?.active_cities).map((city) => ({
+                      value: city,
+                      label: city,
+                    })),
                   ]}
                   menuZIndex={1100}
                 />
@@ -1216,7 +1214,7 @@ export default function Bookings() {
 
       {/* ── Status Tab Filter Buttons — Services-style (blue brand palette, tabBtn token) ── */}
       <div style={{ display: 'flex', gap: 6, marginBottom: 22, flexWrap: 'wrap' }}>
-        {STATUS_TABS.map((tab) => {
+        {statusTabs.map((tab) => {
           const isSelected = activeTab === tab.key;
           const count = tabCounts[tab.key] ?? 0;
           return (
@@ -1515,11 +1513,7 @@ export default function Bookings() {
                         <path d="M16 2v4M8 2v4M3 10h18" />
                       </svg>
                       {booking.preferred_date
-                        ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })
+                        ? formatSystemDate(booking.preferred_date, settings)
                         : '—'}
                     </div>
 
@@ -2144,7 +2138,7 @@ export default function Bookings() {
                       onChange={(val) => handleServiceChange(val)}
                       options={services.map((s) => ({
                         value: s.id,
-                        label: `${s.name}${s.base_price ? ` (AED ${s.base_price})` : ''}`,
+                        label: `${s.name}${s.base_price ? ` (${formatCurrency(s.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="-- Choose Service --"
                       required
@@ -2261,7 +2255,7 @@ export default function Bookings() {
                               transition: 'all 0.15s ease',
                             }}
                           >
-                            {st}
+                            {BOOKING_STATUS_CONFIG[st]?.label || st}
                           </button>
                         );
                       })}
@@ -2269,7 +2263,7 @@ export default function Bookings() {
                   </div>
 
                   <div>
-                    <FormLabel>Total Rate (AED)</FormLabel>
+                    <FormLabel>Total Rate ({currencyMeta.code})</FormLabel>
                     <input
                       type="number"
                       step="0.01"
@@ -2575,7 +2569,7 @@ export default function Bookings() {
                       onChange={handleEditServiceChange}
                       options={services.map((svc) => ({
                         value: svc.id,
-                        label: `${svc.name}${svc.base_price ? ` (AED ${svc.base_price})` : ''}`,
+                        label: `${svc.name}${svc.base_price ? ` (${formatCurrency(svc.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="Select a service..."
                       required
@@ -2652,7 +2646,7 @@ export default function Bookings() {
 
                 {/* Row 5: Total Amount */}
                 <div>
-                  <FormLabel>Total Due (AED)</FormLabel>
+                  <FormLabel>Total Due ({currencyMeta.code})</FormLabel>
                   <input
                     type="number"
                     step="0.01"
@@ -2966,6 +2960,7 @@ export default function Bookings() {
           <BookingStatusMenu
             booking={statusMenuAnchor.booking}
             rect={statusMenuAnchor.rect}
+            statusConfig={BOOKING_STATUS_CONFIG}
             onClose={() => setStatusMenuAnchor(null)}
             onSelect={(newStatus) => {
               const booking = statusMenuAnchor.booking;
@@ -3465,9 +3460,9 @@ function PaginationBtn({ label, active, disabled, onClick }) {
  * BookingStatusMenu — portal dropdown listing all 4 statuses.
  * Current status is highlighted and non-actionable; others call onSelect.
  */
-function BookingStatusMenu({ booking, rect, onClose, onSelect }) {
+function BookingStatusMenu({ booking, rect, statusConfig, onClose, onSelect }) {
   const menuRef = useRef(null);
-  const statuses = ['pending', 'confirmed', 'completed', 'cancelled'];
+  const statuses = BOOKING_STATUS_KEYS;
   const menuHeight = statuses.length * 42 + 16;
   const menuWidth = 168;
   const spaceBelow = window.innerHeight - rect.bottom;
@@ -3517,7 +3512,7 @@ function BookingStatusMenu({ booking, rect, onClose, onSelect }) {
       onClick={(e) => e.stopPropagation()}
     >
       {statuses.map((s) => {
-        const cfg = BOOKING_STATUS_CONFIG[s];
+        const cfg = statusConfig[s] || getBookingStatusMap()[s];
         const isCurrent = booking.status === s;
         return (
           <button

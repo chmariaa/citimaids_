@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 export default function Login() {
@@ -8,8 +8,20 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
-  const { login, loading } = useAuth();
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendNotice, setResendNotice] = useState('');
+  const { login, verifyTwoFactor, resendTwoFactor, loading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const reason = searchParams.get('reason');
+  const reasonBanner =
+    reason === 'timeout'
+      ? 'Your session expired due to inactivity. Please sign in again.'
+      : reason === 'force_logout'
+        ? 'All active admin sessions were terminated. Please sign in again.'
+        : '';
 
   const validate = () => {
     const errs = {};
@@ -24,6 +36,7 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setResendNotice('');
     const errs = validate();
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -33,6 +46,43 @@ export default function Login() {
     const result = await login(email.trim(), password.trim());
     if (result.success) {
       navigate('/admin/dashboard');
+    } else if (result.twoFactorRequired) {
+      setTwoFactorChallenge({
+        challengeToken: result.challengeToken,
+        email: result.email,
+        message: result.message,
+      });
+      setOtpCode('');
+    } else {
+      setError(result.error);
+    }
+  };
+
+  const handleVerifyTwoFactor = async (e) => {
+    e.preventDefault();
+    setError('');
+    setResendNotice('');
+    if (!otpCode.trim()) {
+      setError('Enter the 6-digit verification code or backup code.');
+      return;
+    }
+    const result = await verifyTwoFactor(twoFactorChallenge.challengeToken, otpCode.trim());
+    if (result.success) {
+      navigate('/admin/dashboard');
+    } else {
+      setError(result.error);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (!twoFactorChallenge || resending) return;
+    setError('');
+    setResendNotice('');
+    setResending(true);
+    const result = await resendTwoFactor(twoFactorChallenge.challengeToken);
+    setResending(false);
+    if (result.success) {
+      setResendNotice(result.message);
     } else {
       setError(result.error);
     }
@@ -146,6 +196,23 @@ export default function Login() {
           </p>
         </div>
 
+        {reasonBanner && !error && !twoFactorChallenge && (
+          <div
+            style={{
+              background: '#fffbeb',
+              color: '#b45309',
+              padding: '12px 16px',
+              borderRadius: 10,
+              fontSize: 13,
+              fontWeight: 500,
+              marginBottom: 20,
+              border: '1px solid #fde68a',
+            }}
+          >
+            {reasonBanner}
+          </div>
+        )}
+
         {error && (
           <div
             style={{
@@ -163,160 +230,303 @@ export default function Login() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: 20 }}>
-            <label
+        {twoFactorChallenge ? (
+          <form onSubmit={handleVerifyTwoFactor}>
+            <div
               style={{
-                display: 'block',
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#0A2342',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-                marginBottom: 8,
+                background: '#eff6ff',
+                color: '#1e40af',
+                padding: '12px 16px',
+                borderRadius: 10,
+                fontSize: 13,
+                lineHeight: 1.5,
+                marginBottom: 20,
+                border: '1px solid #bfdbfe',
               }}
             >
-              Staff Email
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@citimaids.com"
-              style={{
-                width: '100%',
-                padding: '13px 16px',
-                borderRadius: 12,
-                border: `1.5px solid ${fieldErrors.email ? '#fca5a5' : '#e2e8f0'}`,
-                fontSize: 14,
-                outline: 'none',
-                transition: 'all 0.2s',
-                boxSizing: 'border-box',
-                background: fieldErrors.email ? '#fff5f5' : '#f8fafc',
-              }}
-            />
-            {fieldErrors.email && (
-              <p style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}>
-                {fieldErrors.email}
-              </p>
-            )}
-          </div>
+              <strong>Two-Factor Authentication Required</strong>
+              <div style={{ marginTop: 4 }}>
+                {twoFactorChallenge.message} ({twoFactorChallenge.email})
+              </div>
+            </div>
 
-          <div style={{ marginBottom: 28 }}>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 12,
-                fontWeight: 700,
-                color: '#0A2342',
-                textTransform: 'uppercase',
-                letterSpacing: 0.5,
-                marginBottom: 8,
-              }}
-            >
-              Password
-            </label>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+            {resendNotice && (
+              <div
+                style={{
+                  background: '#ecfdf5',
+                  color: '#047857',
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  fontSize: 12.5,
+                  fontWeight: 500,
+                  marginBottom: 16,
+                  border: '1px solid #a7f3d0',
+                }}
+              >
+                {resendNotice}
+              </div>
+            )}
+
+            <div style={{ marginBottom: 22 }}>
+              <label
+                htmlFor="two-factor-code"
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#0A2342',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                  marginBottom: 8,
+                }}
+              >
+                Verification Code or Backup Code
+              </label>
               <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete="current-password"
+                id="two-factor-code"
+                type="text"
+                autoFocus
+                autoComplete="one-time-code"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value)}
+                placeholder="123456 or XXXX-XXXX"
                 style={{
                   width: '100%',
-                  padding: '13px 44px 13px 16px',
+                  padding: '13px 16px',
                   borderRadius: 12,
-                  border: `1.5px solid ${fieldErrors.password ? '#fca5a5' : '#e2e8f0'}`,
+                  border: '1.5px solid #e2e8f0',
+                  fontSize: 15,
+                  letterSpacing: '0.12em',
+                  fontFamily: 'monospace',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                  background: '#f8fafc',
+                }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              style={{
+                width: '100%',
+                padding: '14px 0',
+                background: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 12,
+                fontSize: 14,
+                fontWeight: 700,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.7 : 1,
+                boxShadow: '0 4px 14px rgba(10,35,66,0.3)',
+              }}
+            >
+              {loading ? 'Verifying...' : 'Verify & Sign In'}
+            </button>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginTop: 16,
+              }}
+            >
+              <button
+                type="button"
+                disabled={resending}
+                onClick={handleResendCode}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#2563eb',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: resending ? 'not-allowed' : 'pointer',
+                  padding: 0,
+                }}
+              >
+                {resending ? 'Sending...' : 'Resend Code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTwoFactorChallenge(null);
+                  setOtpCode('');
+                  setError('');
+                  setResendNotice('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  fontSize: 13,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                Back to Sign In
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit}>
+            <div style={{ marginBottom: 20 }}>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#0A2342',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                  marginBottom: 8,
+                }}
+              >
+                Staff Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@citimaids.com"
+                style={{
+                  width: '100%',
+                  padding: '13px 16px',
+                  borderRadius: 12,
+                  border: `1.5px solid ${fieldErrors.email ? '#fca5a5' : '#e2e8f0'}`,
                   fontSize: 14,
                   outline: 'none',
                   transition: 'all 0.2s',
                   boxSizing: 'border-box',
-                  background: fieldErrors.password ? '#fff5f5' : '#f8fafc',
+                  background: fieldErrors.email ? '#fff5f5' : '#f8fafc',
                 }}
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
+              {fieldErrors.email && (
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}>
+                  {fieldErrors.email}
+                </p>
+              )}
+            </div>
+
+            <div style={{ marginBottom: 28 }}>
+              <label
                 style={{
-                  position: 'absolute',
-                  right: 12,
-                  background: 'none',
-                  border: 'none',
-                  color: '#64748B',
-                  cursor: 'pointer',
-                  padding: 6,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderRadius: 6,
+                  display: 'block',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: '#0A2342',
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5,
+                  marginBottom: 8,
                 }}
               >
-                {showPassword ? (
-                  /* Eye Off Icon (click to hide password) */
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  /* Eye Icon (click to reveal password) */
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
+                Password
+              </label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  style={{
+                    width: '100%',
+                    padding: '13px 44px 13px 16px',
+                    borderRadius: 12,
+                    border: `1.5px solid ${fieldErrors.password ? '#fca5a5' : '#e2e8f0'}`,
+                    fontSize: 14,
+                    outline: 'none',
+                    transition: 'all 0.2s',
+                    boxSizing: 'border-box',
+                    background: fieldErrors.password ? '#fff5f5' : '#f8fafc',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    background: 'none',
+                    border: 'none',
+                    color: '#64748B',
+                    cursor: 'pointer',
+                    padding: 6,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 6,
+                  }}
+                >
+                  {showPassword ? (
+                    /* Eye Off Icon (click to hide password) */
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    /* Eye Icon (click to reveal password) */
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+              {fieldErrors.password && (
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}>
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
-            {fieldErrors.password && (
-              <p style={{ margin: '6px 0 0', fontSize: 12, color: '#dc2626', fontWeight: 500 }}>
-                {fieldErrors.password}
-              </p>
-            )}
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%',
-              padding: '14px 0',
-              background: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 12,
-              fontSize: 14,
-              fontWeight: 700,
-              cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.7 : 1,
-              transition: 'transform 0.15s, box-shadow 0.15s',
-              boxShadow: '0 4px 14px rgba(10,35,66,0.3)',
-            }}
-          >
-            {loading ? 'Authenticating...' : 'Sign In to Dashboard'}
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={loading}
+              style={{
+                width: '100%',
+                padding: '14px 0',
+                background: 'linear-gradient(135deg, #0A2342 0%, #1E3A8A 100%)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 12,
+                fontSize: 14,
+                fontWeight: 700,
+                cursor: loading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.7 : 1,
+                transition: 'transform 0.15s, box-shadow 0.15s',
+                boxShadow: '0 4px 14px rgba(10,35,66,0.3)',
+              }}
+            >
+              {loading ? 'Authenticating...' : 'Sign In to Dashboard'}
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );

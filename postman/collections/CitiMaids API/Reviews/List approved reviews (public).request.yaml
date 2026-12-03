@@ -1,0 +1,10 @@
+$kind: http-request
+name: 'List approved reviews (public)'
+method: GET
+url: '{{base_url}}/reviews'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+auth:
+  type: noauth

@@ -1,0 +1,29 @@
+$kind: http-request
+name: 'Update booking'
+method: PUT
+url: '{{base_url}}/bookings/:id'
+order: 5000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jane Doe",
+      "contact_number": "+971500000000",
+      "email": "jane@example.com",
+      "service_id": 1,
+      "preferred_date": "2026-12-20",
+      "address": "Marina, Dubai",
+      "status": "confirmed",
+      "total_amount": 250,
+      "payment_status": "unpaid",
+      "payment_method": "cash",
+      "notes": ""
+    }

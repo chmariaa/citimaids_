@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api from '../api/axios';
 import { useSettings } from '../hooks/useSettings';
+import { translate } from '../utils/i18n';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
 import { formatUAEPhone } from '../utils/formatters';
 
@@ -10,6 +11,7 @@ export default function ContactPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const { settings } = useSettings();
+  const language = settings?.language || 'en';
 
   const addressParts = settings?.business_address ? settings.business_address.split(',') : [];
   const city = addressParts.length > 1 ? addressParts[1].trim() : 'Abu Dhabi';
@@ -50,7 +52,7 @@ export default function ContactPage() {
       >
         <div className="relative z-10 max-w-2xl mx-auto px-6">
           <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold uppercase tracking-widest mb-4 backdrop-blur-sm">
-            Get In Touch
+            {translate(language, 'contact.badge', 'Get In Touch')}
           </span>
           <h1 className="text-4xl sm:text-5xl font-extrabold mb-3 tracking-tight">
             Contact {businessName}

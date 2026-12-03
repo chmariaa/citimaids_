@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Review;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 
 class ReviewController extends Controller
@@ -46,6 +47,10 @@ class ReviewController extends Controller
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
+        }
+
+        if ($request->has('page') || $request->has('per_page')) {
+            return response()->json($query->paginate(Setting::resolvePerPage($request, 15)));
         }
 
         return response()->json($query->get());

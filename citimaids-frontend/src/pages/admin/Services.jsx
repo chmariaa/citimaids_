@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../../api/axios';
+import { useSettings } from '../../hooks/useSettings';
+import { formatCurrency, getCurrencyMeta } from '../../utils/formatters';
 import { CustomSelect } from './BookingEditComponents';
 import {
   brand,
@@ -105,6 +107,8 @@ function CategoryPill({ category }) {
 }
 
 export default function Services() {
+  const { settings } = useSettings();
+  const currencyMeta = getCurrencyMeta(settings?.currency);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -514,7 +518,7 @@ export default function Services() {
                     {[
                       {
                         label: 'Starting Rate',
-                        value: `AED ${Number(viewModal.base_price || 0).toFixed(2)}`,
+                        value: formatCurrency(viewModal.base_price || 0, settings),
                       },
                       { label: 'Display Order', value: `#${viewModal.display_order || '—'}` },
                       { label: 'Bookings', value: viewModal.bookings_count || 0 },
@@ -730,7 +734,7 @@ export default function Services() {
                 style={{ ...inputStyleToken, resize: 'vertical', fontFamily: 'inherit' }}
               />
             </FieldGroup>
-            <FieldGroup label="Base Price (AED)">
+            <FieldGroup label={`Base Price (${currencyMeta.code})`}>
               <input
                 type="number"
                 step="0.5"
@@ -1180,7 +1184,7 @@ export default function Services() {
                   onChange={(val) => setDraftSortBy(val)}
                   options={[
                     { value: 'display_order', label: 'Display Order (Default)' },
-                    { value: 'base_price', label: 'Starting Rate (AED)' },
+                    { value: 'base_price', label: `Starting Rate (${currencyMeta.code})` },
                     { value: 'name', label: 'Service Name' },
                   ]}
                   menuZIndex={1100}
@@ -1367,6 +1371,7 @@ export default function Services() {
                         key={svc.id}
                         svc={svc}
                         index={index}
+                        settings={settings}
                         onView={() => setViewModal(svc)}
                         onEdit={() => openEdit(svc)}
                         onDelete={() => setDeleteModal(svc)}
@@ -1419,6 +1424,7 @@ export default function Services() {
                               key={svc.id}
                               svc={svc}
                               index={actualIndex}
+                              settings={settings}
                               onView={() => setViewModal(svc)}
                               onEdit={() => openEdit(svc)}
                               onDelete={() => setDeleteModal(svc)}
@@ -1444,6 +1450,7 @@ export default function Services() {
                       key={svc.id}
                       svc={svc}
                       index={index}
+                      settings={settings}
                       onView={() => setViewModal(svc)}
                       onEdit={() => openEdit(svc)}
                       onDelete={() => setDeleteModal(svc)}
@@ -1503,7 +1510,16 @@ export default function Services() {
 }
 
 /* ── Minimal Table Row ─────────────────────────────────────────── */
-function ServiceRow({ svc, index, onView, onEdit, onDelete, onStatusClick, isStatusOpen }) {
+function ServiceRow({
+  svc,
+  index,
+  settings,
+  onView,
+  onEdit,
+  onDelete,
+  onStatusClick,
+  isStatusOpen,
+}) {
   const isActive = svc.status === 'active';
 
   return (
@@ -1546,7 +1562,7 @@ function ServiceRow({ svc, index, onView, onEdit, onDelete, onStatusClick, isSta
 
       {/* Starting Rate */}
       <div style={{ fontSize: 13, fontWeight: 700, color: brand.navy }}>
-        AED {Number(svc.base_price || 0).toFixed(2)}
+        {formatCurrency(svc.base_price || 0, settings)}
       </div>
 
       {/* Status (Clickable Dropdown Pill) */}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import {
@@ -9,7 +9,6 @@ import {
   card,
   solidBtn,
   outlineBtn,
-  statusBadge,
   idBadge,
   avatar,
   getClientAvatarColor,
@@ -17,6 +16,8 @@ import {
   selectStyle,
 } from './adminStyles';
 import { getAdminDispatchWALink } from '../../utils/whatsapp';
+import { notifyBookingsUpdated } from '../../utils/bookingSync';
+import { BOOKING_STATUS_KEYS, getBookingStatusMap } from '../../utils/bookingStatuses';
 import PrintManifestModal from './PrintManifestModal';
 import AdminToast from '../../components/AdminToast';
 import {
@@ -28,9 +29,15 @@ import {
   CustomSelect,
   CustomTimePicker,
 } from './BookingEditComponents';
+import {
+  formatCurrency,
+  formatSystemDate,
+  formatSystemDateTime,
+  getCurrencyMeta,
+} from '../../utils/formatters';
 import { useSettings } from '../../hooks/useSettings';
 
-const statusFlow = ['pending', 'confirmed', 'completed', 'cancelled'];
+const statusFlow = BOOKING_STATUS_KEYS;
 
 const TIME_SLOTS = [
   'Morning (08:00 - 12:00)',
@@ -39,107 +46,14 @@ const TIME_SLOTS = [
   'Custom Time',
 ];
 
-const BOOKING_STATUS_CONFIG = {
-  pending: {
-    color: '#b45309',
-    bg: '#fef3c7',
-    border: '#fde68a',
-    dot: '#d97706',
-    label: 'Pending',
-  },
-  confirmed: {
-    color: '#1d4ed8',
-    bg: '#eff6ff',
-    border: '#bfdbfe',
-    dot: '#2563eb',
-    label: 'Confirmed',
-  },
-  completed: {
-    color: '#166534',
-    bg: '#f0fdf4',
-    border: '#dcfce7',
-    dot: '#16a34a',
-    label: 'Completed',
-  },
-  cancelled: {
-    color: '#991b1b',
-    bg: '#fef2f2',
-    border: '#fecaca',
-    dot: '#dc2626',
-    label: 'Cancelled',
-  },
-};
-
-const STATUS_THEMES = {
-  pending: {
-    label: 'Pending',
-    subtitle: 'Awaiting dispatch assignment',
-    dot: '#d97706',
-    // Chosen: Warm vibrant amber/orange gradient
-    activeBg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-    activeBorder: '#d97706',
-    shadow: 'rgba(217, 119, 6, 0.35)',
-    shadowHover: 'rgba(217, 119, 6, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#fffbeb',
-    hoverBorder: '#f59e0b',
-    hoverText: '#92400e',
-    hoverSubText: '#b45309',
-    hoverDot: '#d97706',
-  },
-  confirmed: {
-    label: 'Confirmed',
-    subtitle: 'Cleaning team scheduled',
-    dot: '#2563eb',
-    // Chosen: Royal blue gradient
-    activeBg: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
-    activeBorder: '#1d4ed8',
-    shadow: 'rgba(37, 99, 235, 0.35)',
-    shadowHover: 'rgba(37, 99, 235, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#eff6ff',
-    hoverBorder: '#3b82f6',
-    hoverText: '#1e40af',
-    hoverSubText: '#2563eb',
-    hoverDot: '#2563eb',
-  },
-  completed: {
-    label: 'Completed',
-    subtitle: 'Service finished & inspected',
-    dot: '#059669',
-    // Chosen: Emerald green gradient
-    activeBg: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-    activeBorder: '#047857',
-    shadow: 'rgba(5, 150, 105, 0.35)',
-    shadowHover: 'rgba(5, 150, 105, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#ecfdf5',
-    hoverBorder: '#10b981',
-    hoverText: '#065f46',
-    hoverSubText: '#059669',
-    hoverDot: '#059669',
-  },
-  cancelled: {
-    label: 'Cancelled',
-    subtitle: 'Order voided or aborted',
-    dot: '#dc2626',
-    // Chosen: Crimson red gradient
-    activeBg: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-    activeBorder: '#b91c1c',
-    shadow: 'rgba(220, 38, 38, 0.35)',
-    shadowHover: 'rgba(220, 38, 38, 0.45)',
-    // When hovered (unchosen):
-    hoverBg: '#fef2f2',
-    hoverBorder: '#ef4444',
-    hoverText: '#991b1b',
-    hoverSubText: '#dc2626',
-    hoverDot: '#dc2626',
-  },
-};
-
 export default function BookingDetail() {
   const { settings } = useSettings();
   const is12Hour = (settings?.time_format || '12h') !== '24h';
+  const BOOKING_STATUS_CONFIG = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
+  const STATUS_THEMES = BOOKING_STATUS_CONFIG;
   const { id } = useParams();
   const navigate = useNavigate();
   const [booking, setBooking] = useState(null);
@@ -267,6 +181,7 @@ export default function BookingDetail() {
       }
       setSelectedStatus(newStatus);
       setStatusModal(null);
+      notifyBookingsUpdated();
       const newLabel = BOOKING_STATUS_CONFIG[newStatus]?.label || newStatus;
       showToast(`Booking ${bookingIdStr} status updated to ${newLabel}.`, 'success');
     } catch (err) {
@@ -385,6 +300,7 @@ export default function BookingDetail() {
 
       showToast(`Booking ${bookingIdStr} updated successfully!`, 'success');
       setEditModalOpen(false);
+      notifyBookingsUpdated();
     } catch (err) {
       console.error('Error updating booking:', err);
       const errData = err.response?.data;
@@ -440,23 +356,14 @@ export default function BookingDetail() {
     : 'CM';
   const avatarColor = getClientAvatarColor(booking.client);
   const bookingIdStr = `#${String(booking.id).padStart(4, '0')}`;
+  const currencyMeta = getCurrencyMeta(settings?.currency);
   const preferredDate = booking.preferred_date
-    ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
+    ? formatSystemDate(booking.preferred_date, settings, {
+        includeWeekday: true,
+        longMonth: true,
       })
     : '—';
-  const createdAt = booking.created_at
-    ? new Date(booking.created_at).toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '—';
+  const createdAt = booking.created_at ? formatSystemDateTime(booking.created_at, settings) : '—';
 
   return (
     <div style={{ fontFamily: fonts.body }}>
@@ -1596,7 +1503,7 @@ export default function BookingDetail() {
                             fontFamily: fonts.heading,
                           }}
                         >
-                          AED {Number(p.amount || booking.total_amount || 0).toLocaleString()}
+                          {formatCurrency(p.amount || booking.total_amount || 0, settings)}
                         </span>
                       </div>
                     </div>
@@ -1691,10 +1598,10 @@ export default function BookingDetail() {
                       fontFamily: fonts.heading,
                     }}
                   >
-                    AED{' '}
-                    {Number(
-                      booking.total_amount || booking.service?.base_price || 350
-                    ).toLocaleString()}
+                    {formatCurrency(
+                      booking.total_amount || booking.service?.base_price || 350,
+                      settings
+                    )}
                   </span>
                 </div>
 
@@ -2074,7 +1981,7 @@ export default function BookingDetail() {
                       }}
                       options={services.map((svc) => ({
                         value: svc.id,
-                        label: `${svc.name} ${svc.base_price ? `(AED ${svc.base_price})` : ''}`,
+                        label: `${svc.name} ${svc.base_price ? `(${formatCurrency(svc.base_price, settings, { compact: true })})` : ''}`,
                       }))}
                       placeholder="Select a service..."
                       required
@@ -2150,7 +2057,7 @@ export default function BookingDetail() {
 
                 {/* Total Amount */}
                 <div>
-                  <FormLabel>Total Amount (AED)</FormLabel>
+                  <FormLabel>Total Amount ({currencyMeta.code})</FormLabel>
                   <input
                     type="number"
                     value={editForm.totalAmount}

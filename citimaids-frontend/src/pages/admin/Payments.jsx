@@ -3,6 +3,14 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import AdminToast from '../../components/AdminToast';
+import { useSettings } from '../../hooks/useSettings';
+import {
+  formatCurrency,
+  formatSystemDate,
+  formatSystemTime,
+  getCurrencyMeta,
+  getItemsPerPage,
+} from '../../utils/formatters';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import { CustomSelect } from './BookingEditComponents';
 import {
@@ -195,6 +203,7 @@ const normalizePaymentMethodFormValue = (method) => {
 };
 
 function GatewayPayloadViewer({ payload, onClose }) {
+  const { settings } = useSettings();
   if (!payload) return null;
 
   const formatKeyLabel = (key) => {
@@ -225,7 +234,7 @@ function GatewayPayloadViewer({ payload, onClose }) {
     if (val === null || val === undefined) return '—';
     if (typeof val === 'boolean') return val ? 'Yes' : 'No';
     if (key === 'amount' && (typeof val === 'number' || !isNaN(parseFloat(val)))) {
-      return `AED ${parseFloat(val).toFixed(2)}`;
+      return formatCurrency(val, settings);
     }
     if (key === 'status') {
       const s = String(val).toLowerCase();
@@ -428,6 +437,9 @@ function GatewayPayloadViewer({ payload, onClose }) {
 export default function Payments({ defaultTab = 'payments' }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { settings } = useSettings();
+  const currencyMeta = getCurrencyMeta(settings?.currency);
+  const currencyPrefix = currencyMeta.space ? `${currencyMeta.symbol} ` : currencyMeta.symbol;
 
   const queryParams = new URLSearchParams(location.search);
   const initialTab = queryParams.get('tab') || defaultTab;
@@ -617,6 +629,7 @@ export default function Payments({ defaultTab = 'payments' }) {
     debouncedPaymentSearch,
     invoiceSortOrder,
     serviceFilter,
+    settings?.items_per_page,
   ]);
 
   // Fetch Transactions
@@ -632,12 +645,13 @@ export default function Payments({ defaultTab = 'payments' }) {
     debouncedTxSearch,
     txSortOrder,
     serviceFilter,
+    settings?.items_per_page,
   ]);
 
   const fetchPayments = async () => {
     setPaymentsLoading(true);
     try {
-      const params = { page: paymentsPage, per_page: 12 };
+      const params = { page: paymentsPage, per_page: getItemsPerPage(settings, 12) };
       if (paymentStatusFilter !== 'all') params.status = paymentStatusFilter;
       if (debouncedPaymentSearch) params.search = debouncedPaymentSearch;
       if (invoiceSortOrder) params.sort_dir = invoiceSortOrder;
@@ -658,7 +672,7 @@ export default function Payments({ defaultTab = 'payments' }) {
   const fetchTransactions = async () => {
     setTransactionsLoading(true);
     try {
-      const params = { page: transactionsPage, per_page: 15 };
+      const params = { page: transactionsPage, per_page: getItemsPerPage(settings, 15) };
       if (txTypeFilter !== 'all') params.type = txTypeFilter;
       if (txStatusFilter !== 'all') params.status = txStatusFilter;
       if (debouncedTxSearch) params.search = debouncedTxSearch;
@@ -1305,7 +1319,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           <div
             style={{ fontSize: 22, fontWeight: 800, color: brand.navy, fontFamily: fonts.heading }}
           >
-            AED{' '}
+            {currencyPrefix}
             {(activeTab === 'payments' ? paidTotal : txSuccessTotal).toLocaleString('en-US', {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
@@ -1400,7 +1414,7 @@ export default function Payments({ defaultTab = 'payments' }) {
           >
             {activeTab === 'payments' ? pendingCount : txPendingCount}{' '}
             <span style={{ fontSize: 14, fontWeight: 600, color: '#64748b' }}>
-              ({`AED ${(activeTab === 'payments' ? pendingTotal : txPendingTotal).toFixed(2)}`})
+              ({formatCurrency(activeTab === 'payments' ? pendingTotal : txPendingTotal, settings)})
             </span>
           </div>
           <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600, marginTop: 4 }}>
@@ -1796,8 +1810,14 @@ export default function Payments({ defaultTab = 'payments' }) {
                   options={[
                     { value: 'desc', label: 'Newest First' },
                     { value: 'asc', label: 'Oldest First' },
-                    { value: 'amount_desc', label: 'Amount: Highest First (AED)' },
-                    { value: 'amount_asc', label: 'Amount: Lowest First (AED)' },
+                    {
+                      value: 'amount_desc',
+                      label: `Amount: Highest First (${currencyMeta.code})`,
+                    },
+                    {
+                      value: 'amount_asc',
+                      label: `Amount: Lowest First (${currencyMeta.code})`,
+                    },
                   ]}
                   menuZIndex={1100}
                 />
@@ -2349,11 +2369,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                               <HighlightText text={p.reference_number} query={paymentSearch} />
                             </div>
                             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                              {new Date(p.created_at).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })}
+                              {formatSystemDate(p.created_at, settings)}
                               {p.external_reference && (
                                 <>
                                   {' '}
@@ -2447,7 +2463,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 fontFamily: fonts.heading,
                               }}
                             >
-                              AED{' '}
+                              {currencyPrefix}
                               <HighlightText
                                 text={parseFloat(p.amount).toFixed(2)}
                                 query={paymentSearch}
@@ -2577,10 +2593,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                                   const serviceName =
                                     p.booking?.service?.name || 'Cleaning Service';
                                   const bookingDate = p.booking?.preferred_date
-                                    ? new Date(p.booking.preferred_date).toLocaleDateString(
-                                        'en-AE',
-                                        { day: 'numeric', month: 'short', year: 'numeric' }
-                                      )
+                                    ? formatSystemDate(p.booking.preferred_date, settings)
                                     : 'your scheduled date';
                                   const msg = `Hello ${clientName}, this is regarding your invoice ${invoiceId} for ${serviceName} scheduled on ${bookingDate}. Please let us know if you have any questions or require assistance!`;
                                   window.open(
@@ -2996,11 +3009,7 @@ export default function Payments({ defaultTab = 'payments' }) {
                       const isPendingOrFailed = tx.status === 'pending' || tx.status === 'failed';
 
                       const bookingDate = tx.payment?.booking?.preferred_date
-                        ? new Date(tx.payment.booking.preferred_date).toLocaleDateString('en-AE', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })
+                        ? formatSystemDate(tx.payment.booking.preferred_date, settings)
                         : 'Schedule pending';
                       const timeSlot =
                         tx.payment?.booking?.preferred_time || tx.payment?.booking?.time_slot;
@@ -3035,17 +3044,10 @@ export default function Payments({ defaultTab = 'payments' }) {
                               #<HighlightText text={tx.id} query={txSearch} />
                             </div>
                             <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                              {new Date(tx.created_at).toLocaleDateString('en-AE', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })}
+                              {formatSystemDate(tx.created_at, settings)}
                             </div>
                             <div style={{ fontSize: 10.5, color: '#94a3b8' }}>
-                              {new Date(tx.created_at).toLocaleTimeString('en-AE', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
+                              {formatSystemTime(tx.created_at, settings)}
                             </div>
                           </td>
 
@@ -3207,7 +3209,8 @@ export default function Payments({ defaultTab = 'payments' }) {
                                 fontSize: 13.5,
                               }}
                             >
-                              {tx.type === 'refund' ? '-' : '+'}AED{' '}
+                              {tx.type === 'refund' ? '-' : '+'}
+                              {currencyPrefix}
                               <HighlightText
                                 text={parseFloat(tx.amount).toFixed(2)}
                                 query={txSearch}
@@ -3450,11 +3453,9 @@ export default function Payments({ defaultTab = 'payments' }) {
               'Operations Dispatch Queue';
 
           const scheduledDate = p.booking?.preferred_date
-            ? new Date(p.booking.preferred_date).toLocaleDateString('en-AE', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
+            ? formatSystemDate(p.booking.preferred_date, settings, {
+                includeWeekday: true,
+                longMonth: true,
               })
             : '—';
           const timeSlot =
@@ -3552,13 +3553,12 @@ export default function Payments({ defaultTab = 'payments' }) {
                       onClick={() => {
                         const pw = window.open('', '_blank', 'width=720,height=900');
                         const refNum = p.reference_number || `INV-${p.id}`;
-                        const dateStr = new Date(p.created_at).toLocaleDateString('en-AE', {
-                          month: 'long',
-                          day: 'numeric',
-                          year: 'numeric',
+                        const dateStr = formatSystemDate(p.created_at, settings, {
+                          longMonth: true,
                         });
+                        const formattedTotal = formatCurrency(totalAmount, settings);
                         pw.document.write(
-                          `<!DOCTYPE html><html><head><title>Invoice ${refNum}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f8fafc;margin:0;padding:40px;color:#0A2342}.card{max-width:640px;margin:0 auto;background:#fff;border-radius:16px;padding:36px;box-shadow:0 10px 30px rgba(0,0,0,.08);border:1px solid #e2e8f0}.hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0A2342;padding-bottom:20px;margin-bottom:24px}.logo{font-size:22px;font-weight:800;color:#0A2342}.sub{font-size:11px;color:#64748b;margin-top:4px}.inv-title{font-size:13px;font-weight:700;color:#2563eb;text-transform:uppercase;text-align:right}.inv-num{font-size:18px;font-weight:800;color:#0A2342;text-align:right;margin-top:2px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;font-size:13px}.label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-bottom:24px}th{background:#f8fafc;padding:10px 14px;text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0}td{padding:14px;border-bottom:1px solid #f1f5f9;font-size:13px}.total{background:#f8fafc;border-radius:12px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.footer{text-align:center;font-size:11.5px;color:#94a3b8;border-top:1px solid #f1f5f9;padding-top:20px}</style></head><body><div class="card"><div class="hdr"><div><div class="logo">CITIMAIDS</div><div class="sub">CitiMaids Cleaning Services LLC &bull; Dubai, UAE</div><div class="sub">TRN: 100482910300003 &bull; support@citimaids.ae</div></div><div><div class="inv-title">Official Invoice</div><div class="inv-num">${refNum}</div><div class="sub" style="text-align:right;margin-top:4px">${dateStr}</div></div></div><div class="grid"><div><div class="label">Billed To</div><div style="font-weight:700">${clientName}</div><div style="color:#64748b;font-size:12px">${clientEmail}</div><div style="color:#64748b;font-size:12px">${clientPhone}</div></div><div><div class="label">Booking</div><div style="font-weight:600;color:#0A2342">${bookingRef}</div><div style="color:#64748b;font-size:12px">${serviceName} &bull; ${scheduledDate}</div></div></div><table><thead><tr><th>Description</th><th style="text-align:right">Amount (AED)</th></tr></thead><tbody><tr><td><div style="font-weight:600">${serviceName}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${p.notes || p.external_reference || 'Professional Cleaning Service'}</div></td><td style="text-align:right;font-weight:700">AED ${totalAmount.toFixed(2)}</td></tr></tbody></table><div class="total"><span style="font-size:14px;font-weight:700;color:#0A2342">Total Amount</span><span style="font-size:22px;font-weight:800;color:#0A2342">AED ${totalAmount.toFixed(2)}</span></div><div class="footer">Thank you for choosing CitiMaids!<br>Computer-generated invoice. No signature required.</div></div></body></html>`
+                          `<!DOCTYPE html><html><head><title>Invoice ${refNum}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f8fafc;margin:0;padding:40px;color:#0A2342}.card{max-width:640px;margin:0 auto;background:#fff;border-radius:16px;padding:36px;box-shadow:0 10px 30px rgba(0,0,0,.08);border:1px solid #e2e8f0}.hdr{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0A2342;padding-bottom:20px;margin-bottom:24px}.logo{font-size:22px;font-weight:800;color:#0A2342}.sub{font-size:11px;color:#64748b;margin-top:4px}.inv-title{font-size:13px;font-weight:700;color:#2563eb;text-transform:uppercase;text-align:right}.inv-num{font-size:18px;font-weight:800;color:#0A2342;text-align:right;margin-top:2px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;font-size:13px}.label{font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-bottom:24px}th{background:#f8fafc;padding:10px 14px;text-align:left;font-size:11px;text-transform:uppercase;color:#64748b;border-bottom:1px solid #e2e8f0}td{padding:14px;border-bottom:1px solid #f1f5f9;font-size:13px}.total{background:#f8fafc;border-radius:12px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.footer{text-align:center;font-size:11.5px;color:#94a3b8;border-top:1px solid #f1f5f9;padding-top:20px}</style></head><body><div class="card"><div class="hdr"><div><div class="logo">CITIMAIDS</div><div class="sub">${settings?.business_name || 'CitiMaids Cleaning Services LLC'}</div><div class="sub">${settings?.business_email || 'info@citi-maids.com'}</div></div><div><div class="inv-title">Official Invoice</div><div class="inv-num">${refNum}</div><div class="sub" style="text-align:right;margin-top:4px">${dateStr}</div></div></div><div class="grid"><div><div class="label">Billed To</div><div style="font-weight:700">${clientName}</div><div style="color:#64748b;font-size:12px">${clientEmail}</div><div style="color:#64748b;font-size:12px">${clientPhone}</div></div><div><div class="label">Booking</div><div style="font-weight:600;color:#0A2342">${bookingRef}</div><div style="color:#64748b;font-size:12px">${serviceName} &bull; ${scheduledDate}</div></div></div><table><thead><tr><th>Description</th><th style="text-align:right">Amount (${currencyMeta.code})</th></tr></thead><tbody><tr><td><div style="font-weight:600">${serviceName}</div><div style="font-size:11px;color:#64748b;margin-top:2px">${p.notes || p.external_reference || 'Professional Cleaning Service'}</div></td><td style="text-align:right;font-weight:700">${formattedTotal}</td></tr></tbody></table><div class="total"><span style="font-size:14px;font-weight:700;color:#0A2342">Total Amount</span><span style="font-size:22px;font-weight:800;color:#0A2342">${formattedTotal}</span></div><div class="footer">Thank you for choosing CitiMaids!<br>Computer-generated invoice. No signature required.</div></div></body></html>`
                         );
                         pw.document.close();
                         pw.focus();
@@ -5177,11 +5177,9 @@ export default function Payments({ defaultTab = 'payments' }) {
               'Operations Dispatch Queue';
 
           const scheduledDate = p.booking?.preferred_date
-            ? new Date(p.booking.preferred_date).toLocaleDateString('en-AE', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
+            ? formatSystemDate(p.booking.preferred_date, settings, {
+                includeWeekday: true,
+                longMonth: true,
               })
             : '—';
           const timeSlot =

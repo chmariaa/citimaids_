@@ -1,9 +1,11 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useSettings } from '../hooks/useSettings';
 import { formatWhatsAppPhone } from '../utils/whatsapp';
+import { formatCurrency, formatSystemDate, formatSystemTime } from '../utils/formatters';
 
-export function formatConfirmationDate(dateStr) {
+export function formatConfirmationDate(dateStr, settings) {
   if (!dateStr) return '—';
+  if (settings) return formatSystemDate(dateStr, settings);
   const parts = String(dateStr).split('-');
   if (parts.length !== 3) return dateStr;
   const y = parseInt(parts[0], 10);
@@ -40,9 +42,10 @@ export default function BookingConfirmationPage() {
     );
   }
 
-  const formattedDate = formatConfirmationDate(data.date);
+  const formattedDate = formatConfirmationDate(data.date, settings);
+  const formattedTime = data.time ? formatSystemTime(data.time, settings) : '';
   const waText = encodeURIComponent(
-    `Hi CitiMaids! My booking reference is #${bookingId}. I have booked ${service?.title} for ${formattedDate} at ${data.time} at ${data.district}. Please confirm my appointment.`
+    `Hi CitiMaids! My booking reference is #${bookingId}. I have booked ${service?.title} for ${formattedDate} at ${formattedTime || data.time} at ${data.district}. Please confirm my appointment.`
   );
 
   return (
@@ -82,7 +85,7 @@ export default function BookingConfirmationPage() {
           <div className="space-y-3.5 text-sm">
             {[
               ['Service', service?.title || 'Cleaning'],
-              ['Date & Time', `${formattedDate}${data.time ? ` at ${data.time}` : ''}`],
+              ['Date & Time', `${formattedDate}${formattedTime ? ` at ${formattedTime}` : ''}`],
               [
                 'Location',
                 [data.district, data.emirate || data.city].filter(Boolean).join(', ') || '—',
@@ -90,7 +93,7 @@ export default function BookingConfirmationPage() {
               ['Contact Number', data.phone],
               [
                 'Estimated Rate',
-                `AED ${estimate?.total || service?.basePrice} (${estimate?.hours || 'Standard'})`,
+                `${formatCurrency(estimate?.total || service?.basePrice, settings, { compact: true })} (${estimate?.hours || 'Standard'})`,
               ],
             ].map(([label, val]) => (
               <div key={label} className="flex justify-between">

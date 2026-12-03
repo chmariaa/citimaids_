@@ -1,0 +1,11 @@
+$kind: http-request
+name: 'Retry transaction'
+method: POST
+url: '{{base_url}}/transactions/:id/retry'
+order: 7000
+pathVariables:
+  - key: id
+    value: '1'
+headers:
+  - key: Accept
+    value: application/json

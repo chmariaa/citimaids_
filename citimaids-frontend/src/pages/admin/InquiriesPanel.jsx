@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import api from '../../api/axios';
 import ActionMenu from './ActionMenu';
+import { useSettings } from '../../hooks/useSettings';
+import { formatSystemDate, formatSystemDateTime } from '../../utils/formatters';
 import {
   brand,
   fonts,
@@ -89,6 +91,7 @@ function initials(name = '') {
 
 // ── Manage & Respond Modal / Panel ─────────────────────────────────────────────
 function ManageRespondModal({ inquiry, onClose, onSaved }) {
+  const { settings } = useSettings();
   const [currentStatus, setCurrentStatus] = useState(inquiry.status || 'pending');
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
@@ -252,6 +255,11 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
                 />
                 {isPending ? 'Pending' : 'Resolved'}
               </span>
+              {inquiry.created_at && (
+                <span style={{ fontSize: 12, color: '#64748b' }}>
+                  Received {formatSystemDateTime(inquiry.created_at, settings)}
+                </span>
+              )}
 
               {/* Status Toggle Action */}
               <button
@@ -569,6 +577,7 @@ function ManageRespondModal({ inquiry, onClose, onSaved }) {
 
 // ── Inquiries Panel Main Component ─────────────────────────────────────────────
 export default function InquiriesPanel({ onPendingCountChange }) {
+  const { settings } = useSettings();
   const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('all');
@@ -957,11 +966,7 @@ export default function InquiriesPanel({ onPendingCountChange }) {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {new Date(inq.created_at).toLocaleDateString('en-AE', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}
+                        {formatSystemDate(inq.created_at, settings)}
                       </div>
 
                       {/* Status Badge (Pending or Resolved) */}

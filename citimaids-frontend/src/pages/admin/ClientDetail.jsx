@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../api/axios';
 import {
@@ -10,13 +10,22 @@ import {
   solidBtn as solidBtnToken,
   outlineBtn as outlineBtnToken,
   inputStyle as inputStyleToken,
+  statusBadge,
   avatar,
   getClientAvatarColor,
 } from './adminStyles';
+import { useSettings } from '../../hooks/useSettings';
+import { getBookingStatusMap } from '../../utils/bookingStatuses';
+import { formatSystemDate } from '../../utils/formatters';
 import { formatWhatsAppPhone } from '../../utils/whatsapp';
 import AdminToast from '../../components/AdminToast';
 
 export default function ClientDetail() {
+  const { settings } = useSettings();
+  const statusMap = useMemo(
+    () => getBookingStatusMap(settings?.booking_statuses),
+    [settings?.booking_statuses]
+  );
   const navigate = useNavigate();
   const { id } = useParams();
 
@@ -487,13 +496,6 @@ export default function ClientDetail() {
                 {/* Table Rows Scroll Container */}
                 <div style={{ minWidth: 640, maxHeight: 380, overflowY: 'auto' }}>
                   {client.bookings.map((booking, i) => {
-                    const statusColor = {
-                      pending: { bg: '#fef9c3', text: '#854d0e' },
-                      confirmed: { bg: '#dbeafe', text: '#1e40af' },
-                      completed: { bg: '#dcfce7', text: '#166534' },
-                      cancelled: { bg: '#fee2e2', text: '#991b1b' },
-                    }[booking.status] || { bg: '#f1f5f9', text: '#475569' };
-
                     return (
                       <div
                         key={booking.id}
@@ -545,11 +547,7 @@ export default function ClientDetail() {
                         {/* Date */}
                         <div style={{ fontSize: 12.5, color: '#374151', fontWeight: 500 }}>
                           {booking.preferred_date
-                            ? new Date(booking.preferred_date).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                                year: 'numeric',
-                              })
+                            ? formatSystemDate(booking.preferred_date, settings)
                             : '—'}
                         </div>
 
@@ -557,19 +555,13 @@ export default function ClientDetail() {
                         <div>
                           <span
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              padding: '3px 10px',
+                              ...statusBadge(booking.status, settings?.booking_statuses),
                               borderRadius: 20,
+                              padding: '3px 10px',
                               fontSize: 11,
-                              fontWeight: 700,
-                              background: statusColor.bg,
-                              color: statusColor.text,
-                              textTransform: 'capitalize',
                             }}
                           >
-                            {booking.status}
+                            {statusMap[booking.status]?.label || booking.status}
                           </span>
                         </div>
 

@@ -1,0 +1,21 @@
+$kind: http-request
+name: 'Submit inquiry (public)'
+method: POST
+url: '{{base_url}}/inquiries'
+order: 1000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jane Doe",
+      "email": "jane@example.com",
+      "phone": "+971500000000",
+      "message": "I would like a quote for monthly cleaning."
+    }
+auth:
+  type: noauth

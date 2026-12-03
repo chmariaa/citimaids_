@@ -1,0 +1,19 @@
+$kind: http-request
+name: 'Create client'
+method: POST
+url: '{{base_url}}/clients'
+order: 3000
+headers:
+  - key: Accept
+    value: application/json
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "John Smith",
+      "contact_number": "+971500000001",
+      "email": "john@example.com",
+      "address": "JLT, Dubai"
+    }

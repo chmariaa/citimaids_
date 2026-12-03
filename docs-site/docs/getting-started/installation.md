@@ -8,6 +8,19 @@ This guide walks you through cloning the repository and running both the **API**
 
 ---
 
+## Windows / Laragon
+
+The Laravel API requires **PHP 8.3 or newer** and the **OpenSSL** extension. In Laragon, select PHP 8.3 or newer from **Menu → PHP → Version**, then restart Laragon before starting the API. Make sure the terminal uses the same PHP version:
+
+```bash
+php -v
+php -r "echo function_exists('openssl_cipher_iv_length') ? 'OpenSSL enabled' : 'OpenSSL missing';"
+```
+
+If OpenSSL is missing, check the active `php.ini` path with `php --ini` and ensure it contains an uncommented `extension=openssl` line. Restart Laragon after changing the PHP configuration.
+
+---
+
 ## 1. Clone the Repository
 
 ```bash
