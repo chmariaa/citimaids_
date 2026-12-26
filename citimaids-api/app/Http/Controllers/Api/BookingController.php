@@ -150,6 +150,7 @@ class BookingController extends Controller
             'status' => 'nullable|string|in:pending,confirmed,completed,cancelled',
             'notes' => 'nullable|string',
             'customer_notes' => 'nullable|string',
+            'property_type' => 'nullable|string|max:50',
             'rooms' => 'nullable|string|max:50',
             'promo_code' => 'nullable|string|max:64',
         ]);
@@ -182,12 +183,8 @@ class BookingController extends Controller
             ], 422);
         }
 
-        // Lookup client before creation so allow_registrations can be enforced cleanly
-        $client = Client::where('contact_number', $contactNumber)
-            ->when(! empty($validated['email']), function ($q) use ($validated) {
-                $q->orWhere('email', $validated['email']);
-            })
-            ->first();
+        // Lookup client strictly by contact_number (never by email alone) so public forms cannot hijack another client's record
+        $client = Client::where('contact_number', $contactNumber)->first();
 
         if (! $isAdmin && ! Setting::getBool('allow_registrations', true) && ! $client) {
             return response()->json([
@@ -222,12 +219,14 @@ class BookingController extends Controller
         }
 
         if ($client) {
-            $client->update([
-                'name' => $validated['name'],
-                'contact_number' => $contactNumber,
-                'email' => $validated['email'] ?? $client->email,
-                'address' => $addressValue ?: $client->address,
-            ]);
+            if ($isAdmin) {
+                $client->update([
+                    'name' => $validated['name'],
+                    'contact_number' => $contactNumber,
+                    'email' => $validated['email'] ?? $client->email,
+                    'address' => $addressValue ?: $client->address,
+                ]);
+            }
         } else {
             $client = Client::create([
                 'name' => $validated['name'],
@@ -237,8 +236,19 @@ class BookingController extends Controller
             ]);
         }
 
-        $rateAmount = $validated['rates'] ?? $validated['total_amount'] ?? $service->base_price ?? 0;
-        $bookingStatus = $validated['status'] ?? 'pending';
+        if ($isAdmin) {
+            $rateAmount = (float) ($validated['rates'] ?? $validated['total_amount'] ?? $service->base_price ?? 0);
+            $bookingStatus = $validated['status'] ?? 'pending';
+        } else {
+            // Public submissions cannot set price or status; always compute server-side and force pending
+            $rateAmount = $this->calculatePublicBookingTotal(
+                $service,
+                $validated['property_type'] ?? null,
+                $validated['rooms'] ?? null,
+                $validated['notes'] ?? null
+            );
+            $bookingStatus = 'pending';
+        }
 
         $notesValue = $validated['notes'] ?? null;
         if (! empty($validated['promo_code']) && (! $notesValue || ! str_contains($notesValue, $validated['promo_code']))) {
@@ -725,5 +735,53 @@ class BookingController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Compute booking total server-side from the service base price and property/room rules.
+     */
+    private function calculatePublicBookingTotal(
+        Service $service,
+        ?string $propertyType,
+        ?string $rooms,
+        ?string $notes
+    ): float {
+        $basePrice = (float) ($service->base_price ?? 0);
+        $lowerName = strtolower((string) $service->name);
+
+        if (str_contains($lowerName, 'move')) {
+            return round($basePrice, 2);
+        }
+
+        foreach (['carpet', 'sofa', 'window', 'glass', 'building', 'landscape', 'garden', 'pool'] as $keyword) {
+            if (str_contains($lowerName, $keyword)) {
+                return round($basePrice, 2);
+            }
+        }
+
+        $trimmedRooms = trim((string) ($rooms ?? ''));
+        if ($trimmedRooms === '') {
+            return round($basePrice, 2);
+        }
+
+        $isVilla = strcasecmp((string) $propertyType, 'Villa') === 0
+            || ($propertyType === null && str_contains(strtolower((string) $notes), 'property: villa'));
+
+        if ($isVilla) {
+            $hours = match ($trimmedRooms) {
+                '4' => 6.0,
+                '5+' => 8.0,
+                default => 5.0,
+            };
+        } else {
+            $hours = match ($trimmedRooms) {
+                'Studio', '1' => 2.5,
+                '2' => 3.5,
+                '3' => 4.5,
+                default => 6.0,
+            };
+        }
+
+        return (float) round($hours * $basePrice);
     }
 }
