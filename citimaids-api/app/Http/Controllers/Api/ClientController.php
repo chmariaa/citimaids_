@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Client;
+use App\Models\Payment;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 
@@ -94,6 +95,13 @@ class ClientController extends Controller
     public function destroy($id)
     {
         $client = Client::findOrFail($id);
+
+        if ($client->bookings()->exists() || Payment::where('client_id', $client->id)->exists()) {
+            return response()->json([
+                'message' => 'Cannot delete a client with existing bookings or payment history.',
+            ], 409);
+        }
+
         $client->delete();
 
         return response()->json(['message' => 'Client deleted.']);

@@ -319,8 +319,8 @@ export default function Services() {
       setDeleteModal(null);
       showToast('Service deleted.', 'success');
       fetchServices();
-    } catch {
-      showToast('Failed to delete service.', 'error');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete service.', 'error');
     }
   };
 

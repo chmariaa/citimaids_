@@ -87,7 +87,15 @@ class ServiceController extends Controller
 
     public function destroy($id)
     {
-        Service::findOrFail($id)->delete();
+        $service = Service::findOrFail($id);
+
+        if ($service->bookings()->exists() || $service->bookingDetails()->exists()) {
+            return response()->json([
+                'message' => 'Cannot delete a service with existing bookings or financial history. Set it to inactive instead.',
+            ], 409);
+        }
+
+        $service->delete();
 
         return response()->json(['message' => 'Service deleted.']);
     }
