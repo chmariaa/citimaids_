@@ -17,13 +17,16 @@ class ClientController extends Controller
             ->selectRaw('(SELECT MAX(preferred_date) FROM bookings WHERE bookings.client_id = clients.id) as last_booking_date')
             ->selectRaw('COALESCE((SELECT SUM(total_amount) FROM bookings WHERE bookings.client_id = clients.id), 0) as total_spend');
 
-        $sortBy = $request->input('sort_by', 'created_at');
-        $sortDir = $request->input('sort_dir', 'desc');
+        $allowedSorts = ['bookings_count', 'total_spend', 'name', 'created_at'];
+        $sortBy = in_array($request->input('sort_by'), $allowedSorts, true)
+            ? $request->input('sort_by')
+            : 'created_at';
+        $sortDir = strtolower((string) $request->input('sort_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
         if ($sortBy === 'bookings_count') {
-            $query->orderByRaw("(SELECT COUNT(*) FROM bookings WHERE bookings.client_id = clients.id) $sortDir");
+            $query->orderByRaw("(SELECT COUNT(*) FROM bookings WHERE bookings.client_id = clients.id) {$sortDir}");
         } elseif ($sortBy === 'total_spend') {
-            $query->orderByRaw("(SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE bookings.client_id = clients.id) $sortDir");
+            $query->orderByRaw("(SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE bookings.client_id = clients.id) {$sortDir}");
         } elseif ($sortBy === 'name') {
             $query->orderBy('clients.name', $sortDir);
         } else {

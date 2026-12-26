@@ -9,11 +9,20 @@ class AdminSeeder extends Seeder
 {
     public function run(): void
     {
+        $password = (string) env('ADMIN_PASSWORD', '');
+        if ($password === '') {
+            throw new \RuntimeException(
+                'ADMIN_PASSWORD must be set in .env before running AdminSeeder.'
+            );
+        }
+
+        $email = (string) env('ADMIN_EMAIL', 'admin@citimaids.com');
+
         User::updateOrCreate(
-            ['email' => 'admin@citimaids.com'],
+            ['email' => $email],
             [
                 'name' => 'Admin',
-                'password' => env('ADMIN_PASSWORD', 'Citimaids@admin!$123'),
+                'password' => $password,
                 'role' => 'admin',
                 'status' => 'active',
             ]

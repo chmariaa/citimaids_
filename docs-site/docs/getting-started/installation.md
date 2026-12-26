@@ -143,17 +143,19 @@ npm start
 
 ---
 
-## 5. Default Admin Credentials
+## 5. Admin Credentials Setup
 
-After seeding, log in at `http://localhost:5173/admin/login` with:
+Set `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` in `citimaids-api/.env` before running `php artisan db:seed`:
 
-| Field | Value |
-|---|---|
-| Email | `admin@citimaids.com` |
-| Password | `Citimaids@admin!$123` |
+```env
+ADMIN_EMAIL=admin@citimaids.com
+ADMIN_PASSWORD=your-strong-unique-password
+```
+
+After seeding, log in at `http://localhost:5173/admin/login` using the `ADMIN_EMAIL` and `ADMIN_PASSWORD` you configured.
 
 :::caution
-Change the default admin password immediately in any staging or production environment.
+Never commit real admin credentials or use weak/shared passwords in any environment.
 :::
 
 ---
