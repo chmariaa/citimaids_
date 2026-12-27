@@ -578,9 +578,6 @@ export default function Payments({ defaultTab = 'payments' }) {
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [selectedTxPayload, setSelectedTxPayload] = useState(null);
-  const [showRefundModal, setShowRefundModal] = useState(false);
-  const [refundAmount, setRefundAmount] = useState('');
-  const [refundReason, setRefundReason] = useState('');
   const [statusMenuTarget, setStatusMenuTarget] = useState(null);
   const [statusMenuPos, setStatusMenuPos] = useState({ top: 0, right: 0 });
   const [detailEditItem, setDetailEditItem] = useState(null);
@@ -1070,36 +1067,6 @@ export default function Payments({ defaultTab = 'payments' }) {
     } finally {
       setInvoiceEditSaving(false);
       setTimeout(() => setActionMessage(null), 3500);
-    }
-  };
-
-  const handleRefundSubmit = async (e) => {
-    e.preventDefault();
-    if (!selectedPayment) return;
-    setActionLoading(true);
-    try {
-      const payload = {};
-      if (refundAmount) payload.amount = parseFloat(refundAmount);
-      if (refundReason) payload.reason = refundReason;
-
-      const res = await api.post(`/payments/${selectedPayment.id}/refund`, payload);
-      setActionMessage({
-        type: 'success',
-        text: res.data?.message || 'Refund successfully processed',
-      });
-      setShowRefundModal(false);
-      setRefundAmount('');
-      setRefundReason('');
-      fetchPayments();
-      if (selectedPayment) {
-        const refreshed = await api.get(`/payments/${selectedPayment.id}`);
-        setSelectedPayment(refreshed.data);
-      }
-    } catch (err) {
-      setActionMessage({ type: 'error', text: err.response?.data?.message || 'Refund failed' });
-    } finally {
-      setActionLoading(false);
-      setTimeout(() => setActionMessage(null), 4000);
     }
   };
 
@@ -3957,120 +3924,6 @@ export default function Payments({ defaultTab = 'payments' }) {
             </div>
           );
         })()}
-
-      {showRefundModal && selectedPayment && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(10, 35, 66, 0.65)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 1100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <div
-            style={{
-              background: '#fff',
-              borderRadius: 18,
-              width: '100%',
-              maxWidth: 460,
-              boxShadow: '0 20px 50px rgba(0,0,0,0.2)',
-              padding: 24,
-            }}
-          >
-            <h3
-              style={{
-                fontSize: 17,
-                fontWeight: 800,
-                color: brand.navy,
-                margin: '0 0 4px',
-                fontFamily: fonts.heading,
-              }}
-            >
-              Issue Customer Refund
-            </h3>
-            <p style={{ color: '#64748b', fontSize: 12.5, margin: '0 0 16px' }}>
-              Refunding invoice <strong>{selectedPayment.reference_number}</strong> (Max: AED{' '}
-              {parseFloat(selectedPayment.amount).toFixed(2)})
-            </p>
-
-            <form onSubmit={handleRefundSubmit}>
-              <div style={{ marginBottom: 14 }}>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    color: brand.navy,
-                    marginBottom: 5,
-                  }}
-                >
-                  Refund Amount (AED)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max={selectedPayment.amount}
-                  placeholder={parseFloat(selectedPayment.amount).toFixed(2)}
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  style={inputStyle}
-                />
-                <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 3 }}>
-                  Leave blank to refund full amount (AED{' '}
-                  {parseFloat(selectedPayment.amount).toFixed(2)})
-                </div>
-              </div>
-
-              <div style={{ marginBottom: 20 }}>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    color: brand.navy,
-                    marginBottom: 5,
-                  }}
-                >
-                  Reason for Refund
-                </label>
-                <textarea
-                  rows="3"
-                  placeholder="Customer cancellation, reschedule, service dissatisfaction..."
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  style={{ ...inputStyle, resize: 'vertical' }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowRefundModal(false)}
-                  style={{ ...outlineBtn, padding: '8px 16px' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  style={{ ...solidBtn, background: '#dc2626', padding: '8px 18px' }}
-                >
-                  {actionLoading ? 'Processing...' : 'Confirm Refund'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ══════════════════════════════════════════════════════════════
                 FLOATING STATUS ACTION MENU (Triggered by Edit button)

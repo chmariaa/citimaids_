@@ -129,9 +129,8 @@ All protected routes require the `Authorization: Bearer <token>` header.
 | `GET` | `/payments/{id}` | Get a single payment record |
 | `POST` | `/bookings/{id}/payment` | Create a payment record for a booking |
 | `PATCH` | `/payments/{id}/status` | Update payment status |
-| `POST` | `/payments/{id}/refund` | Issue a refund for a payment |
 
-**Payment statuses:** `pending` · `paid` · `failed` · `refunded` · `partially_refunded`
+**Payment statuses:** `pending` · `paid` · `unpaid` · `failed` · `refunded` · `expired`
 
 ### Reports
 
