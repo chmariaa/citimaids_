@@ -10,6 +10,7 @@ use App\Models\Transaction;
 use App\Services\AdcbPacePayService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class PaymentController extends Controller
 {
@@ -93,70 +94,74 @@ class PaymentController extends Controller
      */
     public function createForBooking(Request $request, int $bookingId): JsonResponse
     {
-        $booking = Booking::with(['client', 'service'])->findOrFail($bookingId);
-
-        // Check if invoice already exists
-        $existing = Payment::where('booking_id', $bookingId)->first();
-        if ($existing) {
-            return response()->json([
-                'message' => 'An invoice already exists for this booking.',
-                'payment' => $existing->load(['transactions', 'client', 'booking']),
-            ], 200);
-        }
-
-        // Validate
+        // Validate input up front
         $request->validate([
             'amount' => 'nullable|numeric|min:1',
             'payment_method' => 'nullable|in:adcb_pace_pay,bank_transfer,cash,card',
             'notes' => 'nullable|string|max:1000',
         ]);
 
-        $amount = (float) ($request->amount ?? $booking->total_amount ?? $booking->service?->base_price ?? 350);
-        $paymentMethod = $request->payment_method ?? 'cash';
+        [$payment, $created] = DB::transaction(function () use ($request, $bookingId): array {
+            $booking = Booking::with(['client', 'service'])
+                ->lockForUpdate()
+                ->findOrFail($bookingId);
 
-        // Create payment record
-        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
-        $payment = Payment::create([
-            'booking_id' => $booking->id,
-            'client_id' => $booking->client_id,
-            'amount' => $amount,
-            'currency' => $currency,
-            'payment_method' => $paymentMethod,
-            'status' => 'unpaid',
-            'reference_number' => Payment::generateReference(),
-            'notes' => $request->notes ?? "Invoice generated for Booking #{$booking->id}",
-        ]);
+            // Idempotency check under row lock to prevent duplicate invoices
+            $existing = Payment::where('booking_id', $bookingId)->first();
+            if ($existing) {
+                return [$existing->load(['transactions', 'client', 'booking']), false];
+            }
 
-        // If ADCB Pace Pay, generate the payment link
-        if ($paymentMethod === 'adcb_pace_pay') {
-            $adcb = new AdcbPacePayService;
-            $result = $adcb->generatePaymentLink($payment);
+            $amount = (float) ($request->amount ?? $booking->total_amount ?? $booking->service?->base_price ?? 350);
+            $paymentMethod = $request->payment_method ?? 'cash';
 
-            $payment->update([
-                'payment_link' => $result['link'],
-                'payment_link_expires_at' => $result['expires_at'],
-                'external_reference' => $result['external_reference'],
+            $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
+            $payment = Payment::create([
+                'booking_id' => $booking->id,
+                'client_id' => $booking->client_id,
+                'amount' => $amount,
+                'currency' => $currency,
+                'payment_method' => $paymentMethod,
+                'status' => 'unpaid',
+                'reference_number' => Payment::generateReference(),
+                'notes' => $request->notes ?? "Invoice generated for Booking #{$booking->id}",
             ]);
+
+            if ($paymentMethod === 'adcb_pace_pay') {
+                $adcb = new AdcbPacePayService;
+                $result = $adcb->generatePaymentLink($payment);
+
+                $payment->update([
+                    'payment_link' => $result['link'],
+                    'payment_link_expires_at' => $result['expires_at'],
+                    'external_reference' => $result['external_reference'],
+                ]);
+            }
+
+            Transaction::create([
+                'payment_id' => $payment->id,
+                'type' => 'charge',
+                'amount' => $payment->amount,
+                'status' => 'pending',
+                'description' => "Payment created for Booking #{$booking->id}",
+                'processed_by_user_id' => $request->user()?->id,
+            ]);
+
+            $booking->update([
+                'total_amount' => $amount,
+                'payment_status' => 'unpaid',
+                'payment_method' => $paymentMethod,
+            ]);
+
+            return [$payment->load(['transactions', 'client', 'booking']), true];
+        });
+
+        if (! $created) {
+            return response()->json([
+                'message' => 'An invoice already exists for this booking.',
+                'payment' => $payment,
+            ], 200);
         }
-
-        // Create initial charge transaction
-        Transaction::create([
-            'payment_id' => $payment->id,
-            'type' => 'charge',
-            'amount' => $payment->amount,
-            'status' => 'pending',
-            'description' => "Payment created for Booking #{$booking->id}",
-            'processed_by_user_id' => $request->user()?->id,
-        ]);
-
-        // Update booking payment info
-        $booking->update([
-            'total_amount' => $amount,
-            'payment_status' => 'unpaid',
-            'payment_method' => $paymentMethod,
-        ]);
-
-        $payment->load(['transactions', 'client', 'booking']);
 
         return response()->json([
             'message' => 'Invoice created successfully',
@@ -169,94 +174,43 @@ class PaymentController extends Controller
      */
     public function updateStatus(Request $request, int $id): JsonResponse
     {
-        $payment = Payment::with(['booking', 'transactions'])->findOrFail($id);
-
         $request->validate([
             'status' => 'required|in:pending,paid,unpaid,failed,refunded,expired',
         ]);
 
-        $oldStatus = $payment->status;
-        $newStatus = $request->status;
-        $rawMethod = $payment->payment_method ?? 'card';
-        $normalizedMethod = $this->normalizePaymentMethodCode($rawMethod);
-        $methodLabel = $this->formatPaymentMethodLabel($rawMethod);
+        [$oldStatus, $newStatus, $payment] = DB::transaction(function () use ($request, $id): array {
+            $payment = Payment::with(['booking', 'transactions'])
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        $payment->update([
-            'status' => $newStatus,
-            'paid_at' => $newStatus === 'paid' ? now() : $payment->paid_at,
-        ]);
+            $oldStatus = $payment->status;
+            $newStatus = $request->status;
+            $rawMethod = $payment->payment_method ?? 'card';
+            $normalizedMethod = $this->normalizePaymentMethodCode($rawMethod);
+            $methodLabel = $this->formatPaymentMethodLabel($rawMethod);
 
-        // Sync booking payment_status
-        if ($newStatus === 'paid') {
-            $payment->booking?->update(['payment_status' => 'paid']);
-        } elseif ($newStatus === 'refunded') {
-            $payment->booking?->update(['payment_status' => 'refunded']);
-        } else {
-            $payment->booking?->update(['payment_status' => 'unpaid']);
-        }
+            $payment->update([
+                'status' => $newStatus,
+                'paid_at' => $newStatus === 'paid' ? now() : $payment->paid_at,
+            ]);
 
-        // Update existing linked transaction directly in place (no duplicate records)
-        $this->syncLinkedTransactionInPlace($payment, $newStatus, $methodLabel, $normalizedMethod, null, $request->user()?->id);
+            // Sync booking payment_status
+            if ($newStatus === 'paid') {
+                $payment->booking?->update(['payment_status' => 'paid']);
+            } elseif ($newStatus === 'refunded') {
+                $payment->booking?->update(['payment_status' => 'refunded']);
+            } else {
+                $payment->booking?->update(['payment_status' => 'unpaid']);
+            }
+
+            $this->syncLinkedTransactionInPlace($payment, $newStatus, $methodLabel, $normalizedMethod, null, $request->user()?->id);
+
+            return [$oldStatus, $newStatus, $payment];
+        });
 
         return response()->json([
             'message' => "Payment status updated from {$oldStatus} to {$newStatus}",
             'payment' => $payment->fresh(['transactions.processedBy', 'booking']),
-        ]);
-    }
-
-    /**
-     * Process a refund for a payment.
-     */
-    public function refund(Request $request, int $id): JsonResponse
-    {
-        $payment = Payment::findOrFail($id);
-
-        if ($payment->status !== 'paid') {
-            return response()->json([
-                'message' => 'Only paid payments can be refunded',
-            ], 422);
-        }
-
-        $request->validate([
-            'amount' => 'nullable|numeric|min:0.01|max:'.$payment->amount,
-            'reason' => 'nullable|string|max:500',
-        ]);
-
-        $refundAmount = $request->get('amount', $payment->amount);
-
-        // If ADCB Pace Pay, process through the gateway
-        $gatewayResponse = null;
-        if ($payment->payment_method === 'adcb_pace_pay') {
-            $adcb = new AdcbPacePayService;
-            $result = $adcb->processRefund($payment, $refundAmount);
-            $gatewayResponse = $result['raw'];
-
-            if (! $result['success']) {
-                return response()->json([
-                    'message' => 'Gateway refund failed',
-                    'details' => $result['raw'],
-                ], 502);
-            }
-        }
-
-        // Create refund transaction
-        Transaction::create([
-            'payment_id' => $payment->id,
-            'type' => 'refund',
-            'amount' => $refundAmount,
-            'status' => 'success',
-            'gateway_response' => $gatewayResponse,
-            'description' => $request->get('reason', 'Refund processed'),
-            'processed_by_user_id' => $request->user()?->id,
-        ]);
-
-        // Update payment status
-        $payment->update(['status' => 'refunded']);
-        $payment->booking()->update(['payment_status' => 'refunded']);
-
-        return response()->json([
-            'message' => "AED {$refundAmount} refunded successfully",
-            'payment' => $payment->fresh(['transactions', 'booking']),
         ]);
     }
 
@@ -281,8 +235,6 @@ class PaymentController extends Controller
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        $payment = Payment::with(['booking', 'transactions'])->findOrFail($id);
-
         $request->validate([
             'status' => 'nullable|string|in:pending,paid,unpaid,failed,refunded,expired',
             'amount' => 'nullable|numeric|min:0',
@@ -293,52 +245,59 @@ class PaymentController extends Controller
             'description' => 'nullable|string|max:1000',
         ]);
 
-        $updateData = $request->only(['amount', 'reference_number', 'external_reference', 'notes']);
+        $payment = DB::transaction(function () use ($request, $id): Payment {
+            $payment = Payment::with(['booking', 'transactions'])
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        $rawMethod = $request->payment_method ?? $payment->payment_method ?? 'card';
-        $normalizedMethod = $this->normalizePaymentMethodCode($rawMethod);
-        $methodLabel = $this->formatPaymentMethodLabel($rawMethod);
+            $updateData = $request->only(['amount', 'reference_number', 'external_reference', 'notes']);
 
-        if ($request->filled('payment_method')) {
-            $updateData['payment_method'] = $normalizedMethod;
-        }
+            $rawMethod = $request->payment_method ?? $payment->payment_method ?? 'card';
+            $normalizedMethod = $this->normalizePaymentMethodCode($rawMethod);
+            $methodLabel = $this->formatPaymentMethodLabel($rawMethod);
 
-        $newStatus = $request->input('status', $payment->status);
-
-        if ($request->filled('status')) {
-            $updateData['status'] = $newStatus;
-
-            if ($newStatus === 'paid') {
-                $updateData['paid_at'] = now();
-                $payment->booking?->update([
-                    'payment_status' => 'paid',
-                    'payment_method' => $normalizedMethod,
-                ]);
-            } elseif ($newStatus === 'refunded') {
-                $payment->booking?->update([
-                    'payment_status' => 'refunded',
-                ]);
-            } elseif (in_array($newStatus, ['unpaid', 'failed', 'pending'])) {
-                $payment->booking?->update([
-                    'payment_status' => 'unpaid',
-                    'payment_method' => $normalizedMethod,
-                ]);
+            if ($request->filled('payment_method')) {
+                $updateData['payment_method'] = $normalizedMethod;
             }
-        }
 
-        $payment->update($updateData);
-        $payment->refresh();
+            $newStatus = $request->input('status', $payment->status);
 
-        // Directly update the existing linked transaction record in place (no duplicate entries)
-        $this->syncLinkedTransactionInPlace(
-            $payment,
-            $newStatus,
-            $methodLabel,
-            $normalizedMethod,
-            $request->notes,
-            $request->user()?->id,
-            $request->description
-        );
+            if ($request->filled('status')) {
+                $updateData['status'] = $newStatus;
+
+                if ($newStatus === 'paid') {
+                    $updateData['paid_at'] = now();
+                    $payment->booking?->update([
+                        'payment_status' => 'paid',
+                        'payment_method' => $normalizedMethod,
+                    ]);
+                } elseif ($newStatus === 'refunded') {
+                    $payment->booking?->update([
+                        'payment_status' => 'refunded',
+                    ]);
+                } elseif (in_array($newStatus, ['unpaid', 'failed', 'pending'])) {
+                    $payment->booking?->update([
+                        'payment_status' => 'unpaid',
+                        'payment_method' => $normalizedMethod,
+                    ]);
+                }
+            }
+
+            $payment->update($updateData);
+            $payment->refresh();
+
+            $this->syncLinkedTransactionInPlace(
+                $payment,
+                $newStatus,
+                $methodLabel,
+                $normalizedMethod,
+                $request->notes,
+                $request->user()?->id,
+                $request->description
+            );
+
+            return $payment;
+        });
 
         return response()->json([
             'message' => 'Invoice details and linked transaction updated in place successfully',
@@ -384,7 +343,7 @@ class PaymentController extends Controller
             if ($status === 'paid') {
                 $description = "Payment received via {$methodLabel} for Invoice #{$ref}";
             } elseif ($status === 'refunded') {
-                $description = "Refund processed for Invoice #{$ref}";
+                $description = "Refund recorded for Invoice #{$ref}";
             } elseif ($status === 'unpaid' || $status === 'failed') {
                 $description = "Invoice marked as Unpaid for Invoice #{$ref}";
             } else {

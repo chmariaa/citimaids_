@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Review;
 use App\Models\Service;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -37,24 +38,11 @@ class DashboardController extends Controller
                 $q->whereDate('preferred_date', '<=', $today);
             })->count();
 
-        // ── Live Revenue Calculations ──
-        $paidPaymentsSum = (float) Payment::where('status', 'paid')->sum('amount');
-        $completedBookingsSum = (float) Booking::where('status', 'completed')->sum('total_amount');
-
-        // Total collected/earned revenue
-        $total_revenue = max($paidPaymentsSum, $completedBookingsSum);
-
-        if ($total_revenue == 0 && $completed > 0) {
-            $avgBase = (float) (Service::avg('base_price') ?: 350);
-            $total_revenue = $completed * $avgBase;
-        }
+        // ── Live Revenue Calculations (Incoming paid ledger sum — no fabricated fallbacks) ──
+        $total_revenue = round((float) Payment::where('status', 'paid')->sum('amount'), 2);
 
         // Pipeline / upcoming revenue (confirmed bookings waiting completion)
-        $pipeline_revenue = (float) Booking::where('status', 'confirmed')->sum('total_amount');
-        if ($pipeline_revenue == 0 && $confirmed > 0) {
-            $avgBase = (float) (Service::avg('base_price') ?: 120);
-            $pipeline_revenue = $confirmed * $avgBase;
-        }
+        $pipeline_revenue = round((float) Booking::where('status', 'confirmed')->sum('total_amount'), 2);
 
         // ── Demand Breakdown by Service (Real Booked Revenue) ──
         $serviceBookings = Booking::with('service')
@@ -72,9 +60,6 @@ class DashboardController extends Controller
                 $svc = $row->service;
                 $pct = round(($row->count / $totalWithService) * 100);
                 $revenue = (float) $row->total_rev;
-                if ($revenue == 0 && $svc && $svc->base_price) {
-                    $revenue = (float) $svc->base_price * $row->count;
-                }
                 $revStr = 'AED '.number_format($revenue, 0);
 
                 return [
@@ -87,29 +72,23 @@ class DashboardController extends Controller
                 ];
             })->values();
         } else {
-            $demand_distribution = Service::where('status', 'active')->take(4)->get()->map(function ($svc, $idx) use ($colors) {
-                return [
-                    'name' => $svc->name,
-                    'count' => 0,
-                    'pct' => 25,
-                    'revenue' => 'AED 0',
-                    'rate' => 'AED '.number_format((float) ($svc->base_price ?: 35), 0),
-                    'color' => $colors[$idx % count($colors)],
-                ];
-            })->values();
+            $demand_distribution = collect();
         }
 
-        // ── Emirate Coverage Breakdown (Scoped directly to bookings) ──
+        // ── Emirate Coverage Breakdown (Aggregated without hydrating full models) ──
         $emirateCounts = [
             'Dubai' => 0,
             'Abu Dhabi' => 0,
             'Sharjah' => 0,
         ];
 
-        $allBookings = Booking::with('client')->get();
-        foreach ($allBookings as $b) {
-            $addr = $b->address ?: ($b->client ? $b->client->address : '');
-            $lower = strtolower((string) $addr);
+        $addresses = DB::table('bookings')
+            ->leftJoin('clients', 'bookings.client_id', '=', 'clients.id')
+            ->selectRaw('COALESCE(NULLIF(bookings.address, \'\'), clients.address, \'\') as resolved_address')
+            ->cursor();
+
+        foreach ($addresses as $row) {
+            $lower = strtolower((string) $row->resolved_address);
             if (str_contains($lower, 'dubai') || str_contains($lower, 'marina') || str_contains($lower, 'jbr') || str_contains($lower, 'downtown') || str_contains($lower, 'jumeirah') || str_contains($lower, 'deira') || str_contains($lower, 'business bay')) {
                 $emirateCounts['Dubai']++;
             } elseif (str_contains($lower, 'sharjah') || str_contains($lower, 'nahda') || str_contains($lower, 'majaz') || str_contains($lower, 'qasimia')) {
@@ -136,9 +115,11 @@ class DashboardController extends Controller
             ];
         }
 
-        // ── Customer Satisfaction (Live from approved reviews) ──
-        $avgStars = (float) Review::approved()->avg('stars');
-        $customer_satisfaction = $avgStars > 0 ? number_format($avgStars, 1).' / 5.0' : '4.9 / 5.0';
+        // ── Customer Satisfaction (Live from approved reviews only) ──
+        $approvedReviewsQuery = Review::approved();
+        $approvedCount = $approvedReviewsQuery->count();
+        $avgStars = $approvedCount > 0 ? (float) $approvedReviewsQuery->avg('stars') : 0.0;
+        $customer_satisfaction = $approvedCount > 0 ? number_format($avgStars, 1).' / 5.0' : null;
 
         // ── Recent 5 Bookings (Eager-loaded) ──
         $recent = Booking::with(['client', 'service'])

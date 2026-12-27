@@ -139,7 +139,6 @@ Route::middleware(['auth:sanctum', EnforceSessionTimeout::class])->group(functio
     Route::patch('/payments/{id}', [PaymentController::class, 'update']);
     Route::post('/bookings/{id}/payment', [PaymentController::class, 'createForBooking']);
     Route::patch('/payments/{id}/status', [PaymentController::class, 'updateStatus']);
-    Route::post('/payments/{id}/refund', [PaymentController::class, 'refund']);
     Route::delete('/payments/{id}', [PaymentController::class, 'destroy']);
 
     // Transactions

@@ -93,18 +93,26 @@ function FAQCard({ q, a, index }) {
   const [open, setOpen] = useState(false);
   return (
     <Reveal delay={index * 50}>
-      <div
-        className="border border-slate-200/90 rounded-2xl overflow-hidden bg-white cursor-pointer transition-all duration-300 hover:border-blue-300 hover:shadow-md"
-        onClick={() => setOpen(!open)}
-      >
-        <div className="flex items-center justify-between p-6 gap-4">
+      <div className="border border-slate-200/90 rounded-2xl overflow-hidden bg-white transition-all duration-300 hover:border-blue-300 hover:shadow-md">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="w-full text-left flex items-center justify-between p-6 gap-4 bg-transparent border-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0A2342]"
+        >
           <span className="font-bold text-slate-900 text-base sm:text-lg">{q}</span>
           <div
             className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-300 ${
-              open ? 'bg-[#0A2342] text-white rotate-180 shadow-md' : 'bg-slate-100 text-slate-500'
+              open ? 'bg-[#0A2342] text-white rotate-180 shadow-md' : 'bg-slate-100 text-slate-600'
             }`}
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg
+              className="w-4 h-4"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -113,7 +121,7 @@ function FAQCard({ q, a, index }) {
               />
             </svg>
           </div>
-        </div>
+        </button>
         <div className={`faq-content ${open ? 'open' : ''}`}>
           <div>
             <p className="px-6 pb-6 text-slate-600 text-sm sm:text-base leading-relaxed border-t border-slate-100 pt-3">
@@ -187,7 +195,6 @@ export default function HomePage() {
           poster="/images/services/window-cleaning.jpg"
         >
           <source src="/citimaid-hero.mp4" type="video/mp4" />
-          <source src="/citimaid%20video.mp4" type="video/mp4" />
         </video>
 
         {/* Rich Figma Navy Gradient Overlay */}

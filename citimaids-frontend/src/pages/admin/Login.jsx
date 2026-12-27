@@ -384,6 +384,7 @@ export default function Login() {
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: 20 }}>
               <label
+                htmlFor="admin-login-email"
                 style={{
                   display: 'block',
                   fontSize: 12,
@@ -397,7 +398,9 @@ export default function Login() {
                 Staff Email
               </label>
               <input
+                id="admin-login-email"
                 type="email"
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@citimaids.com"
@@ -407,7 +410,6 @@ export default function Login() {
                   borderRadius: 12,
                   border: `1.5px solid ${fieldErrors.email ? '#fca5a5' : '#e2e8f0'}`,
                   fontSize: 14,
-                  outline: 'none',
                   transition: 'all 0.2s',
                   boxSizing: 'border-box',
                   background: fieldErrors.email ? '#fff5f5' : '#f8fafc',
@@ -422,6 +424,7 @@ export default function Login() {
 
             <div style={{ marginBottom: 28 }}>
               <label
+                htmlFor="admin-login-password"
                 style={{
                   display: 'block',
                   fontSize: 12,
@@ -436,6 +439,7 @@ export default function Login() {
               </label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                 <input
+                  id="admin-login-password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -447,7 +451,6 @@ export default function Login() {
                     borderRadius: 12,
                     border: `1.5px solid ${fieldErrors.password ? '#fca5a5' : '#e2e8f0'}`,
                     fontSize: 14,
-                    outline: 'none',
                     transition: 'all 0.2s',
                     boxSizing: 'border-box',
                     background: fieldErrors.password ? '#fff5f5' : '#f8fafc',
