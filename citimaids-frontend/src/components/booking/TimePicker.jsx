@@ -566,6 +566,7 @@ export default function TimePicker({
                   value={hourInput}
                   onChange={handleHourChange}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       handleApplyTime();
@@ -632,6 +633,7 @@ export default function TimePicker({
                   value={minuteInput}
                   onChange={handleMinuteChange}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       handleApplyTime();

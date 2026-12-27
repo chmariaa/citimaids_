@@ -231,6 +231,7 @@ export default function Dashboard() {
   const [weekTrend, setWeekTrend] = useState([]);
   const [emirateCoverage, setEmirateCoverage] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -238,6 +239,8 @@ export default function Dashboard() {
   }, []);
 
   const fetchDashboard = async () => {
+    setLoading(true);
+    setError('');
     try {
       const [dashRes, payRes, bookRes] = await Promise.all([
         api.get('/dashboard/stats'),
@@ -250,9 +253,9 @@ export default function Dashboard() {
       setRecent(dashData.recent_bookings || []);
       setTodayDispatch(dashData.today_dispatch || []);
 
-      if (dashData.demand_distribution?.length) {
-        setDemandData(dashData.demand_distribution);
-      }
+      setDemandData(
+        Array.isArray(dashData.demand_distribution) ? dashData.demand_distribution : []
+      );
       if (dashData.emirate_coverage?.length) {
         setEmirateCoverage(dashData.emirate_coverage);
       }
@@ -341,6 +344,10 @@ export default function Dashboard() {
       }
     } catch (err) {
       console.error('Dashboard fetch error:', err);
+      setError(
+        err.response?.data?.message ||
+          'Unable to load dashboard metrics right now. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -381,18 +388,52 @@ export default function Dashboard() {
     );
   }
 
+  if (error) {
+    return (
+      <div
+        role="alert"
+        style={{
+          ...card,
+          padding: '40px 28px',
+          textAlign: 'center',
+          maxWidth: 520,
+          margin: '48px auto',
+        }}
+      >
+        <h2
+          style={{
+            margin: '0 0 8px',
+            fontSize: 18,
+            fontWeight: 800,
+            color: brand.navy,
+            fontFamily: fonts.heading,
+          }}
+        >
+          Dashboard Unavailable
+        </h2>
+        <p style={{ margin: '0 0 20px', fontSize: 13.5, color: '#475569' }}>{error}</p>
+        <HoverBtn
+          onClick={fetchDashboard}
+          base={solidBtn}
+          hoverStyle={{
+            opacity: 0.9,
+            transform: 'translateY(-1px)',
+          }}
+        >
+          Retry
+        </HoverBtn>
+      </div>
+    );
+  }
+
   const totalBookings = stats?.total_bookings ?? stats?.total ?? 0;
   const pendingCount = stats?.pending || 0;
   const confirmedCount = stats?.confirmed || 0;
   const dispatchedCount = stats?.dispatched || 0;
   const completedCount = stats?.completed || 0;
   const totalClients = stats?.total_clients ?? 0;
-  const realRevenue =
-    stats?.total_revenue != null
-      ? Number(stats.total_revenue)
-      : completedCount * 350 + confirmedCount * 120;
-  const pipelineRevenue =
-    stats?.pipeline_revenue != null ? Number(stats.pipeline_revenue) : confirmedCount * 120;
+  const realRevenue = Number(stats?.total_revenue ?? 0);
+  const pipelineRevenue = Number(stats?.pipeline_revenue ?? 0);
 
   const statCards = [
     {
@@ -489,14 +530,7 @@ export default function Dashboard() {
     },
   ];
 
-  const fallbackDemand = [
-    { name: 'Apartment Cleaning Services', pct: 25, revenue: 'AED 35', color: '#059669' },
-    { name: 'Deep Cleaning Services', pct: 25, revenue: 'AED 420', color: '#7c3aed' },
-    { name: 'Villa Cleaning Abu Dhabi', pct: 25, revenue: 'AED 80', color: '#dc2626' },
-    { name: 'Carpet Cleaning', pct: 25, revenue: 'AED 40', color: '#2563eb' },
-  ];
-
-  const demandDistribution = (demandData.length > 0 ? demandData : fallbackDemand).map((item) => ({
+  const demandDistribution = demandData.map((item) => ({
     ...item,
     displayRevenue: item.revenue || item.rate || 'AED 0',
   }));
@@ -1460,45 +1494,53 @@ export default function Dashboard() {
               </span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              {demandDistribution.map((item) => (
-                <div key={item.name}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: 6,
-                      fontSize: 12.5,
-                    }}
-                  >
-                    <span style={{ fontWeight: 600, color: brand.navy }}>{item.name}</span>
-                    <span style={{ fontWeight: 700, color: '#64748b' }}>
-                      {item.count
-                        ? `${item.count} job${item.count !== 1 ? 's' : ''} (${item.pct}%) · `
-                        : `${item.pct}% · `}
-                      <strong style={{ color: brand.navy }}>{item.displayRevenue}</strong>
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      height: 6,
-                      background: '#f1f5f9',
-                      borderRadius: 4,
-                      overflow: 'hidden',
-                    }}
-                  >
+              {demandDistribution.length === 0 ? (
+                <div
+                  style={{ fontSize: 13, color: '#64748b', textAlign: 'center', padding: '16px 0' }}
+                >
+                  No service bookings recorded yet.
+                </div>
+              ) : (
+                demandDistribution.map((item) => (
+                  <div key={item.name}>
                     <div
                       style={{
-                        height: '100%',
-                        width: `${item.pct}%`,
-                        background: item.color,
-                        borderRadius: 4,
-                        transition: 'width 0.4s ease',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        marginBottom: 6,
+                        fontSize: 12.5,
                       }}
-                    />
+                    >
+                      <span style={{ fontWeight: 600, color: brand.navy }}>{item.name}</span>
+                      <span style={{ fontWeight: 700, color: '#64748b' }}>
+                        {item.count
+                          ? `${item.count} job${item.count !== 1 ? 's' : ''} (${item.pct}%) · `
+                          : `${item.pct}% · `}
+                        <strong style={{ color: brand.navy }}>{item.displayRevenue}</strong>
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        height: 6,
+                        background: '#f1f5f9',
+                        borderRadius: 4,
+                        overflow: 'hidden',
+                      }}
+                    >
+                      <div
+                        style={{
+                          height: '100%',
+                          width: `${item.pct}%`,
+                          background: item.color,
+                          borderRadius: 4,
+                          transition: 'width 0.4s ease',
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 
@@ -1772,7 +1814,11 @@ export default function Dashboard() {
                   <svg width="16" height="16" fill="#f59e0b" viewBox="0 0 24 24">
                     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                   </svg>
-                  <span>{stats?.customer_satisfaction || '4.9 / 5.0'} Verified</span>
+                  <span>
+                    {stats?.customer_satisfaction
+                      ? `${stats.customer_satisfaction} Verified`
+                      : 'No approved reviews yet'}
+                  </span>
                 </div>
               </div>
               <HoverBtn

@@ -292,10 +292,14 @@ export default function ContactPage() {
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                    <label
+                      htmlFor="contact-name"
+                      className="block text-xs font-bold uppercase text-slate-700 mb-1.5"
+                    >
                       Full Name
                     </label>
                     <input
+                      id="contact-name"
                       type="text"
                       required
                       value={form.name}
@@ -305,10 +309,14 @@ export default function ContactPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                    <label
+                      htmlFor="contact-email"
+                      className="block text-xs font-bold uppercase text-slate-700 mb-1.5"
+                    >
                       Email Address
                     </label>
                     <input
+                      id="contact-email"
                       type="email"
                       required
                       value={form.email}
@@ -318,10 +326,14 @@ export default function ContactPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                    <label
+                      htmlFor="contact-phone"
+                      className="block text-xs font-bold uppercase text-slate-700 mb-1.5"
+                    >
                       Phone Number
                     </label>
                     <input
+                      id="contact-phone"
                       type="tel"
                       required
                       value={form.phone}
@@ -331,10 +343,14 @@ export default function ContactPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-slate-700 mb-1.5">
+                    <label
+                      htmlFor="contact-message"
+                      className="block text-xs font-bold uppercase text-slate-700 mb-1.5"
+                    >
                       Message / Requirements
                     </label>
                     <textarea
+                      id="contact-message"
                       required
                       value={form.message}
                       onChange={(e) => set('message', e.target.value)}

@@ -222,7 +222,11 @@ export default function TrackBookingPage() {
                     </svg>
                   )}
                 </div>
+                <label htmlFor="track-booking-input" className="sr-only">
+                  {queryType === 'ref' ? 'Booking reference code' : 'Phone number'}
+                </label>
                 <input
+                  id="track-booking-input"
                   type="text"
                   value={searchValue}
                   onChange={(e) => setSearchValue(e.target.value)}

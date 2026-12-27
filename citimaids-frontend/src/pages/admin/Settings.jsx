@@ -904,6 +904,7 @@ function ProfileSettings({ showToast }) {
             <input
               id="profile-current-password"
               type="password"
+              autoComplete="current-password"
               placeholder="••••••••"
               value={form.current_password}
               onChange={(e) => setForm({ ...form, current_password: e.target.value })}
@@ -2248,6 +2249,7 @@ function BookingForm({ showToast }) {
               onChange={(e) => setCustomCityInput(e.target.value)}
               style={{ ...inputStyle, width: 210 }}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   handleAddCity();
@@ -2368,6 +2370,7 @@ function BookingForm({ showToast }) {
             onChange={(e) => setNewSlotInput(e.target.value)}
             style={{ ...inputStyle, width: 220 }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === 'Enter') {
                 e.preventDefault();
                 addTimeSlot();

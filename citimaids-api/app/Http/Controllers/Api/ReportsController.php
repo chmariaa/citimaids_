@@ -72,7 +72,6 @@ class ReportsController extends Controller
     public function overview(Request $request)
     {
         [$from, $to, $isAllTime] = $this->range($request);
-        $avgBase = (float) (Service::avg('base_price') ?: 350);
 
         $baseQuery = fn () => Booking::query()->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to));
 
@@ -83,18 +82,15 @@ class ReportsController extends Controller
         $cancelled = $baseQuery()->where('status', 'cancelled')->count();
 
         $revenue = (float) $baseQuery()->where('status', 'completed')->sum('total_amount');
-        if ($revenue == 0 && $completed > 0) {
-            $revenue = $completed * $avgBase;
-        }
 
         $potentialRevenue = (float) $baseQuery()
             ->whereIn('status', ['pending', 'confirmed'])
-            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total')
             ->value('total');
 
         $cancellationLoss = (float) $baseQuery()
             ->where('status', 'cancelled')
-            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total')
             ->value('total');
 
         $totalClients = Client::count();
@@ -116,9 +112,6 @@ class ReportsController extends Controller
             $prevTotal = $prevBaseQuery()->count();
             $prevDone = $prevBaseQuery()->where('status', 'completed')->count();
             $prevRevenue = (float) $prevBaseQuery()->where('status', 'completed')->sum('total_amount');
-            if ($prevRevenue == 0 && $prevDone > 0) {
-                $prevRevenue = $prevDone * $avgBase;
-            }
             $prevClients = Client::whereBetween('created_at', [$prevFrom, $prevTo])->count();
 
             $bookingChange = $prevTotal > 0 ? round((($total - $prevTotal) / $prevTotal) * 100, 1) : null;
@@ -303,27 +296,23 @@ class ReportsController extends Controller
         [$from, $to, $isAllTime] = $this->range($request);
         $fromDate = $from->toDateString();
         $toDate = $to->toDateString();
-        $avgBase = (float) (Service::avg('base_price') ?: 350);
 
         $baseQuery = fn () => Booking::query()->tap(fn ($q) => $this->applyBookingPeriodScope($q, $from, $to));
 
         $gross = (float) $baseQuery()->where('status', 'completed')->sum('total_amount');
         $completedCnt = $baseQuery()->where('status', 'completed')->count();
-        if ($gross == 0 && $completedCnt > 0) {
-            $gross = $completedCnt * $avgBase;
-        }
 
         $outstanding = (float) $baseQuery()
             ->where('status', 'confirmed')
-            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total')
             ->value('total');
 
         $lost = (float) $baseQuery()
             ->where('status', 'cancelled')
-            ->selectRaw('COALESCE(SUM(CASE WHEN total_amount > 0 THEN total_amount ELSE ? END), 0) as total', [$avgBase])
+            ->selectRaw('COALESCE(SUM(total_amount), 0) as total')
             ->value('total');
 
-        $avgBooking = $completedCnt > 0 ? round($gross / $completedCnt, 2) : $avgBase;
+        $avgBooking = $completedCnt > 0 ? round($gross / $completedCnt, 2) : 0.0;
 
         $isPgsqlR = DB::getDriverName() === 'pgsql';
         $monthExprR = $isPgsqlR
@@ -336,7 +325,7 @@ class ReportsController extends Controller
 
         $monthly = Booking::selectRaw("
             {$monthExprR},
-            SUM(CASE WHEN status='completed' THEN COALESCE(NULLIF(total_amount, 0), {$avgBase}) ELSE 0 END) as revenue,
+            SUM(CASE WHEN status='completed' THEN COALESCE(total_amount, 0) ELSE 0 END) as revenue,
             COUNT(*) as bookings,
             SUM(CASE WHEN status='completed' THEN 1 ELSE 0 END) as completed
         ")->tap(fn ($q) => $this->applyBookingPeriodScope($q, $monthlyFrom, $to))
