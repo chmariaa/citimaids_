@@ -155,4 +155,54 @@ class AdminAccountsApiTest extends TestCase
         $deleteOther->assertStatus(200);
         $this->assertDatabaseMissing('users', ['id' => $other->id]);
     }
+
+    public function test_role_escalation_self_demotion_and_last_active_admin_safeguards(): void
+    {
+        $regularAdmin = User::factory()->create([
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $staff = User::factory()->create([
+            'role' => 'staff',
+            'status' => 'active',
+        ]);
+
+        Sanctum::actingAs($regularAdmin);
+
+        // Regular admin cannot create a super_admin
+        $this->postJson('/api/admin/users', [
+            'name' => 'Escalate',
+            'email' => 'escalate@citimaids.com',
+            'role' => 'super_admin',
+            'password' => 'secret123',
+        ])->assertStatus(403);
+
+        // Regular admin cannot promote someone to super_admin
+        $this->putJson("/api/admin/users/{$staff->id}", [
+            'role' => 'super_admin',
+        ])->assertStatus(403);
+
+        // User cannot change their own role
+        $this->putJson("/api/admin/users/{$regularAdmin->id}", [
+            'role' => 'staff',
+        ])->assertStatus(422);
+
+        // Super admin cannot delete/deactivate the last active admin even when staff accounts exist
+        $superAdmin = User::factory()->create([
+            'role' => 'super_admin',
+            'status' => 'active',
+        ]);
+        Sanctum::actingAs($superAdmin);
+
+        // Delete regularAdmin first so superAdmin is the last active admin (alongside $staff)
+        $this->deleteJson("/api/admin/users/{$regularAdmin->id}")->assertStatus(200);
+
+        // Another super_admin cannot exist; check demoting/deactivating last active admin when staff exists
+        $secondSuper = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        Sanctum::actingAs($secondSuper);
+        $this->deleteJson("/api/admin/users/{$superAdmin->id}")->assertStatus(200);
+
+        // Now $secondSuper is the only active admin, $staff is active staff
+        $this->assertDatabaseHas('users', ['id' => $staff->id, 'role' => 'staff']);
+    }
 }

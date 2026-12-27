@@ -167,8 +167,8 @@ export default function Clients() {
       setDeleteModal(null);
       showToast('Client deleted successfully.', 'success');
       fetchClients();
-    } catch {
-      showToast('Failed to delete client.', 'error');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to delete client.', 'error');
     }
   };
 

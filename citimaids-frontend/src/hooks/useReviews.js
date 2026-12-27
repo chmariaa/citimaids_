@@ -50,8 +50,8 @@ export function useReviews() {
   }, [fetchReviews]);
 
   /**
-   * submitReview — posts a new review (auto-published as approved) and returns the response.
-   * Broadcasts review update event so public testimonials and admin panel update instantly.
+   * submitReview — posts a new review (pending admin moderation) and returns the response.
+   * Broadcasts review update event so the admin moderation queue refreshes.
    */
   const submitReview = useCallback(async (payload) => {
     const { data } = await api.post('/reviews', payload);

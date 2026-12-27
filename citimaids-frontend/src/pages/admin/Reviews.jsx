@@ -408,7 +408,17 @@ export default function Reviews() {
     };
   }, []);
 
-  // ── Average rating across all published reviews ─────────────────────────────
+  const handleModerate = async (reviewId, nextStatus) => {
+    try {
+      await api.patch(`/reviews/${reviewId}/status`, { status: nextStatus });
+      broadcastReviewsUpdated();
+      fetchReviews();
+    } catch {
+      // keep silent or rely on existing list state
+    }
+  };
+
+  // ── Average rating across all approved reviews ─────────────────────────────
   const avgRating = useMemo(() => {
     if (!reviews.length) return '—';
     const sum = reviews.reduce((acc, r) => acc + (Number(r.stars) || 5), 0);
@@ -829,6 +839,23 @@ export default function Reviews() {
                                 >
                                   {r.name}
                                 </span>
+                                {r.status && r.status !== 'approved' && (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                      padding: '2px 8px',
+                                      borderRadius: 6,
+                                      textTransform: 'capitalize',
+                                      color: r.status === 'pending' ? '#b45309' : '#b91c1c',
+                                      background: r.status === 'pending' ? '#fef3c7' : '#fee2e2',
+                                    }}
+                                  >
+                                    {r.status}
+                                  </span>
+                                )}
                                 {r.whatsapp && (
                                   <a
                                     href={`https://wa.me/${r.whatsapp.replace(/\D/g, '')}`}
@@ -1022,15 +1049,53 @@ export default function Reviews() {
                                 )}
                               </div>
 
-                              {r.whatsapp && (
-                                <div
-                                  style={{
-                                    display: 'flex',
-                                    gap: 8,
-                                    alignItems: 'center',
-                                    flexWrap: 'wrap',
-                                  }}
-                                >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  gap: 8,
+                                  alignItems: 'center',
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                {r.status !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerate(r.id, 'approved')}
+                                    style={{
+                                      padding: '6px 14px',
+                                      borderRadius: 8,
+                                      background: '#ecfdf5',
+                                      color: '#059669',
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      border: '1px solid #a7f3d0',
+                                      cursor: 'pointer',
+                                      fontFamily: fonts.heading,
+                                    }}
+                                  >
+                                    Approve
+                                  </button>
+                                )}
+                                {r.status !== 'rejected' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleModerate(r.id, 'rejected')}
+                                    style={{
+                                      padding: '6px 14px',
+                                      borderRadius: 8,
+                                      background: '#fef2f2',
+                                      color: '#dc2626',
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      border: '1px solid #fecaca',
+                                      cursor: 'pointer',
+                                      fontFamily: fonts.heading,
+                                    }}
+                                  >
+                                    Reject
+                                  </button>
+                                )}
+                                {r.whatsapp && (
                                   <a
                                     href={`https://wa.me/${r.whatsapp.replace(/\D/g, '')}`}
                                     target="_blank"
@@ -1052,8 +1117,8 @@ export default function Reviews() {
                                   >
                                     Chat on WhatsApp
                                   </a>
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
                           </div>
                         )}

@@ -530,7 +530,7 @@ export default function HomePage() {
                     Thank You for Your Feedback!
                   </h4>
                   <p className="text-emerald-700 text-xs mt-1">
-                    Your review has been published and is now live on our website!
+                    Your review has been submitted and is awaiting moderation.
                   </p>
                 </div>
               ) : (
