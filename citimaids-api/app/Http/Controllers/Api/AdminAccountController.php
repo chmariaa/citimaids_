@@ -38,6 +38,12 @@ class AdminAccountController extends Controller
             'password' => ['required', 'string', 'min:6'],
         ]);
 
+        if ($validated['role'] === 'super_admin' && $request->user()?->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Only a Super Admin can assign the Super Admin role.',
+            ], 403);
+        }
+
         $admin = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
@@ -72,23 +78,36 @@ class AdminAccountController extends Controller
         ]);
 
         $nextStatus = $validated['status'] ?? ($admin->status ?? 'active');
+        $nextRole = $validated['role'] ?? $admin->role;
+        $isSelf = (int) $request->user()->id === (int) $admin->id;
 
-        if ((int) $request->user()->id === (int) $admin->id && $nextStatus !== 'active') {
+        if ($isSelf && $nextStatus !== 'active') {
             return response()->json([
                 'message' => 'You cannot deactivate your own active account.',
             ], 422);
         }
 
-        if ($nextStatus !== 'active') {
-            $otherActiveAdmins = User::where('status', 'active')
-                ->where('id', '!=', $admin->id)
-                ->count();
+        if ($isSelf && $nextRole !== $admin->role) {
+            return response()->json([
+                'message' => 'You cannot change your own role.',
+            ], 422);
+        }
 
-            if ($otherActiveAdmins === 0) {
-                return response()->json([
-                    'message' => 'At least one active admin account must remain.',
-                ], 422);
-            }
+        if (($nextRole === 'super_admin' || $admin->role === 'super_admin') && $request->user()?->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Only a Super Admin can assign or modify a Super Admin account.',
+            ], 403);
+        }
+
+        $wasActiveAdmin = ($admin->status ?? 'active') === 'active'
+            && in_array($admin->role, ['super_admin', 'admin'], true);
+        $remainsActiveAdmin = $nextStatus === 'active'
+            && in_array($nextRole, ['super_admin', 'admin'], true);
+
+        if ($wasActiveAdmin && ! $remainsActiveAdmin && ! $this->hasOtherActiveAdmin($admin->id)) {
+            return response()->json([
+                'message' => 'At least one active admin account must remain.',
+            ], 422);
         }
 
         $updates = collect($validated)
@@ -121,9 +140,18 @@ class AdminAccountController extends Controller
             ], 422);
         }
 
-        if (User::count() <= 1) {
+        if ($admin->role === 'super_admin' && $request->user()?->role !== 'super_admin') {
             return response()->json([
-                'message' => 'At least one admin account must remain.',
+                'message' => 'Only a Super Admin can delete a Super Admin account.',
+            ], 403);
+        }
+
+        $isActiveAdmin = ($admin->status ?? 'active') === 'active'
+            && in_array($admin->role, ['super_admin', 'admin'], true);
+
+        if ($isActiveAdmin && ! $this->hasOtherActiveAdmin($admin->id)) {
+            return response()->json([
+                'message' => 'At least one active admin account must remain.',
             ], 422);
         }
 
@@ -131,5 +159,13 @@ class AdminAccountController extends Controller
         $admin->delete();
 
         return response()->json(['message' => 'Admin account deleted.']);
+    }
+
+    private function hasOtherActiveAdmin(int $excludeUserId): bool
+    {
+        return User::where('status', 'active')
+            ->whereIn('role', ['super_admin', 'admin'])
+            ->where('id', '!=', $excludeUserId)
+            ->exists();
     }
 }

@@ -38,9 +38,9 @@ Route::get('/services', [ServiceController::class, 'index']);
 // Public settings (business info, etc)
 Route::get('/settings', [SettingController::class, 'index']);
 
-// Public reviews (approved only)
+// Public reviews (approved only; rate-limited submissions)
 Route::get('/reviews', [ReviewController::class, 'index']);
-Route::post('/reviews', [ReviewController::class, 'store']);
+Route::post('/reviews', [ReviewController::class, 'store'])->middleware('throttle:5,1');
 
 // Public portfolio showcase (published only) & uploaded media delivery
 Route::get('/portfolio', [PortfolioController::class, 'index']);
