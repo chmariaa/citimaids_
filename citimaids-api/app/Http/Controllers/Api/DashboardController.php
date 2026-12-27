@@ -38,12 +38,8 @@ class DashboardController extends Controller
                 $q->whereDate('preferred_date', '<=', $today);
             })->count();
 
-        // ── Live Revenue Calculations (Actual ledger sums — no fabricated fallbacks) ──
-        $paidPaymentsSum = (float) Payment::whereIn('status', ['paid', 'partially_refunded'])
-            ->selectRaw('COALESCE(SUM(amount - COALESCE(refunded_amount, 0)), 0) as net')
-            ->value('net');
-
-        $total_revenue = round(max(0.0, $paidPaymentsSum), 2);
+        // ── Live Revenue Calculations (Incoming paid ledger sum — no fabricated fallbacks) ──
+        $total_revenue = round((float) Payment::where('status', 'paid')->sum('amount'), 2);
 
         // Pipeline / upcoming revenue (confirmed bookings waiting completion)
         $pipeline_revenue = round((float) Booking::where('status', 'confirmed')->sum('total_amount'), 2);

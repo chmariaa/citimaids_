@@ -6,7 +6,6 @@ use App\Models\Booking;
 use App\Models\Client;
 use App\Models\Payment;
 use App\Models\Service;
-use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -17,15 +16,13 @@ class PaymentsTransactionsApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_partial_refund_tracks_cumulative_amount_and_uses_configured_currency(): void
+    public function test_refund_endpoint_is_removed_for_incoming_only_ledger(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
         Sanctum::actingAs($admin);
 
-        Setting::updateOrCreate(['key' => 'currency'], ['value' => 'USD']);
-
         $client = Client::create([
-            'name' => 'Refund Client',
+            'name' => 'Tracking Client',
             'contact_number' => '+971500001111',
             'address' => 'Abu Dhabi',
         ]);
@@ -51,46 +48,15 @@ class PaymentsTransactionsApiTest extends TestCase
             'booking_id' => $booking->id,
             'client_id' => $client->id,
             'amount' => 500.00,
-            'refunded_amount' => 0,
-            'currency' => 'USD',
+            'currency' => 'AED',
             'payment_method' => 'cash',
             'status' => 'paid',
             'reference_number' => 'PAY-TEST-0001',
         ]);
 
-        // First partial refund: 150 of 500
-        $first = $this->postJson("/api/payments/{$payment->id}/refund", [
+        $this->postJson("/api/payments/{$payment->id}/refund", [
             'amount' => 150,
-            'reason' => 'Partial adjustment',
-        ]);
-        $first->assertStatus(200)
-            ->assertJsonPath('message', 'USD 150 refunded successfully')
-            ->assertJsonPath('payment.status', 'partially_refunded');
-
-        $this->assertEquals(150.00, (float) $payment->fresh()->refunded_amount);
-        $this->assertEquals('partially_refunded', $booking->fresh()->payment_status);
-
-        // Over-refunding remaining 350 must fail validation
-        $this->postJson("/api/payments/{$payment->id}/refund", [
-            'amount' => 400,
-        ])->assertStatus(422);
-
-        // Second refund clears the remaining 350 -> refunded
-        $second = $this->postJson("/api/payments/{$payment->id}/refund", [
-            'amount' => 350,
-            'reason' => 'Final refund',
-        ]);
-        $second->assertStatus(200)
-            ->assertJsonPath('message', 'USD 350 refunded successfully')
-            ->assertJsonPath('payment.status', 'refunded');
-
-        $this->assertEquals(500.00, (float) $payment->fresh()->refunded_amount);
-        $this->assertEquals('refunded', $booking->fresh()->payment_status);
-
-        // Further refunds must be rejected
-        $this->postJson("/api/payments/{$payment->id}/refund", [
-            'amount' => 1,
-        ])->assertStatus(422);
+        ])->assertStatus(404);
     }
 
     public function test_create_for_booking_is_idempotent_and_unique_index_prevents_duplicates(): void

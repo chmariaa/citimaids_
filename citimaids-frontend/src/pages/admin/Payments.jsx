@@ -62,13 +62,6 @@ const PAYMENT_STATUS_CONFIG = {
     dot: '#dc2626',
     label: 'Unpaid',
   },
-  partially_refunded: {
-    color: '#b45309',
-    bg: '#fef3c7',
-    border: '#fcd34d',
-    dot: '#d97706',
-    label: 'Partially Refunded',
-  },
   refunded: {
     color: '#7c3aed',
     bg: '#ede9fe',

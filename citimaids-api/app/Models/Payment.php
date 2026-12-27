@@ -13,7 +13,6 @@ class Payment extends Model
         'booking_id',
         'client_id',
         'amount',
-        'refunded_amount',
         'currency',
         'payment_method',
         'payment_link',
@@ -27,7 +26,6 @@ class Payment extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
-        'refunded_amount' => 'decimal:2',
         'payment_link_expires_at' => 'datetime',
         'paid_at' => 'datetime',
     ];

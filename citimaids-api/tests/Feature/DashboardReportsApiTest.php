@@ -36,7 +36,7 @@ class DashboardReportsApiTest extends TestCase
             ->assertJsonCount(0, 'demand_distribution');
     }
 
-    public function test_dashboard_revenue_uses_net_ledger_after_partial_refund(): void
+    public function test_dashboard_revenue_sums_paid_incoming_ledger(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
         Sanctum::actingAs($admin);
@@ -61,17 +61,16 @@ class DashboardReportsApiTest extends TestCase
             'address' => 'Dubai Marina, Dubai',
             'status' => 'completed',
             'total_amount' => 500.00,
-            'payment_status' => 'partially_refunded',
+            'payment_status' => 'paid',
         ]);
 
         Payment::create([
             'booking_id' => $booking->id,
             'client_id' => $client->id,
-            'amount' => 500.00,
-            'refunded_amount' => 150.00,
+            'amount' => 350.00,
             'currency' => 'AED',
             'payment_method' => 'cash',
-            'status' => 'partially_refunded',
+            'status' => 'paid',
             'reference_number' => 'PAY-DASH-0001',
         ]);
 

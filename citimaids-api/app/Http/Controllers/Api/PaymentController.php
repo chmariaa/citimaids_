@@ -120,7 +120,6 @@ class PaymentController extends Controller
                 'booking_id' => $booking->id,
                 'client_id' => $booking->client_id,
                 'amount' => $amount,
-                'refunded_amount' => 0,
                 'currency' => $currency,
                 'payment_method' => $paymentMethod,
                 'status' => 'unpaid',
@@ -176,7 +175,7 @@ class PaymentController extends Controller
     public function updateStatus(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'status' => 'required|in:pending,paid,unpaid,failed,partially_refunded,refunded,expired',
+            'status' => 'required|in:pending,paid,unpaid,failed,refunded,expired',
         ]);
 
         [$oldStatus, $newStatus, $payment] = DB::transaction(function () use ($request, $id): array {
@@ -193,16 +192,11 @@ class PaymentController extends Controller
             $payment->update([
                 'status' => $newStatus,
                 'paid_at' => $newStatus === 'paid' ? now() : $payment->paid_at,
-                'refunded_amount' => $newStatus === 'refunded'
-                    ? $payment->amount
-                    : ($newStatus === 'paid' ? 0 : $payment->refunded_amount),
             ]);
 
             // Sync booking payment_status
             if ($newStatus === 'paid') {
                 $payment->booking?->update(['payment_status' => 'paid']);
-            } elseif ($newStatus === 'partially_refunded') {
-                $payment->booking?->update(['payment_status' => 'partially_refunded']);
             } elseif ($newStatus === 'refunded') {
                 $payment->booking?->update(['payment_status' => 'refunded']);
             } else {
@@ -218,81 +212,6 @@ class PaymentController extends Controller
             'message' => "Payment status updated from {$oldStatus} to {$newStatus}",
             'payment' => $payment->fresh(['transactions.processedBy', 'booking']),
         ]);
-    }
-
-    /**
-     * Process a full or partial refund for a payment.
-     */
-    public function refund(Request $request, int $id): JsonResponse
-    {
-        return DB::transaction(function () use ($request, $id): JsonResponse {
-            $payment = Payment::lockForUpdate()->findOrFail($id);
-
-            if (! in_array($payment->status, ['paid', 'partially_refunded'], true)) {
-                return response()->json([
-                    'message' => 'Only paid or partially refunded payments can be refunded',
-                ], 422);
-            }
-
-            $alreadyRefunded = (float) ($payment->refunded_amount ?? 0);
-            $remaining = round(max(0, (float) $payment->amount - $alreadyRefunded), 2);
-
-            if ($remaining <= 0) {
-                return response()->json([
-                    'message' => 'Payment has already been fully refunded',
-                ], 422);
-            }
-
-            $request->validate([
-                'amount' => 'nullable|numeric|min:0.01|max:'.$remaining,
-                'reason' => 'nullable|string|max:500',
-            ]);
-
-            $refundAmount = round((float) ($request->input('amount') ?? $remaining), 2);
-            $currency = strtoupper($payment->currency ?: Setting::getValue('currency', 'AED') ?: 'AED');
-
-            // If ADCB Pace Pay, process through the gateway
-            $gatewayResponse = null;
-            if ($payment->payment_method === 'adcb_pace_pay') {
-                $adcb = new AdcbPacePayService;
-                $result = $adcb->processRefund($payment, $refundAmount);
-                $gatewayResponse = $result['raw'];
-
-                if (! $result['success']) {
-                    return response()->json([
-                        'message' => 'Gateway refund failed',
-                        'details' => $result['raw'],
-                    ], 502);
-                }
-            }
-
-            // Create refund transaction
-            Transaction::create([
-                'payment_id' => $payment->id,
-                'type' => 'refund',
-                'amount' => $refundAmount,
-                'status' => 'success',
-                'gateway_response' => $gatewayResponse,
-                'description' => $request->get('reason', 'Refund processed'),
-                'processed_by_user_id' => $request->user()?->id,
-            ]);
-
-            $newRefundedTotal = round($alreadyRefunded + $refundAmount, 2);
-            $nextStatus = $newRefundedTotal >= ((float) $payment->amount - 0.001)
-                ? 'refunded'
-                : 'partially_refunded';
-
-            $payment->update([
-                'status' => $nextStatus,
-                'refunded_amount' => $newRefundedTotal,
-            ]);
-            $payment->booking()->update(['payment_status' => $nextStatus]);
-
-            return response()->json([
-                'message' => "{$currency} {$refundAmount} refunded successfully",
-                'payment' => $payment->fresh(['transactions', 'booking']),
-            ]);
-        });
     }
 
     /**
@@ -317,7 +236,7 @@ class PaymentController extends Controller
     public function update(Request $request, int $id): JsonResponse
     {
         $request->validate([
-            'status' => 'nullable|string|in:pending,paid,unpaid,failed,partially_refunded,refunded,expired',
+            'status' => 'nullable|string|in:pending,paid,unpaid,failed,refunded,expired',
             'amount' => 'nullable|numeric|min:0',
             'payment_method' => 'nullable|string|max:50',
             'reference_number' => 'nullable|string|max:100',
@@ -348,17 +267,11 @@ class PaymentController extends Controller
 
                 if ($newStatus === 'paid') {
                     $updateData['paid_at'] = now();
-                    $updateData['refunded_amount'] = 0;
                     $payment->booking?->update([
                         'payment_status' => 'paid',
                         'payment_method' => $normalizedMethod,
                     ]);
-                } elseif ($newStatus === 'partially_refunded') {
-                    $payment->booking?->update([
-                        'payment_status' => 'partially_refunded',
-                    ]);
                 } elseif ($newStatus === 'refunded') {
-                    $updateData['refunded_amount'] = $request->input('amount', $payment->amount);
                     $payment->booking?->update([
                         'payment_status' => 'refunded',
                     ]);
@@ -419,20 +332,18 @@ class PaymentController extends Controller
             'paid' => 'success',
             'unpaid' => 'failed',
             'pending' => 'pending',
-            'partially_refunded', 'refunded' => 'success',
+            'refunded' => 'success',
             default => ($status === 'failed' ? 'failed' : 'pending'),
         };
 
-        $txType = in_array($status, ['partially_refunded', 'refunded'], true) ? 'refund' : 'charge';
+        $txType = ($status === 'refunded') ? 'refund' : 'charge';
 
         $description = $customDescription;
         if (empty($description)) {
             if ($status === 'paid') {
                 $description = "Payment received via {$methodLabel} for Invoice #{$ref}";
-            } elseif ($status === 'partially_refunded') {
-                $description = "Partial refund processed for Invoice #{$ref}";
             } elseif ($status === 'refunded') {
-                $description = "Refund processed for Invoice #{$ref}";
+                $description = "Refund recorded for Invoice #{$ref}";
             } elseif ($status === 'unpaid' || $status === 'failed') {
                 $description = "Invoice marked as Unpaid for Invoice #{$ref}";
             } else {
