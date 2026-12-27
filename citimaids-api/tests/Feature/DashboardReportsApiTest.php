@@ -78,4 +78,15 @@ class DashboardReportsApiTest extends TestCase
         $res->assertStatus(200)
             ->assertJsonPath('stats.total_revenue', 350);
     }
+
+    public function test_reports_endpoints_run_cleanly_on_sqlite(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'status' => 'active']);
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/reports/overview')->assertStatus(200);
+        $this->getJson('/api/reports/bookings')->assertStatus(200);
+        $this->getJson('/api/reports/clients')->assertStatus(200);
+        $this->getJson('/api/reports/revenue')->assertStatus(200);
+    }
 }

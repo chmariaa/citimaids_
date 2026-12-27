@@ -166,10 +166,12 @@ class ReportsController extends Controller
             })
             ->avg() ?? 0;
 
-        $isPgsql = DB::getDriverName() === 'pgsql';
-        $dowExpr = $isPgsql
-            ? "TO_CHAR(preferred_date, 'Day') as dow"
-            : 'DAYNAME(preferred_date) as dow';
+        $driver = DB::getDriverName();
+        $dowExpr = match ($driver) {
+            'pgsql' => "TO_CHAR(preferred_date, 'Day') as dow",
+            'sqlite' => "CASE strftime('%w', preferred_date) WHEN '0' THEN 'Sunday' WHEN '1' THEN 'Monday' WHEN '2' THEN 'Tuesday' WHEN '3' THEN 'Wednesday' WHEN '4' THEN 'Thursday' WHEN '5' THEN 'Friday' WHEN '6' THEN 'Saturday' END as dow",
+            default => 'DAYNAME(preferred_date) as dow',
+        };
 
         $byDow = Booking::selectRaw("{$dowExpr}, COUNT(*) as count")
             ->whereNotNull('preferred_date')
@@ -210,10 +212,12 @@ class ReportsController extends Controller
             ->take(10)
             ->get();
 
-        $isPgsqlC = DB::getDriverName() === 'pgsql';
-        $monthExprC = $isPgsqlC
-            ? "TO_CHAR(created_at, 'YYYY-MM') as month"
-            : "DATE_FORMAT(created_at,'%Y-%m') as month";
+        $driverC = DB::getDriverName();
+        $monthExprC = match ($driverC) {
+            'pgsql' => "TO_CHAR(created_at, 'YYYY-MM') as month",
+            'sqlite' => "strftime('%Y-%m', created_at) as month",
+            default => "DATE_FORMAT(created_at,'%Y-%m') as month",
+        };
 
         $monthlyGrowth = Client::selectRaw("{$monthExprC}, COUNT(*) as new_clients")
             ->where('created_at', '>=', now()->subMonths(6)->startOfMonth())
@@ -314,10 +318,12 @@ class ReportsController extends Controller
 
         $avgBooking = $completedCnt > 0 ? round($gross / $completedCnt, 2) : 0.0;
 
-        $isPgsqlR = DB::getDriverName() === 'pgsql';
-        $monthExprR = $isPgsqlR
-            ? "TO_CHAR(COALESCE(preferred_date, created_at), 'YYYY-MM') as month"
-            : "DATE_FORMAT(COALESCE(preferred_date, created_at),'%Y-%m') as month";
+        $driverR = DB::getDriverName();
+        $monthExprR = match ($driverR) {
+            'pgsql' => "TO_CHAR(COALESCE(preferred_date, created_at), 'YYYY-MM') as month",
+            'sqlite' => "strftime('%Y-%m', COALESCE(preferred_date, created_at)) as month",
+            default => "DATE_FORMAT(COALESCE(preferred_date, created_at),'%Y-%m') as month",
+        };
 
         $monthlyFrom = $isAllTime
             ? $from

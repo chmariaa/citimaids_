@@ -251,8 +251,8 @@ npm run audit
 ### 3. Continuous Integration (CI)
 
 A GitHub Actions pipeline (`.github/workflows/ci.yml`) runs automatically on every push and pull request to `main`, `master`, and `develop` branches:
-- **Backend Job**: Sets up PHP 8.4, verifies Laravel Pint formatting, and executes PHPUnit against in-memory SQLite.
-- **Frontend Job**: Sets up Node 22, checks Prettier formatting, runs Vitest component tests, and builds the Vite production bundle.
+- **Backend Job**: Sets up PHP 8.4, verifies Laravel Pint formatting, runs Larastan (PHPStan) static analysis, and executes PHPUnit against in-memory SQLite.
+- **Frontend Job**: Sets up Node 22, checks Prettier formatting, runs Vitest component tests, and builds the Vite production bundle. *(ESLint is available locally via `npm run lint`.)*
 - **E2E Job**: Boots the Vite server and runs Playwright Chromium browser tests with automated Axe accessibility audits.
 
 ---
