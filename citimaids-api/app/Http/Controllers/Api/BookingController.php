@@ -14,6 +14,7 @@ use App\Services\BookingNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class BookingController extends Controller
 {
@@ -218,87 +219,101 @@ class BookingController extends Controller
             $addressValue = 'Abu Dhabi, UAE';
         }
 
-        if ($client) {
-            if ($isAdmin) {
-                $client->update([
+        $booking = DB::transaction(function () use (
+            $client,
+            $isAdmin,
+            $validated,
+            $contactNumber,
+            $addressValue,
+            $service,
+            $preferredDate,
+            $timeSlot,
+            $request
+        ): Booking {
+            if ($client) {
+                if ($isAdmin) {
+                    $client->update([
+                        'name' => $validated['name'],
+                        'contact_number' => $contactNumber,
+                        'email' => $validated['email'] ?? $client->email,
+                        'address' => $addressValue ?: $client->address,
+                    ]);
+                }
+            } else {
+                $client = Client::create([
                     'name' => $validated['name'],
                     'contact_number' => $contactNumber,
-                    'email' => $validated['email'] ?? $client->email,
-                    'address' => $addressValue ?: $client->address,
+                    'email' => $validated['email'] ?? null,
+                    'address' => $addressValue,
                 ]);
             }
-        } else {
-            $client = Client::create([
-                'name' => $validated['name'],
-                'contact_number' => $contactNumber,
-                'email' => $validated['email'] ?? null,
+
+            if ($isAdmin) {
+                $rateAmount = (float) ($validated['rates'] ?? $validated['total_amount'] ?? $service->base_price ?? 0);
+                $bookingStatus = $validated['status'] ?? 'pending';
+            } else {
+                // Public submissions cannot set price or status; always compute server-side and force pending
+                $rateAmount = $this->calculatePublicBookingTotal(
+                    $service,
+                    $validated['property_type'] ?? null,
+                    $validated['rooms'] ?? null,
+                    $validated['notes'] ?? null
+                );
+                $bookingStatus = 'pending';
+            }
+
+            $notesValue = $validated['notes'] ?? null;
+            if (! empty($validated['promo_code']) && (! $notesValue || ! str_contains($notesValue, $validated['promo_code']))) {
+                $notesValue = trim(($notesValue ? "{$notesValue} | " : '').'Promo: '.trim((string) $validated['promo_code']));
+            }
+
+            $booking = Booking::create([
+                'client_id' => $client->id,
+                'service_id' => $service->id,
+                'preferred_date' => $preferredDate,
+                'preferred_time' => $timeSlot,
                 'address' => $addressValue,
+                'notes' => $notesValue,
+                'status' => $bookingStatus,
+                'total_amount' => $rateAmount,
+                'payment_status' => 'unpaid',
+                'payment_method' => 'Cash on Completion',
             ]);
-        }
 
-        if ($isAdmin) {
-            $rateAmount = (float) ($validated['rates'] ?? $validated['total_amount'] ?? $service->base_price ?? 0);
-            $bookingStatus = $validated['status'] ?? 'pending';
-        } else {
-            // Public submissions cannot set price or status; always compute server-side and force pending
-            $rateAmount = $this->calculatePublicBookingTotal(
-                $service,
-                $validated['property_type'] ?? null,
-                $validated['rooms'] ?? null,
-                $validated['notes'] ?? null
-            );
-            $bookingStatus = 'pending';
-        }
+            // Record booking detail for line-item tracking
+            BookingDetail::create([
+                'booking_id' => $booking->id,
+                'service_id' => $service->id,
+                'quantity' => 1,
+                'unit_price' => $service->base_price,
+                'total_price' => $rateAmount,
+            ]);
 
-        $notesValue = $validated['notes'] ?? null;
-        if (! empty($validated['promo_code']) && (! $notesValue || ! str_contains($notesValue, $validated['promo_code']))) {
-            $notesValue = trim(($notesValue ? "{$notesValue} | " : '').'Promo: '.trim((string) $validated['promo_code']));
-        }
+            // Auto-generate invoice in payments table using configured currency
+            $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
+            $payment = Payment::create([
+                'booking_id' => $booking->id,
+                'client_id' => $client->id,
+                'amount' => $rateAmount,
+                'currency' => $currency,
+                'payment_method' => 'cash',
+                'status' => 'unpaid',
+                'reference_number' => Payment::generateReference(),
+                'notes' => "Auto-generated invoice for Booking #{$booking->id} ({$service->name})",
+            ]);
 
-        $booking = Booking::create([
-            'client_id' => $client->id,
-            'service_id' => $service->id,
-            'preferred_date' => $preferredDate,
-            'preferred_time' => $timeSlot,
-            'address' => $addressValue,
-            'notes' => $notesValue,
-            'status' => $bookingStatus,
-            'total_amount' => $rateAmount,
-            'payment_status' => 'unpaid',
-            'payment_method' => 'Cash on Completion',
-        ]);
+            // Record initial pending charge in transactions ledger
+            Transaction::create([
+                'payment_id' => $payment->id,
+                'type' => 'charge',
+                'amount' => $rateAmount,
+                'status' => 'pending',
+                'description' => "Initial booking charge for Booking #{$booking->id}",
+                'processed_by_user_id' => $request->user()?->id,
+            ]);
 
-        // Record booking detail for line-item tracking
-        BookingDetail::create([
-            'booking_id' => $booking->id,
-            'service_id' => $service->id,
-            'quantity' => 1,
-            'unit_price' => $service->base_price,
-            'total_price' => $rateAmount,
-        ]);
-
-        // Auto-generate invoice in payments table using configured currency
-        $currency = strtoupper(Setting::getValue('currency', 'AED') ?: 'AED');
-        $payment = Payment::create([
-            'booking_id' => $booking->id,
-            'client_id' => $client->id,
-            'amount' => $rateAmount,
-            'currency' => $currency,
-            'payment_method' => 'cash',
-            'status' => 'unpaid',
-            'reference_number' => Payment::generateReference(),
-            'notes' => "Auto-generated invoice for Booking #{$booking->id} ({$service->name})",
-        ]);
-
-        // Record initial pending charge in transactions ledger
-        Transaction::create([
-            'payment_id' => $payment->id,
-            'type' => 'charge',
-            'amount' => $rateAmount,
-            'status' => 'pending',
-            'description' => "Initial booking charge for Booking #{$booking->id}",
-            'processed_by_user_id' => $request->user()?->id,
-        ]);
+            return $booking;
+        });
 
         app(BookingNotificationService::class)->handleBookingCreated($booking->load(['client', 'service']));
 
